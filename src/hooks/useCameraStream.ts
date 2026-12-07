@@ -80,18 +80,26 @@ export function useCameraStream(
                     releaseCameraStream(next);
                     return;
                 }
+                // Own the stream before playback. video.play() can stay pending
+                // on iOS, and leaving the page clears the video element. Cleanup
+                // can only stop a stream it can see.
+                streamRef.current = next;
                 const video = videoRef.current;
                 if (video) {
                     prepareVideoElement(video);
                     await attachCameraPreview(video, next);
                 }
-                if (cancelled || id !== requestId) {
-                    releaseCameraStream(next, video);
+                if (cancelled || id !== requestId || streamRef.current !== next) {
+                    if (streamRef.current === next) {
+                        releaseCameraStream(next, videoRef.current);
+                        streamRef.current = null;
+                    }
                     return;
                 }
                 const track = typeof next.getVideoTracks === 'function' ? next.getVideoTracks()[0] : undefined;
                 if (!track || track.readyState === 'ended') {
-                    releaseCameraStream(next, video);
+                    releaseCameraStream(next, videoRef.current);
+                    streamRef.current = null;
                     fail(new Error('No video device'));
                     return;
                 }

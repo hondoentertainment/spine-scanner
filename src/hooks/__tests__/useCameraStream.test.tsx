@@ -159,6 +159,28 @@ describe('useCameraStream', () => {
         await waitFor(() => expect(getUserMedia).toHaveBeenCalledTimes(2));
     });
 
+    it('stops the camera when the page leaves while playback is still pending', async () => {
+        let settlePlay: (() => void) | undefined;
+        const getUserMedia = vi.fn(async () => makeStream());
+        install(getUserMedia);
+        vi.spyOn(HTMLVideoElement.prototype, 'play').mockImplementation(
+            () => new Promise<void>((resolve) => { settlePlay = resolve; }),
+        );
+
+        const view = render(<Preview />);
+        await waitFor(() => expect(getUserMedia).toHaveBeenCalledTimes(1));
+        const stream = await getUserMedia.mock.results[0].value;
+        await act(async () => { await Promise.resolve(); });
+        expect(screen.getByTestId('state')).toHaveTextContent('idle');
+
+        view.unmount();
+        expect(stream.getTracks()[0].stop).toHaveBeenCalled();
+
+        settlePlay?.();
+        await act(async () => { await Promise.resolve(); });
+        expect(stream.getTracks()[0].stop).toHaveBeenCalledTimes(1);
+    });
+
     it('does not throw when autoplay is rejected', async () => {
         const getUserMedia = vi.fn(async () => makeStream());
         install(getUserMedia);
