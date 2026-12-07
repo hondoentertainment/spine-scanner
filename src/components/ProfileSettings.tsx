@@ -949,7 +949,7 @@ const ProfileSettings: React.FC<ProfileSettingsProps> = ({ onClose, inline = fal
           Clear all local data
         </button>
         <p className={s.sectionHint}>
-          Delete all my data does the same on this device. When you are signed in, it also deletes your cloud library and signs you out.
+          Delete all my data does the same on this device. When you are signed in, it also deletes your cloud library, want-to-read list, and share links, then signs you out.
         </p>
         <button
           type="button"
@@ -958,7 +958,7 @@ const ProfileSettings: React.FC<ProfileSettingsProps> = ({ onClose, inline = fal
             const ok = await confirm({
               title: 'Delete all your data?',
               message:
-                "This permanently deletes your entire library, shelves, preferences, and analytics from this device. If you're signed in, your cloud data will also be deleted. This cannot be undone.",
+                "This permanently deletes your entire library, shelves, want-to-read list, share links, preferences, and analytics from this device. If you're signed in, your cloud data will also be deleted. This cannot be undone.",
               confirmLabel: 'Delete all my data',
               danger: true,
             });

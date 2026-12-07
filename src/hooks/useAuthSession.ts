@@ -5,6 +5,7 @@ import { setTag, setUser as setMonitoringUser } from '../lib/errorMonitoring.ts'
 import { useAuthStore } from '../store/useAuthStore.ts';
 import { useProfileStore } from '../store/useProfileStore.ts';
 import { useWantStore } from '../store/useWantStore.ts';
+import { reconcileWantCloud } from '../want/syncWantList.ts';
 
 /** Auth bootstrap, return-path restore, monitoring identity, and profile cloud sync. */
 export function useAuthSession() {
@@ -30,7 +31,10 @@ export function useAuthSession() {
     setMonitoringUser(user?.id ?? null);
     setTag('has_cloud_account', Boolean(user?.id));
     if (!user?.id) return undefined;
-    const claim = () => useWantStore.getState().claimOwner(user.id);
+    const claim = () => {
+      useWantStore.getState().claimOwner(user.id);
+      if (useWantStore.persist.hasHydrated()) void reconcileWantCloud(user.id);
+    };
     claim();
     return useWantStore.persist.onFinishHydration(claim);
   }, [user?.id]);

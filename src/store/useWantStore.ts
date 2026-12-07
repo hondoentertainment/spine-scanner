@@ -1,6 +1,6 @@
 import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
-import { queueWantSync } from '../want/syncWantList.ts';
+import { bindWantSync, queueWantSync } from '../want/syncWantList.ts';
 import {
   addWantedBook,
   removeWantedBook,
@@ -28,14 +28,14 @@ export const useWantStore = create<WantStore>()(
         const result = addWantedBook(get().items, draft, library);
         if (result.status === 'added') {
           set({ items: result.items });
-          queueWantSync(result.items);
+          queueWantSync();
         }
         return result.status;
       },
       removeWanted: (id) => {
         const items = removeWantedBook(get().items, id);
         set({ items });
-        queueWantSync(items);
+        queueWantSync();
       },
       claimOwner: (userId) => {
         set((state) => switchWantAccount(state, userId));
@@ -50,4 +50,9 @@ export const useWantStore = create<WantStore>()(
       }),
     },
   ),
+);
+
+bindWantSync(
+  () => useWantStore.getState().items,
+  (items) => useWantStore.setState({ items }),
 );

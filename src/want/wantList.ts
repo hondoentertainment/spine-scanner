@@ -111,6 +111,27 @@ export function toLibraryBook(item: WantedBook, now = new Date()): BookEntry {
  * A signed-out scratch list is adopted by the next sign-in when that
  * account has nothing saved. Signing out leaves the visible list alone.
  */
+/**
+ * Keep every book from either list. The device copy wins when the same id,
+ * ISBN, or title and author appears in both. Remote-only books are kept,
+ * so a new browser does not treat its short list as the whole account.
+ */
+export function mergeWantLists(local: WantedBook[], remote: WantedBook[]): WantedBook[] {
+  const seenIds = new Set<string>();
+  const seenEditions = new Set<string>();
+  const merged: WantedBook[] = [];
+  const push = (item: WantedBook) => {
+    const edition = `${item.isbn}|${item.title.trim().toLowerCase()}|${item.author.trim().toLowerCase()}`;
+    if (seenIds.has(item.id) || seenEditions.has(edition)) return;
+    seenIds.add(item.id);
+    seenEditions.add(edition);
+    merged.push(item);
+  };
+  for (const item of local) push(item);
+  for (const item of remote) push(item);
+  return merged;
+}
+
 export function switchWantAccount(state: WantAccountState, userId: string | null): WantAccountState {
   if (userId === null || userId === state.ownerId) return state;
   const listsByAccount = { ...state.listsByAccount };

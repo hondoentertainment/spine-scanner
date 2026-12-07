@@ -1,6 +1,7 @@
 import { supabase } from './supabase.ts';
 import type { BookEntry, Shelf } from '../types.ts';
 import { addBreadcrumb, captureException } from './errorMonitoring.ts';
+import { pauseWantSync, wantSyncIdle } from '../want/syncWantList.ts';
 import { migrateBooks } from './schemaMigrations.ts';
 import { findBookConflicts } from './bookConflicts.ts';
 import { withRetry } from './syncRetry.ts';
@@ -173,14 +174,54 @@ export async function pushShelves(userId: string, shelves: Shelf[]): Promise<boo
   return true;
 }
 
+function missingCloudTable(error: { message?: string; code?: string } | null): boolean {
+  if (!error) return false;
+  const message = (error.message ?? '').toLowerCase();
+  return error.code === 'PGRST205'
+    || error.code === '42P01'
+    || message.includes('schema cache')
+    || message.includes('does not exist')
+    || message.includes('could not find');
+}
+
 /**
  * Permanently deletes all of a user's data from Supabase.
- * Removes every row from `books` and `shelves` owned by the user, plus the
- * profile row keyed on `id = userId`. Returns true on success, false otherwise.
+ * Removes share links first so a public page stops working, then the
+ * want-to-read list, books, shelves, and the profile row. Returns true
+ * on success, false otherwise. A database that does not have the newer
+ * tables yet still deletes the library.
  */
 export async function deleteAllCloudData(userId: string): Promise<boolean> {
   if (!supabase) return false;
   addBreadcrumb('sync', 'Deleting all cloud data', { userId });
+  pauseWantSync();
+  await wantSyncIdle();
+
+  try {
+    const { error: shareError } = await supabase
+      .from('share_links')
+      .delete()
+      .eq('user_id', userId);
+    if (shareError && !missingCloudTable(shareError)) throw shareError;
+  } catch (err) {
+    const error = err as Error;
+    console.error('[sync] Error deleting share links:', error.message);
+    captureException(error, { area: 'deleteAllCloudData.shareLinks', userId });
+    return false;
+  }
+
+  try {
+    const { error: wantError } = await supabase
+      .from('want_to_read')
+      .delete()
+      .eq('user_id', userId);
+    if (wantError && !missingCloudTable(wantError)) throw wantError;
+  } catch (err) {
+    const error = err as Error;
+    console.error('[sync] Error deleting want-to-read list:', error.message);
+    captureException(error, { area: 'deleteAllCloudData.wantToRead', userId });
+    return false;
+  }
 
   try {
     const { error: booksError } = await supabase

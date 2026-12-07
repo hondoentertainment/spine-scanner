@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { addWantedBook, removeWantedBook, switchWantAccount, toLibraryBook, wantedBook } from '../wantList';
+import { addWantedBook, mergeWantLists, removeWantedBook, switchWantAccount, toLibraryBook, wantedBook } from '../wantList';
 import { mergeCatalogHits, searchBooksToWant } from '../searchWantedBooks';
 import type { CatalogCandidate } from '../../recommendations/types';
 
@@ -46,6 +46,16 @@ describe('want list', () => {
     expect(book.isbn.startsWith('photo-')).toBe(true);
     expect(book.needsReview).toBe(true);
     expect(book.amazonLink).toBe('');
+  });
+
+  it('keeps cloud books that this device has not seen yet', () => {
+    const local = wantedBook({ title: 'New Book', author: 'Ada Lovelace', isbn: '9780441569595', source: 'search' });
+    const remoteOld = wantedBook({ title: 'Dune', author: 'Frank Herbert', isbn: '9780441172719', source: 'isbn' });
+    const remoteSame = wantedBook({ title: 'New Book', author: 'Ada Lovelace', isbn: '9780441569595', source: 'search' });
+    expect(local && remoteOld && remoteSame).toBeTruthy();
+    if (!local || !remoteOld || !remoteSame) return;
+    const merged = mergeWantLists([local], [remoteSame, remoteOld]);
+    expect(merged.map((item) => item.id)).toEqual([local.id, remoteOld.id]);
   });
 
   it('parks one account before showing another', () => {
