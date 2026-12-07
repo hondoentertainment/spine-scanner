@@ -27,17 +27,22 @@ export function parseIsbnEntry(value: string): string | null {
 
 /**
  * Pull a checksum-valid ISBN out of a barcode payload.
- * Accepts a bare EAN-13, an ISBN-10, or text that contains one.
+ * Accepts a bare EAN-13, an ISBN-10, or text that contains a complete one.
+ * A 13-digit code that fails its checksum is rejected whole. Its first ten
+ * digits are not treated as an ISBN-10.
  */
 export function isbnFromBarcodeText(raw: string): string | null {
   const direct = parseIsbnEntry(raw);
   if (direct) return direct;
 
-  const isbn13 = raw.match(/(?:978|979)\d{10}/);
+  const cleaned = cleanIsbnInput(raw);
+  if (cleaned.length === 10 || cleaned.length === 13) return null;
+
+  const isbn13 = raw.match(/(?:978|979)\d{10}(?!\d)/);
   if (isbn13 && isValidIsbn(isbn13[0])) return isbn13[0];
 
-  const isbn10 = cleanIsbnInput(raw).match(/\d{9}[0-9X]/);
-  if (isbn10 && isValidIsbn(isbn10[0])) return isbn10[0];
+  const isbn10 = raw.toUpperCase().match(/(?:^|[^0-9])(\d{9}[0-9X])(?![0-9])/);
+  if (isbn10 && isValidIsbn(isbn10[1])) return isbn10[1];
 
   return null;
 }

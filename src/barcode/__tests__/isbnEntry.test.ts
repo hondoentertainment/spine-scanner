@@ -60,6 +60,11 @@ describe('isbnFromBarcodeText', () => {
     expect(isbnFromBarcodeText('9780306406158')).toBeNull();
     expect(isbnFromBarcodeText('not a barcode')).toBeNull();
   });
+
+  it('does not treat the first ten digits of a bad EAN-13 as an ISBN-10', () => {
+    expect(isbnFromBarcodeText('9780140328722')).toBeNull();
+    expect(isbnFromBarcodeText('9780140328')).toBe('9780140328');
+  });
 });
 
 describe('cleanIsbnInput', () => {

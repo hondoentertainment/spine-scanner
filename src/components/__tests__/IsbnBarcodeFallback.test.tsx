@@ -1,3 +1,4 @@
+import { StrictMode } from 'react';
 import { describe, expect, it, vi, beforeEach, afterEach } from 'vitest';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { startIsbnBarcodeScan } from '../../barcode/startIsbnBarcodeScan.ts';
@@ -126,6 +127,24 @@ describe('IsbnBarcodeFallback', () => {
     view.unmount();
     resolveMedia({ getTracks: () => [{ stop: trackStop }] } as unknown as MediaStream);
     await waitFor(() => expect(trackStop).toHaveBeenCalled());
+  });
+
+  it('still replaces the match after StrictMode replays the effect', async () => {
+    const onReplace = vi.fn();
+    render(
+      <StrictMode>
+        <IsbnBarcodeFallback
+          bookTitle="Mystery Spine"
+          lookupIsbn={async () => hit}
+          onReplace={onReplace}
+          onClose={vi.fn()}
+          readBarcode={async () => '9780807083697'}
+        />
+      </StrictMode>,
+    );
+
+    await waitFor(() => expect(onReplace).toHaveBeenCalledWith(hit));
+    expect(screen.queryByRole('button', { name: 'Looking…' })).not.toBeInTheDocument();
   });
 
   it('does not replace the match when the panel closes during lookup', async () => {

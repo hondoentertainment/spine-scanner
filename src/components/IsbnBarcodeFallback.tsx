@@ -65,8 +65,14 @@ const IsbnBarcodeFallback = ({
     acceptRef.current = accept;
   }, [accept]);
 
-  useEffect(() => () => {
-    aliveRef.current = false;
+  useEffect(() => {
+    // StrictMode runs setup, cleanup, then setup again on the same instance.
+    // The cleanup marks the panel closed; the next setup has to open it again
+    // or the lookup that follows never replaces the match and stays on "Looking…".
+    aliveRef.current = true;
+    return () => {
+      aliveRef.current = false;
+    };
   }, []);
 
   useEffect(() => {

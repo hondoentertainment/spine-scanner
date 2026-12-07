@@ -57,7 +57,7 @@ describe('startIsbnBarcodeScan', () => {
 
   it('ignores a bad checksum and keeps watching', async () => {
     const detect = vi.fn()
-      .mockResolvedValueOnce([{ rawValue: '9780306406158' }])
+      .mockResolvedValueOnce([{ rawValue: '9780140328722' }])
       .mockResolvedValueOnce([{ rawValue: 'ISBN 978-0-306-40615-7' }]);
     class Detector {
       static async getSupportedFormats() {
