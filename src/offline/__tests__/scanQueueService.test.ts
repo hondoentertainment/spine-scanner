@@ -1,4 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { setCloudLinkDecision } from '../../lib/cloudLink.ts';
+import { useAuthStore } from '../../store/useAuthStore.ts';
+import { useBookStore } from '../../store/useBookStore.ts';
 import type { BookEntry } from '../../types.ts';
 import { SCAN_QUEUE_LIMITS, scanDedupeKey, type QueuedScan } from '../scanQueueLogic.ts';
 import { createMemoryScanQueueRepository } from '../scanQueueRepository.ts';
@@ -8,6 +11,8 @@ import {
   discardFailedScan,
   dropScanQueueCacheForTests,
   flushOfflineScanQueue,
+  invalidateOfflineScanQueue,
+  maySyncRestoredLibrary,
   queueCapturedScan,
   readScanQueue,
   retryFailedScan,
@@ -209,6 +214,57 @@ describe('scan queue service', () => {
     await flushOfflineScanQueue();
     expect(library[0]).toMatchObject({ title: 'Unknown Title', needsReview: true });
     expect(await readScanQueue()).toEqual([]);
+  });
+
+  it('does not add the book when local data is cleared during the lookup', async () => {
+    const { lookup, library } = harness();
+    let finish: (value: null) => void = () => {};
+    lookup.mockReturnValue(new Promise((resolve) => { finish = resolve; }));
+    await queueCapturedScan({ isbn: '9780141036144', source: 'scan' });
+    const flushing = flushOfflineScanQueue();
+    await vi.waitFor(() => expect(lookup).toHaveBeenCalled());
+    invalidateOfflineScanQueue();
+    finish(null);
+    await flushing;
+    expect(library).toHaveLength(0);
+  });
+
+  it('uploads a restored scan only after cloud linking was accepted', () => {
+    useAuthStore.setState({ user: null, pendingCloudLink: false });
+    expect(maySyncRestoredLibrary()).toBe(false);
+
+    useAuthStore.setState({
+      user: { id: 'reader' } as never,
+      pendingCloudLink: true,
+    });
+    useBookStore.setState({
+      books: [{
+        id: 'local',
+        isbn: '9780141036144',
+        title: '1984',
+        author: 'George Orwell',
+        pageCount: 328,
+        amazonLink: '',
+        coverImg: '',
+        status: 'to-read',
+        notes: '',
+        dateAdded: '2020-01-01T00:00:00.000Z',
+        shelfIds: [],
+      }],
+      shelves: [],
+    });
+    expect(maySyncRestoredLibrary()).toBe(false);
+
+    setCloudLinkDecision('reader', 'later');
+    useAuthStore.setState({ pendingCloudLink: false });
+    expect(maySyncRestoredLibrary()).toBe(false);
+
+    setCloudLinkDecision('reader', 'merged');
+    expect(maySyncRestoredLibrary()).toBe(true);
+
+    useBookStore.setState({ books: [], shelves: [] });
+    useAuthStore.setState({ user: null, pendingCloudLink: false });
+    localStorage.removeItem('spine-scanner.cloud-link');
   });
 
   it('resumes a scan that was left syncing when the app closed', async () => {

@@ -1,6 +1,7 @@
 import type { BookEntry } from '../types.ts';
 import { lookupIsbnWithFallback } from '../../packages/shared/src/fetchBookMetadata.ts';
-import { pushBooks } from '../lib/syncBooks.ts';
+import { getCloudLinkDecision, shouldOfferLocalMerge } from '../lib/cloudLink.ts';
+import { mergeSync } from '../lib/syncBooks.ts';
 import { useAuthStore } from '../store/useAuthStore.ts';
 import { useBookStore } from '../store/useBookStore.ts';
 import { isbnExistsInLibrary } from '../utils/libraryUtils.ts';
@@ -44,7 +45,19 @@ let repository: ScanQueueRepository = createScanQueueRepository();
 let cache: QueuedScan[] | null = null;
 let loadPromise: Promise<QueuedScan[]> | null = null;
 let tail: Promise<unknown> = Promise.resolve();
+let epoch = 0;
 const listeners = new Set<Listener>();
+
+/** True when this account already accepted cloud sync. A declined or pending merge must not upload. */
+export function maySyncRestoredLibrary(): boolean {
+  const user = useAuthStore.getState().user;
+  if (!user) return false;
+  return shouldOfferLocalMerge({
+    localBookCount: useBookStore.getState().books.length,
+    pendingCloudLink: useAuthStore.getState().pendingCloudLink,
+    decision: getCloudLinkDecision(user.id),
+  }) === 'sync';
+}
 
 const defaultRuntime = (): ScanQueueRuntime => ({
   now: () => Date.now(),
@@ -53,9 +66,13 @@ const defaultRuntime = (): ScanQueueRuntime => ({
   listBooks: () => useBookStore.getState().books,
   addBook: (book) => useBookStore.getState().addBook(book),
   syncLibrary: async () => {
+    if (!maySyncRestoredLibrary()) return;
     const user = useAuthStore.getState().user;
     if (!user) return;
-    await pushBooks(user.id, useBookStore.getState().books);
+    const merged = await mergeSync(user.id, useBookStore.getState().books, useBookStore.getState().shelves);
+    if (!merged) return;
+    useBookStore.getState().setBooks(merged.books);
+    useBookStore.getState().setShelves(merged.shelves);
   },
   newId: () => (
     typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function'
@@ -88,6 +105,12 @@ export function configureScanQueueForTests(options: {
   cache = options?.repository ? [] : null;
   loadPromise = options?.repository ? Promise.resolve([]) : null;
   tail = Promise.resolve();
+  epoch = 0;
+}
+
+/** Stops a flush that is already waiting on the network from writing after a reset. */
+export function invalidateOfflineScanQueue(): void {
+  epoch += 1;
 }
 
 export function subscribeScanQueue(listener: Listener): () => void {
@@ -188,6 +211,7 @@ export function discardFailedScan(id: string): Promise<void> {
 }
 
 export function clearOfflineScanQueue(): Promise<void> {
+  invalidateOfflineScanQueue();
   return exclusive(async () => {
     cache = [];
     loadPromise = Promise.resolve([]);
@@ -216,6 +240,7 @@ function counts(items: readonly QueuedScan[]) {
 
 export function flushOfflineScanQueue(): Promise<{ added: number; failed: number; pending: number }> {
   return exclusive(async () => {
+    const ticket = epoch;
     const loaded = await ensureScanQueueLoaded();
     const now = runtime.now();
     let items = recoverInterrupted(loaded, now);
@@ -228,6 +253,7 @@ export function flushOfflineScanQueue(): Promise<{ added: number; failed: number
 
     let added = 0;
     for (const original of items.filter((item) => isDue(item, now))) {
+      if (epoch !== ticket) return { added, ...counts(items) };
       const current = items.find((item) => item.id === original.id);
       if (!current || !isDue(current, runtime.now())) continue;
       const syncing = markSyncing(current, runtime.now());
@@ -251,6 +277,7 @@ export function flushOfflineScanQueue(): Promise<{ added: number; failed: number
         runtime.newId(),
         runtime.limits,
       );
+      if (epoch !== ticket) return { added, ...counts(items) };
       if (step.book) {
         runtime.addBook(step.book);
         added += 1;

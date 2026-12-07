@@ -31,6 +31,28 @@ type ScanResultMeta = {
     confidenceBand?: ScanConfidenceBand;
 };
 
+function describeScanOutcome(
+    isbn: string,
+    outcome: 'queued' | 'full' | void | undefined,
+): { announcement: string; status: string } {
+    if (outcome === 'queued') {
+        return {
+            announcement: `Saved ISBN ${isbn} to add later.`,
+            status: 'Saved on this device. It will sync when you are back online.',
+        };
+    }
+    if (outcome === 'full') {
+        return {
+            announcement: '',
+            status: 'Offline queue is full. Discard a failed scan, or connect and try again.',
+        };
+    }
+    return {
+        announcement: `Added ISBN ${isbn}.`,
+        status: 'Added. Point at the next book.',
+    };
+}
+
 const getScanResultSummary = (meta: ScanResultMeta): { title: string; detail: string } => {
     if (meta.detectionMethod === 'barcode') {
         return { title: 'Barcode found', detail: 'We read the ISBN. Adding the book next.' };
@@ -50,7 +72,7 @@ const getScanResultSummary = (meta: ScanResultMeta): { title: string; detail: st
 };
 
 interface ScannerProps {
-    onScan: (isbn: string, options?: { allowReview?: boolean; source?: 'scan' | 'manual' | 'ocr' | 'barcode' | 'suggestion' | 'photo'; imageDataUrl?: string }) => Promise<'queued' | void> | 'queued' | void;
+    onScan: (isbn: string, options?: { allowReview?: boolean; source?: 'scan' | 'manual' | 'ocr' | 'barcode' | 'suggestion' | 'photo'; imageDataUrl?: string }) => Promise<'queued' | 'full' | void> | 'queued' | 'full' | void;
     onPhotoCapture?: (imageDataUrl: string) => void;
     isScanning: boolean;
     batchMode?: boolean;
@@ -212,7 +234,7 @@ const Scanner: React.FC<ScannerProps> = ({
     const submitScan = useCallback(async (
         isbn: string,
         options?: { allowReview?: boolean; source?: 'scan' | 'manual' | 'ocr' | 'barcode' | 'suggestion' | 'photo'; imageDataUrl?: string }
-    ) => {
+    ): Promise<'queued' | 'full' | void> => {
         submittingRef.current = true;
         setSubmitting(true);
         try {
@@ -436,14 +458,12 @@ const Scanner: React.FC<ScannerProps> = ({
                     source: scanMode === 'ocr' ? 'ocr' : scanMode === 'barcode' ? 'barcode' : 'scan',
                     imageDataUrl: imageSrc,
                 });
-                const savedOffline = outcome === 'queued';
-                setSuccessAnnouncement(savedOffline
-                    ? `Saved ISBN ${result.isbn} to add later.`
-                    : `Added ISBN ${result.isbn}.`);
-                setTimeout(() => setSuccessAnnouncement(''), 1500);
-                setStatus(savedOffline
-                    ? 'Saved on this device. It will sync when you are back online.'
-                    : 'Added. Point at the next book.');
+                const described = describeScanOutcome(result.isbn, outcome);
+                if (described.announcement) {
+                    setSuccessAnnouncement(described.announcement);
+                    setTimeout(() => setSuccessAnnouncement(''), 1500);
+                }
+                setStatus(described.status);
                 setIsbnSuggestions([]);
             } else if (result.suggestions.length > 0 || (result.repairedMap && Object.keys(result.repairedMap).length > 0)) {
                 setLastScanMeta(null);
@@ -564,14 +584,12 @@ const Scanner: React.FC<ScannerProps> = ({
                     source: scanMode === 'ocr' ? 'ocr' : scanMode === 'barcode' ? 'barcode' : 'scan',
                     imageDataUrl: imageSrc,
                 });
-                const savedOffline = outcome === 'queued';
-                setSuccessAnnouncement(savedOffline
-                    ? `Saved ISBN ${result.isbn} to add later.`
-                    : `Added ISBN ${result.isbn}.`);
-                setTimeout(() => setSuccessAnnouncement(''), 1500);
-                setStatus(savedOffline
-                    ? 'Saved on this device. It will sync when you are back online.'
-                    : 'Added. Point at the next book.');
+                const described = describeScanOutcome(result.isbn, outcome);
+                if (described.announcement) {
+                    setSuccessAnnouncement(described.announcement);
+                    setTimeout(() => setSuccessAnnouncement(''), 1500);
+                }
+                setStatus(described.status);
                 setIsbnSuggestions([]);
             } else if (result.suggestions.length > 0 || (result.repairedMap && Object.keys(result.repairedMap).length > 0)) {
                 setLastScanMeta(null);

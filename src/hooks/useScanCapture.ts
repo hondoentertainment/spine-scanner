@@ -28,13 +28,13 @@ export type ScanRequestOptions = {
   imageDataUrl?: string;
 };
 
-export type ScanHandlerResult = 'queued' | void;
+export type ScanHandlerResult = 'queued' | 'full' | void;
 
 /** Scan, photo, and shelf-import handlers. Stays mounted so a batch summary can fire after leaving /scan. */
 export function useScanCapture(online: boolean) {
   const navigate = useNavigate();
   const location = useLocation();
-  const { lookupByIsbn, loading, error } = useBookLookup();
+  const { lookupByIsbn, takeLookupMiss, loading, error } = useBookLookup();
   const { addBook, books } = useBookStore();
   const { user } = useAuthStore();
   const { preferences } = useProfileStore();
@@ -132,7 +132,9 @@ export function useScanCapture(online: boolean) {
     });
     if (result.status === 'full') {
       toast('Offline queue is full. Discard a failed scan, or connect and try again.', 'error');
-    } else if (result.status === 'duplicate') {
+      return 'full';
+    }
+    if (result.status === 'duplicate') {
       toast('That scan is already waiting to sync.', 'info');
     } else {
       toast('Saved on this device. We\'ll add it when you\'re back online.', 'info');
@@ -212,6 +214,8 @@ export function useScanCapture(online: boolean) {
           metadataSource: metadata.source,
         };
         addBookAndOpen(newBook, options.source === 'manual' ? 'manual' : 'scan');
+      } else if (takeLookupMiss() === 'network' || !isOnline()) {
+        return saveForLater(normalizedInput, options, true);
       } else {
         const addAnyway = await confirm({
           title: 'No metadata found',
