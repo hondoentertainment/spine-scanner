@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+### Offline scan queue
+
+- **A scan in a bookstore still lands.** When the lookup cannot reach the network, the ISBN and the captured photo stay on the device. They are added automatically when the connection returns, including after the app was closed.
+- **Retries.** A failed sync waits, then tries again with a longer pause. After several failures it stays in the list so you can retry or discard it.
+- **No second copy.** Syncing the queue skips a book that is already on the shelf, and a second scan of the same ISBN does not create another waiting row.
+
 ### Goodreads and StoryGraph import
 
 - **One CSV for both libraries.** Library, Profile, and the empty Home shelf open Import from Goodreads or StoryGraph. The file stays in the browser. Column names decide whether it is a Goodreads or StoryGraph export.

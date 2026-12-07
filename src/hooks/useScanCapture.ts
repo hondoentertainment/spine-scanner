@@ -3,6 +3,9 @@ import { useLocation, useNavigate } from 'react-router-dom';
 import type { ManualIsbnFormHandle } from '../components/ManualIsbnForm.tsx';
 import { useToast } from '../components/Toast.tsx';
 import { pushBooks } from '../lib/syncBooks.ts';
+import { isConnectivityError, type ScanCaptureSource } from '../offline/scanQueueLogic.ts';
+import { photoBlobForQueue } from '../offline/scanQueuePhoto.ts';
+import { queueCapturedScan } from '../offline/scanQueueService.ts';
 import { importShelfBooks } from '../shelf/reviewImport.ts';
 import type { ShelfReviewItem } from '../shelf/types.ts';
 import { useAnalyticsStore } from '../store/useAnalyticsStore.ts';
@@ -15,12 +18,17 @@ import { batchSummaryMessage } from '../utils/batchSession.ts';
 import { createPhotoOnlyBook } from '../utils/bookState.ts';
 import { isValidIsbn, normalizeToIsbn13 } from '../utils/isbnValidation.ts';
 import { isbnExistsInLibrary } from '../utils/libraryUtils.ts';
+import { isOnline } from '../utils/network.ts';
 import { useBookLookup } from './useBookLookup.ts';
 
 export type ScanRequestOptions = {
   allowReview?: boolean;
-  source?: 'scan' | 'manual' | 'ocr' | 'barcode' | 'suggestion';
+  source?: ScanCaptureSource;
+  /** Captured frame, kept with the ISBN when the lookup cannot run yet. */
+  imageDataUrl?: string;
 };
+
+export type ScanHandlerResult = 'queued' | void;
 
 /** Scan, photo, and shelf-import handlers. Stays mounted so a batch summary can fire after leaving /scan. */
 export function useScanCapture(online: boolean) {
@@ -110,7 +118,29 @@ export function useScanCapture(online: boolean) {
     }
   }, [addBook, batchMode, books, navigate, online, toast, track, user]);
 
-  const handleScan = async (isbn: string, options: ScanRequestOptions = {}) => {
+  const saveForLater = async (
+    isbn: string,
+    options: ScanRequestOptions,
+    alreadyFailed: boolean,
+  ): Promise<ScanHandlerResult> => {
+    const photo = await photoBlobForQueue(options.imageDataUrl).catch(() => undefined);
+    const result = await queueCapturedScan({
+      isbn,
+      source: options.source ?? 'scan',
+      photo,
+      alreadyFailed,
+    });
+    if (result.status === 'full') {
+      toast('Offline queue is full. Discard a failed scan, or connect and try again.', 'error');
+    } else if (result.status === 'duplicate') {
+      toast('That scan is already waiting to sync.', 'info');
+    } else {
+      toast('Saved on this device. We\'ll add it when you\'re back online.', 'info');
+    }
+    return 'queued';
+  };
+
+  const handleScan = async (isbn: string, options: ScanRequestOptions = {}): Promise<ScanHandlerResult> => {
     const normalizedInput = isbn.replace(/[^0-9Xx]/g, '').replace(/x$/i, 'X') || isbn;
     const isChecksumValid = isValidIsbn(normalizedInput);
     const canReviewInvalid = options.allowReview === true && !isChecksumValid;
@@ -157,6 +187,10 @@ export function useScanCapture(online: boolean) {
 
       addBookAndOpen(reviewBook, 'manual_review');
       return;
+    }
+
+    if (!online || !isOnline()) {
+      return saveForLater(normalizedInput, options, false);
     }
 
     try {
@@ -210,6 +244,9 @@ export function useScanCapture(online: boolean) {
       }
     } catch (err) {
       console.error('[App] Error during scan handler:', err);
+      if (isConnectivityError(err) || !isOnline()) {
+        return saveForLater(normalizedInput, options, true);
+      }
       toast('Book lookup failed. Try again or add the ISBN manually.', 'error');
     }
   };

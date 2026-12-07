@@ -3,6 +3,7 @@ import { useProfileStore } from '../store/useProfileStore.ts';
 import { useSyncQueue } from '../store/useSyncQueue.ts';
 import { useAnalyticsStore } from '../store/useAnalyticsStore.ts';
 import { DEFAULT_PREFERENCES } from '../types.ts';
+import { clearOfflineScanQueue } from '../offline/scanQueueService.ts';
 import { clearRecommendationCache } from '../recommendations/cache.ts';
 
 /** localStorage keys used by zustand persist (reference for support / diagnostics). */
@@ -23,4 +24,5 @@ export function clearLocalAppData(): void {
   useProfileStore.setState({ preferences: { ...DEFAULT_PREFERENCES } });
   useSyncQueue.getState().reset();
   useAnalyticsStore.getState().clearAll();
+  void clearOfflineScanQueue();
 }

@@ -50,7 +50,7 @@ const getScanResultSummary = (meta: ScanResultMeta): { title: string; detail: st
 };
 
 interface ScannerProps {
-    onScan: (isbn: string, options?: { allowReview?: boolean; source?: 'scan' | 'manual' | 'ocr' | 'barcode' | 'suggestion' }) => Promise<void> | void;
+    onScan: (isbn: string, options?: { allowReview?: boolean; source?: 'scan' | 'manual' | 'ocr' | 'barcode' | 'suggestion' | 'photo'; imageDataUrl?: string }) => Promise<'queued' | void> | 'queued' | void;
     onPhotoCapture?: (imageDataUrl: string) => void;
     isScanning: boolean;
     batchMode?: boolean;
@@ -211,12 +211,12 @@ const Scanner: React.FC<ScannerProps> = ({
 
     const submitScan = useCallback(async (
         isbn: string,
-        options?: { allowReview?: boolean; source?: 'scan' | 'manual' | 'ocr' | 'barcode' | 'suggestion' }
+        options?: { allowReview?: boolean; source?: 'scan' | 'manual' | 'ocr' | 'barcode' | 'suggestion' | 'photo'; imageDataUrl?: string }
     ) => {
         submittingRef.current = true;
         setSubmitting(true);
         try {
-            await onScan(isbn, options);
+            return await onScan(isbn, options);
         } finally {
             submittingRef.current = false;
             setSubmitting(false);
@@ -432,12 +432,18 @@ const Scanner: React.FC<ScannerProps> = ({
                 hapticSuccess();
                 setScanSuccessFlash(true);
                 setTimeout(() => setScanSuccessFlash(false), 800);
-                setSuccessAnnouncement(`Added ISBN ${result.isbn}.`);
-                setTimeout(() => setSuccessAnnouncement(''), 1500);
-                await submitScan(result.isbn, {
+                const outcome = await submitScan(result.isbn, {
                     source: scanMode === 'ocr' ? 'ocr' : scanMode === 'barcode' ? 'barcode' : 'scan',
+                    imageDataUrl: imageSrc,
                 });
-                setStatus('Added. Point at the next book.');
+                const savedOffline = outcome === 'queued';
+                setSuccessAnnouncement(savedOffline
+                    ? `Saved ISBN ${result.isbn} to add later.`
+                    : `Added ISBN ${result.isbn}.`);
+                setTimeout(() => setSuccessAnnouncement(''), 1500);
+                setStatus(savedOffline
+                    ? 'Saved on this device. It will sync when you are back online.'
+                    : 'Added. Point at the next book.');
                 setIsbnSuggestions([]);
             } else if (result.suggestions.length > 0 || (result.repairedMap && Object.keys(result.repairedMap).length > 0)) {
                 setLastScanMeta(null);
@@ -554,12 +560,18 @@ const Scanner: React.FC<ScannerProps> = ({
                 hapticSuccess();
                 setScanSuccessFlash(true);
                 setTimeout(() => setScanSuccessFlash(false), 800);
-                setSuccessAnnouncement(`Added ISBN ${result.isbn}.`);
-                setTimeout(() => setSuccessAnnouncement(''), 1500);
-                await submitScan(result.isbn, {
+                const outcome = await submitScan(result.isbn, {
                     source: scanMode === 'ocr' ? 'ocr' : scanMode === 'barcode' ? 'barcode' : 'scan',
+                    imageDataUrl: imageSrc,
                 });
-                setStatus('Added. Point at the next book.');
+                const savedOffline = outcome === 'queued';
+                setSuccessAnnouncement(savedOffline
+                    ? `Saved ISBN ${result.isbn} to add later.`
+                    : `Added ISBN ${result.isbn}.`);
+                setTimeout(() => setSuccessAnnouncement(''), 1500);
+                setStatus(savedOffline
+                    ? 'Saved on this device. It will sync when you are back online.'
+                    : 'Added. Point at the next book.');
                 setIsbnSuggestions([]);
             } else if (result.suggestions.length > 0 || (result.repairedMap && Object.keys(result.repairedMap).length > 0)) {
                 setLastScanMeta(null);

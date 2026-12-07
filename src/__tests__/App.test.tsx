@@ -13,6 +13,7 @@ import { useAnalyticsStore } from '../store/useAnalyticsStore';
 import { DEFAULT_PREFERENCES } from '../types';
 import type { BookEntry } from '../types';
 import { uiContracts } from '../testing/uiContracts';
+import { clearOfflineScanQueue } from '../offline/scanQueueService';
 
 const {
   lookupByIsbn,
@@ -240,7 +241,7 @@ async function clickAndSettle(element: HTMLElement) {
   });
 }
 
-function resetStores() {
+async function resetStores() {
   localStorage.clear();
   sessionStorage.clear();
   useBookStore.setState({ books: [], shelves: [] });
@@ -269,6 +270,7 @@ function resetStores() {
     flushing: false,
   });
   useAnalyticsStore.setState({ events: [] });
+  await clearOfflineScanQueue();
   lookupByIsbn.mockReset();
   mergeSync.mockReset();
   pushBooks.mockReset();
@@ -291,8 +293,8 @@ function resetStores() {
 }
 
 describe('App', () => {
-  beforeEach(() => {
-    resetStores();
+  beforeEach(async () => {
+    await resetStores();
     window.scrollTo = vi.fn();
     try {
       vi.spyOn(window.location, 'reload').mockImplementation(() => undefined);
@@ -471,12 +473,14 @@ describe('App', () => {
     expect(await screen.findByText('No metadata found for that ISBN.')).toBeInTheDocument();
   });
 
-  it('toasts when lookup throws', async () => {
+  it('saves a scan when lookup fails instead of dropping it', async () => {
     lookupByIsbn.mockRejectedValueOnce(new Error('network'));
     renderApp('/scan');
     await screen.findByTestId('mock-scanner');
     fireEvent.click(screen.getByRole('button', { name: 'scan-valid' }));
-    expect(await screen.findByText('Book lookup failed. Try again or add the ISBN manually.')).toBeInTheDocument();
+    expect(await screen.findByText(/Saved on this device/i)).toBeInTheDocument();
+    expect(useBookStore.getState().books).toHaveLength(0);
+    expect(await screen.findByTestId('scan-queue-indicator')).toHaveAttribute('data-state', 'pending');
   });
 
   it('adds a photo-only book and opens it in the library', async () => {
