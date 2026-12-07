@@ -157,7 +157,7 @@ const CatalogImport: React.FC = () => {
         Import from Goodreads or StoryGraph
       </h3>
       <p id="catalog-import-help" className={s.help}>
-        Upload the CSV export. The column names tell us whether it came from Goodreads or StoryGraph.
+        Upload the CSV export. The column names tell us whether it came from Goodreads, StoryGraph, or a Spine Scanner library file.
         The file stays in this browser.
       </p>
       <ol className={s.steps}>

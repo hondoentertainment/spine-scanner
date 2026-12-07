@@ -1,8 +1,9 @@
 import type { BookEntry } from '../types.ts';
 import { isValidIsbn, isbn10To13, isbn13To10, normalizeToIsbn13 } from '../utils/isbnValidation.ts';
+import { parseSpineLibraryCsv } from '../utils/spineLibraryCsv.ts';
 
 /**
- * Goodreads and StoryGraph library CSV import.
+ * Goodreads, StoryGraph, and Spine Scanner library CSV import.
  * Parsing stays in the browser. Nothing here calls a paid API.
  */
 
@@ -18,7 +19,7 @@ export interface CatalogProblem {
   message: string;
 }
 
-export type CatalogFormat = 'goodreads' | 'storygraph';
+export type CatalogFormat = 'goodreads' | 'storygraph' | 'spine';
 
 export interface CatalogPreview {
   format: CatalogFormat;
@@ -43,7 +44,25 @@ export const UNRECOGNIZED_CATALOG_FILE =
 const FORMAT_LABEL: Record<CatalogFormat, string> = {
   goodreads: 'Goodreads',
   storygraph: 'StoryGraph',
+  spine: 'Spine Scanner',
 };
+
+function previewSpineCsv(csv: string, existing: BookEntry[]): CatalogParseResult | null {
+  const parsed = parseSpineLibraryCsv(csv, existing);
+  if (!parsed) return null;
+  return {
+    ok: true,
+    preview: {
+      format: 'spine',
+      formatLabel: FORMAT_LABEL.spine,
+      toImport: parsed.books,
+      duplicateCount: parsed.duplicateCount,
+      problems: parsed.problems,
+      totalRows: parsed.totalRows,
+      missingIsbnCount: parsed.missingIsbnCount,
+    },
+  };
+}
 
 /** Rows processed before yielding back to the browser so a few thousand rows stay responsive. */
 export const CATALOG_PARSE_CHUNK = 250;
@@ -52,7 +71,7 @@ export const CATALOG_PARSE_CHUNK = 250;
 export const CATALOG_WRITE_BATCH = 100;
 
 interface PreparedCatalog {
-  format: CatalogFormat;
+  format: Exclude<CatalogFormat, 'spine'>;
   headers: string[];
   rows: string[];
 }
@@ -219,7 +238,7 @@ function headerNames(headers: string[]): Set<string> {
   return new Set(headers.map((header) => header.trim().toLowerCase()));
 }
 
-export function detectCatalogFormat(headers: string[]): CatalogFormat | null {
+export function detectCatalogFormat(headers: string[]): Exclude<CatalogFormat, 'spine'> | null {
   const names = headerNames(headers);
   const has = (name: string) => names.has(name);
   if (!has('title')) return null;
@@ -377,7 +396,7 @@ function prepareCatalogCsv(csv: string): PreparedCatalog | CatalogParseResult {
 }
 
 function rowToBook(
-  format: CatalogFormat,
+  format: Exclude<CatalogFormat, 'spine'>,
   row: string[],
   col: (row: string[], name: string) => string,
 ): { book: BookEntry } | { problem: string } {
@@ -439,7 +458,7 @@ function rowToBook(
 }
 
 function consumeRows(
-  format: CatalogFormat,
+  format: Exclude<CatalogFormat, 'spine'>,
   headers: string[],
   rows: string[],
   startIndex: number,
@@ -487,6 +506,8 @@ function finishPreview(prepared: PreparedCatalog, existing: BookEntry[]): Catalo
 }
 
 export function previewCatalogCsv(csv: string, existing: BookEntry[] = []): CatalogParseResult {
+  const spine = previewSpineCsv(csv, existing);
+  if (spine) return spine;
   const prepared = prepareCatalogCsv(csv);
   if ('ok' in prepared) return prepared;
   return { ok: true, preview: finishPreview(prepared, existing) };
@@ -497,6 +518,11 @@ export async function previewCatalogCsvAsync(
   existing: BookEntry[] = [],
   onProgress?: (done: number, total: number) => void,
 ): Promise<CatalogParseResult> {
+  const spine = previewSpineCsv(csv, existing);
+  if (spine) {
+    if (spine.ok) onProgress?.(spine.preview.totalRows, spine.preview.totalRows);
+    return spine;
+  }
   const prepared = prepareCatalogCsv(csv);
   if ('ok' in prepared) return prepared;
   const preview = emptyPreview(prepared.format);
