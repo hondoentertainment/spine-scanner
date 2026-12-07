@@ -215,14 +215,14 @@ test.describe('UX round', () => {
     await expect(page.getByText('More from your Sci-Fi shelf')).toBeVisible();
 
     const list = page.getByRole('list', { name: 'Recommended for your shelves' });
-    const first = list.getByRole('button', { name: /Add to wishlist/ }).first();
-    const second = list.getByRole('button', { name: /Add to wishlist/ }).nth(1);
+    const first = list.getByRole('button', { name: /Add to want list/ }).first();
+    const second = list.getByRole('button', { name: /Add to want list/ }).nth(1);
     await first.focus();
     await page.keyboard.press('ArrowDown');
     await expect(second).toBeFocused();
     await page.keyboard.press('Home');
     await expect(first).toBeFocused();
     await page.keyboard.press('Enter');
-    await expect(page.getByText(/Added .+ to your wishlist/).first()).toBeVisible();
+    await expect(page.getByText(/Added .+ to your want-to-read list/).first()).toBeVisible();
   });
 });

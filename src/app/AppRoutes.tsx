@@ -11,7 +11,7 @@ import type { ShelfReviewItem } from '../shelf/types.ts';
 import type { SupportDiagnosticsSnapshot } from '../utils/supportDiagnostics.ts';
 import LibraryRoute from '../views/LibraryRoute.tsx';
 import RouteFallback from './RouteFallback.tsx';
-import { DataManagement, HomeFeed, ProfileSettings, RecommendationsView, ScanView } from './lazyViews.ts';
+import { DataManagement, HomeFeed, ProfileSettings, PublicSharePage, RecommendationsView, ScanView, WantToReadPage } from './lazyViews.ts';
 import { SUPPORT_EMAIL, type MainPath } from './publicPages.ts';
 
 type AppRoutesProps = {
@@ -126,6 +126,26 @@ export default function AppRoutes({
               goToMain={goToMain}
               openPublicPage={openPublicPage}
             />
+            </Suspense>
+          </ErrorBoundary>
+        )}
+      />
+      <Route
+        path="/want"
+        element={(
+          <ErrorBoundary>
+            <Suspense fallback={<RouteFallback />}>
+              <WantToReadPage />
+            </Suspense>
+          </ErrorBoundary>
+        )}
+      />
+      <Route
+        path="/s/:slug"
+        element={(
+          <ErrorBoundary>
+            <Suspense fallback={<RouteFallback />}>
+              <PublicSharePage />
             </Suspense>
           </ErrorBoundary>
         )}

@@ -26,6 +26,7 @@ export function upsertStructuredData(id: string, payload: Record<string, unknown
 
 export function useDocumentHead(pathname: string, search: string, publicPage: PublicPage | null) {
   useEffect(() => {
+    if (pathname.startsWith('/s/')) return undefined;
     const title = getDocumentTitle(pathname, publicPage);
     const description = publicPage ? PUBLIC_PAGE_META[publicPage].description : APP_DESCRIPTION;
     const siteOrigin = SITE_URL ?? window.location.origin;

@@ -71,6 +71,8 @@ const ROUTE_BRANDING_SUBTITLE: Record<string, string> = {
   '/scan': 'Scan a barcode or type an ISBN.',
   '/library': 'Browse, search, and organize your saved books.',
   '/recommendations': 'Books you don\'t own yet, recommended from the shelves you already have.',
+  '/want': 'Books you do not own yet.',
+  '/s': 'A shared shelf or want-to-read list.',
   '/data': 'Import, export, and back up your library.',
   '/profile': 'Account, cloud sync, import/export, and app preferences.',
 };
@@ -79,6 +81,7 @@ export function getBrandingSubtitle(pathname: string, publicPage: PublicPage | n
   if (publicPage) {
     return `${PUBLIC_PAGE_META[publicPage].label} · ${APP_TITLE}`;
   }
+  if (pathname.startsWith('/s/')) return ROUTE_BRANDING_SUBTITLE['/s'];
   return ROUTE_BRANDING_SUBTITLE[pathname] ?? ROUTE_BRANDING_SUBTITLE['/scan'];
 }
 
@@ -89,6 +92,7 @@ export function getDocumentTitle(pathname: string, publicPage: PublicPage | null
     '/scan': APP_TITLE,
     '/library': `Library · ${APP_TITLE}`,
     '/recommendations': `Recommended · ${APP_TITLE}`,
+    '/want': `Want to read · ${APP_TITLE}`,
     '/data': `Data · ${APP_TITLE}`,
     '/profile': `Profile · ${APP_TITLE}`,
   };

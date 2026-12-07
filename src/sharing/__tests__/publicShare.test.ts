@@ -1,0 +1,137 @@
+import { describe, expect, it } from 'vitest';
+import {
+  buildSharePreview,
+  createShareSlug,
+  isShareSlug,
+  parsePublicShare,
+  safeCoverUrl,
+  sharePageUrl,
+  toPublicBooks,
+} from '../publicShare';
+import { renderPublicShareDocument } from '../publicShareHtml';
+
+describe('public share projection', () => {
+  it('keeps https covers and drops every other scheme', () => {
+    expect(safeCoverUrl('https://covers.example/dune.jpg')).toBe('https://covers.example/dune.jpg');
+    expect(safeCoverUrl('http://covers.example/dune.jpg')).toBe('https://covers.example/dune.jpg');
+    expect(safeCoverUrl('javascript:alert(1)')).toBe('');
+    expect(safeCoverUrl('data:image/svg+xml,hi')).toBe('');
+    expect(safeCoverUrl('not a url')).toBe('');
+  });
+
+  it('copies only title, author, and cover', () => {
+    const [book] = toPublicBooks([{
+      title: ' Dune ',
+      author: ' Frank Herbert ',
+      coverImg: 'https://covers.example/dune.jpg',
+      notes: 'E2E_PRIVATE_NOTE',
+      loan: { borrowerName: 'E2E_PRIVATE_BORROWER' },
+    } as { title: string; author: string; coverImg: string }]);
+    expect(book).toEqual({
+      title: 'Dune',
+      author: 'Frank Herbert',
+      coverImg: 'https://covers.example/dune.jpg',
+    });
+    expect(JSON.stringify(book)).not.toContain('E2E_PRIVATE_NOTE');
+    expect(JSON.stringify(book)).not.toContain('E2E_PRIVATE_BORROWER');
+  });
+
+  it('parses a public payload and drops private fields that rode along', () => {
+    const parsed = parsePublicShare({
+      found: true,
+      kind: 'shelf',
+      title: 'Sci-Fi',
+      userId: '11111111-1111-4111-8111-111111111111',
+      books: [{
+        title: 'Dune',
+        author: 'Frank Herbert',
+        coverImg: 'https://covers.example/dune.jpg',
+        notes: 'E2E_PRIVATE_NOTE',
+        loan: { borrowerName: 'E2E_PRIVATE_BORROWER' },
+      }],
+    });
+    expect(parsed).toEqual({
+      found: true,
+      kind: 'shelf',
+      title: 'Sci-Fi',
+      books: [{
+        title: 'Dune',
+        author: 'Frank Herbert',
+        coverImg: 'https://covers.example/dune.jpg',
+      }],
+    });
+    expect(JSON.stringify(parsed)).not.toContain('E2E_PRIVATE_NOTE');
+    expect(parsePublicShare({ found: false })).toEqual({ found: false });
+    expect(parsePublicShare(null)).toEqual({ found: false });
+    expect(parsePublicShare({ found: true, kind: 'nope' })).toEqual({ found: false });
+  });
+
+  it('builds an unguessable slug and a share url', () => {
+    const slug = createShareSlug();
+    expect(isShareSlug(slug)).toBe(true);
+    expect(isShareSlug('short')).toBe(false);
+    expect(sharePageUrl(slug, 'https://spine-scanner.vercel.app')).toBe(
+      `https://spine-scanner.vercel.app/s/${slug}`,
+    );
+  });
+
+  it('describes the list and prefers a real cover for the preview', () => {
+    const preview = buildSharePreview({
+      found: true,
+      kind: 'want_to_read',
+      title: 'Want to read',
+      books: [
+        { title: 'Dune', author: 'Frank Herbert', coverImg: 'https://covers.example/dune.jpg' },
+        { title: 'Hyperion', author: 'Dan Simmons', coverImg: '' },
+      ],
+    }, 'https://spine-scanner.vercel.app/s/abc', 'https://spine-scanner.vercel.app/social-preview.svg');
+    expect(preview.title).toBe('Want to read · Spine Scanner');
+    expect(preview.description).toContain('2 books');
+    expect(preview.description).toContain('Dune');
+    expect(preview.image).toBe('https://covers.example/dune.jpg');
+    expect(buildSharePreview({ found: false }, 'https://example.com/s/x', 'https://example.com/fallback.svg').description)
+      .toContain('no longer available');
+  });
+});
+
+describe('public share html', () => {
+  it('includes Open Graph tags, the call to action, and no private text', () => {
+    const html = renderPublicShareDocument({
+      result: {
+        found: true,
+        kind: 'shelf',
+        title: 'Sci-Fi <script>',
+        books: [{
+          title: 'Dune',
+          author: 'Frank Herbert',
+          coverImg: 'https://covers.example/dune.jpg',
+        }],
+      },
+      pageUrl: 'https://spine-scanner.vercel.app/s/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa',
+      appUrl: 'https://spine-scanner.vercel.app/',
+      fallbackImage: 'https://spine-scanner.vercel.app/social-preview.svg',
+    });
+    expect(html).toContain('property="og:title"');
+    expect(html).toContain('property="og:description"');
+    expect(html).toContain('property="og:image" content="https://covers.example/dune.jpg"');
+    expect(html).toContain('name="twitter:card" content="summary_large_image"');
+    expect(html).toContain('Try Spine Scanner');
+    expect(html).toContain('Sci-Fi &lt;script&gt;');
+    expect(html).not.toContain('<script>');
+    expect(html).not.toContain('E2E_PRIVATE_NOTE');
+    expect(html).toContain('Dune');
+    expect(html).toContain('Frank Herbert');
+  });
+
+  it('says the link is gone without inventing books', () => {
+    const html = renderPublicShareDocument({
+      result: { found: false },
+      pageUrl: 'https://spine-scanner.vercel.app/s/missing',
+      appUrl: 'https://spine-scanner.vercel.app/',
+      fallbackImage: 'https://spine-scanner.vercel.app/social-preview.svg',
+    });
+    expect(html).toContain('This link is no longer available');
+    expect(html).toContain('This Spine Scanner link is no longer available.');
+    expect(html).not.toContain('<ul>');
+  });
+});

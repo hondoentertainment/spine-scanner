@@ -3,7 +3,9 @@ import { useBookStore } from '../store/useBookStore.ts';
 import { useToast } from './Toast.tsx';
 import { SHELF_COLORS } from '../types.ts';
 import type { Shelf } from '../types.ts';
-import { Plus, X, Pencil, Check, Tag } from 'lucide-react';
+import { Plus, X, Pencil, Check, Tag, Link2 } from 'lucide-react';
+import { toPublicBooks } from '../sharing/publicShare.ts';
+import ShareLinkPanel from './ShareLinkPanel.tsx';
 import s from './ShelfManager.module.css';
 
 const ShelfManager: React.FC = () => {
@@ -13,6 +15,7 @@ const ShelfManager: React.FC = () => {
     const [editingId, setEditingId] = useState<string | null>(null);
     const [editName, setEditName] = useState('');
     const [showCreate, setShowCreate] = useState(false);
+    const [shareShelfId, setShareShelfId] = useState<string | null>(null);
 
     const nextColor = SHELF_COLORS[shelves.length % SHELF_COLORS.length];
 
@@ -61,6 +64,10 @@ const ShelfManager: React.FC = () => {
 
     const countBooks = (shelfId: string) =>
         books.filter((b) => (b.shelfIds || []).includes(shelfId)).length;
+    const shareShelf = shelves.find((shelf) => shelf.id === shareShelfId) ?? null;
+    const sharedBooks = shareShelf
+        ? books.filter((book) => (book.shelfIds || []).includes(shareShelf.id))
+        : [];
 
     return (
         <div className={s.container}>
@@ -118,6 +125,14 @@ const ShelfManager: React.FC = () => {
                                     className={s.shelfEditBtn} aria-label={`Rename ${shelf.name}`}>
                                     <Pencil size={11} />
                                 </button>
+                                <button
+                                    type="button"
+                                    onClick={() => setShareShelfId(shelf.id)}
+                                    className={s.shelfEditBtn}
+                                    aria-label={`Share shelf ${shelf.name}`}
+                                >
+                                    <Link2 size={11} />
+                                </button>
                                 <button onClick={() => handleDelete(shelf)} className={s.shelfDeleteBtn}
                                     aria-label={`Delete ${shelf.name}`}>
                                     <X size={12} />
@@ -127,6 +142,17 @@ const ShelfManager: React.FC = () => {
                     </div>
                 ))}
             </div>
+            {shareShelf && (
+                <ShareLinkPanel
+                    key={shareShelf.id}
+                    target="shelf"
+                    shelfId={shareShelf.id}
+                    title={shareShelf.name}
+                    shelf={shareShelf}
+                    ownedBooks={sharedBooks}
+                    books={toPublicBooks(sharedBooks)}
+                />
+            )}
         </div>
     );
 };
