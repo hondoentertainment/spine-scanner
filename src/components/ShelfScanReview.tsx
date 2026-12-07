@@ -1,7 +1,10 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Check, Pencil, Search, X } from 'lucide-react';
+import { Camera, Check, Pencil, Search, X } from 'lucide-react';
+import { lookupReplacementByIsbn } from '../barcode/lookupReplacement.ts';
 import { searchShelfMatches } from '../shelf/shelfLookup.ts';
 import type { ShelfMetadataHit, ShelfReviewItem } from '../shelf/types.ts';
+import { normalizeToIsbn13 } from '../utils/isbnValidation.ts';
+import IsbnBarcodeFallback from './IsbnBarcodeFallback.tsx';
 import s from './ShelfScanReview.module.css';
 
 interface ShelfScanReviewProps {
@@ -11,6 +14,15 @@ interface ShelfScanReviewProps {
   onCancel: () => void;
   /** Alternate matches when a spine was paired with the wrong book. */
   searchMatches?: (query: string) => Promise<ShelfMetadataHit[]>;
+  /** ISBN lookup for the barcode fallback. Defaults to the scanner's metadata resolver. */
+  lookupIsbn?: (isbn: string) => Promise<ShelfMetadataHit | null>;
+  /** Test seam for a decoded barcode. Production leaves this unset and uses the camera. */
+  readBarcode?: () => Promise<string | null>;
+}
+
+function offerIsbnBarcode(item: ShelfReviewItem, editing: boolean): boolean {
+  if (editing) return true;
+  return item.needsReview || item.confidence < 0.85;
 }
 
 function confidenceHint(item: ShelfReviewItem): string {
@@ -26,12 +38,16 @@ const ShelfScanReview: React.FC<ShelfScanReviewProps> = ({
   onConfirm,
   onCancel,
   searchMatches = searchShelfMatches,
+  lookupIsbn = lookupReplacementByIsbn,
+  readBarcode,
 }) => {
   const headingRef = useRef<HTMLHeadingElement>(null);
   const [editingId, setEditingId] = useState<string | null>(null);
+  const [barcodeId, setBarcodeId] = useState<string | null>(null);
   const [matches, setMatches] = useState<ShelfMetadataHit[]>([]);
   const [searching, setSearching] = useState(false);
   const [searchNote, setSearchNote] = useState('');
+  const [noteForId, setNoteForId] = useState<string | null>(null);
   const kept = items.filter((item) => item.decision === 'accept').length;
   const skipped = items.length - kept;
 
@@ -45,8 +61,16 @@ const ShelfScanReview: React.FC<ShelfScanReviewProps> = ({
 
   const toggleEdit = (id: string) => {
     setEditingId((current) => (current === id ? null : id));
+    setBarcodeId(null);
     setMatches([]);
     setSearchNote('');
+  };
+
+  const openBarcode = (id: string) => {
+    setEditingId(null);
+    setMatches([]);
+    setSearchNote('');
+    setBarcodeId(id);
   };
 
   const findMatch = async (item: ShelfReviewItem) => {
@@ -65,11 +89,11 @@ const ShelfScanReview: React.FC<ShelfScanReviewProps> = ({
     }
   };
 
-  const applyMatch = (item: ShelfReviewItem, hit: ShelfMetadataHit) => {
+  const applyMatch = (item: ShelfReviewItem, hit: ShelfMetadataHit, fromBarcode = false) => {
     update(item.id, {
       title: hit.title,
       author: hit.author,
-      isbn: hit.isbn,
+      isbn: fromBarcode ? normalizeToIsbn13(hit.isbn) : hit.isbn,
       pageCount: hit.pageCount,
       coverImg: hit.thumbnail || item.coverImg,
       metadataSource: hit.source,
@@ -77,8 +101,11 @@ const ShelfScanReview: React.FC<ShelfScanReviewProps> = ({
       decision: 'accept',
       needsReview: false,
       reviewReason: '',
+      ...(fromBarcode ? { detectionMethod: 'barcode' as const } : {}),
     });
     setMatches([]);
+    setBarcodeId(null);
+    setNoteForId(item.id);
     setSearchNote('Match updated.');
   };
 
@@ -101,8 +128,10 @@ const ShelfScanReview: React.FC<ShelfScanReviewProps> = ({
         {items.map((item) => {
           const skippedRow = item.decision === 'reject';
           const editing = editingId === item.id;
+          const scanningBarcode = barcodeId === item.id;
           const cover = item.coverImg || item.previewUrl;
           const inputId = `shelf-${item.id}`;
+          const bookName = item.title || 'this book';
           return (
             <li
               key={item.id}
@@ -153,12 +182,39 @@ const ShelfScanReview: React.FC<ShelfScanReviewProps> = ({
                   onClick={() => {
                     update(item.id, { decision: 'reject' });
                     if (editingId === item.id) toggleEdit(item.id);
+                    else if (barcodeId === item.id) setBarcodeId(null);
                   }}
                 >
                   <X size={18} aria-hidden />
                   Skip
                 </button>
               </div>
+
+              {offerIsbnBarcode(item, editing) && !scanningBarcode && (
+                <button
+                  type="button"
+                  className={s.searchBtn}
+                  aria-label={`Scan ISBN barcode for ${bookName}`}
+                  onClick={() => openBarcode(item.id)}
+                >
+                  <Camera size={18} aria-hidden />
+                  Scan ISBN barcode
+                </button>
+              )}
+
+              {scanningBarcode && (
+                <IsbnBarcodeFallback
+                  bookTitle={bookName}
+                  lookupIsbn={lookupIsbn}
+                  readBarcode={readBarcode}
+                  onClose={() => setBarcodeId(null)}
+                  onReplace={(hit) => applyMatch(item, hit, true)}
+                />
+              )}
+
+              {noteForId === item.id && searchNote && !editing && !scanningBarcode ? (
+                <p className={s.note} role="status">{searchNote}</p>
+              ) : null}
 
               {editing && (
                 <div className={s.editor}>

@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+### ISBN barcode fallback
+
+- **Wrong spine match.** On a low-confidence shelf match, or while you are editing any match, Scan ISBN barcode opens the camera on the back-cover barcode. A valid ISBN replaces that row with the book from the same lookup a scan already uses.
+- **No camera.** Type the ISBN in that panel. ISBN-10 and ISBN-13 are checked, and a bad checksum is rejected.
+
 ### Goodreads and StoryGraph import
 
 - **One CSV for both libraries.** Library, Profile, and the empty Home shelf open Import from Goodreads or StoryGraph. The file stays in the browser. Column names decide whether it is a Goodreads or StoryGraph export.
