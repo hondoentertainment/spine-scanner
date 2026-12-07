@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+### Scan without a camera
+
+- **The scan page stays up when the camera cannot open.** A device with no camera, a denied permission, a camera another app is using, or a page that is not on https explains what happened instead of crashing.
+- **Add a photo from the library.** Choose a picture of a book or a shelf. It goes through the same text reading as a live scan. Try the camera again after allowing it.
+- **iPhone Safari.** The preview stays inline, muted, and playing, including after you leave the scanner and come back.
+
 ### Goodreads and StoryGraph import
 
 - **One CSV for both libraries.** Library, Profile, and the empty Home shelf open Import from Goodreads or StoryGraph. The file stays in the browser. Column names decide whether it is a Goodreads or StoryGraph export.
