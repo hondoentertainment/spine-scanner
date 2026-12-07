@@ -286,6 +286,7 @@ describe('DataManagement — import, export, merge, and danger zone', () => {
   });
 
   it('imports a Spine Scanner CSV with the shelf location and loan', async () => {
+    const fiction = { id: 's1', name: 'Fiction', color: '#6366f1' };
     const csv = exportToSpineScannerCSV([
       makeBook({
         title: 'Dune',
@@ -293,9 +294,11 @@ describe('DataManagement — import, export, merge, and danger zone', () => {
         locationCase: 'Oak',
         locationShelf: '2',
         dateAdded: '2026-01-15T00:00:00.000Z',
+        shelfIds: ['s1'],
+        userEditedFields: { title: true, coverImg: true },
         loan: { borrowerName: 'Ada', lentAt: '2026-10-01T00:00:00.000Z', dueAt: '2026-11-01' },
       }),
-    ], []);
+    ], [fiction]);
     renderPanel('Import');
     const input = await screen.findByLabelText('Import from Goodreads or StoryGraph', { selector: 'input' });
     fireEvent.change(input, {
@@ -312,6 +315,10 @@ describe('DataManagement — import, export, merge, and danger zone', () => {
     expect(saved.locationShelf).toBe('2');
     expect(saved.dateAdded).toBe('2026-01-15T00:00:00.000Z');
     expect(saved.lentTo).toBe('Ada');
+    expect(saved.shelfIds).toEqual(['s1']);
+    expect(saved.userEditedFields).toEqual({ title: true, coverImg: true });
+    expect(saved.metadataUserEdited).toEqual({ title: true, coverImg: true });
+    expect(useBookStore.getState().shelves).toEqual([fiction]);
   });
 
   it('restores a Spine Scanner CSV dropped on the file importer', async () => {

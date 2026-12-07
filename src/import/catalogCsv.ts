@@ -1,4 +1,4 @@
-import type { BookEntry } from '../types.ts';
+import type { BookEntry, Shelf } from '../types.ts';
 import { isValidIsbn, isbn10To13, isbn13To10, normalizeToIsbn13 } from '../utils/isbnValidation.ts';
 import { parseSpineLibraryCsv } from '../utils/spineLibraryCsv.ts';
 
@@ -30,6 +30,8 @@ export interface CatalogPreview {
   /** Data rows under the header, including duplicates and problem rows. */
   totalRows: number;
   missingIsbnCount: number;
+  /** Shelf definitions from a Spine Scanner CSV. Other formats leave this empty. */
+  shelves?: Shelf[];
 }
 
 export type CatalogParseResult =
@@ -60,6 +62,7 @@ function previewSpineCsv(csv: string, existing: BookEntry[]): CatalogParseResult
       problems: parsed.problems,
       totalRows: parsed.totalRows,
       missingIsbnCount: parsed.missingIsbnCount,
+      shelves: parsed.shelves,
     },
   };
 }

@@ -9,7 +9,7 @@ import { normalizeToIsbn13 } from '../utils/isbnValidation.ts';
 import { isbnExistsInLibrary, isBookPhotoOnly } from '../utils/libraryUtils.ts';
 import { exportToGoodreadsCSV } from '../utils/goodreadsExport.ts';
 import { exportToJSON, importFromJSON, exportToLibraryThingTSV, exportToStoryGraphCSV, exportToHTML, exportToICS, exportToNotionCSV } from '../utils/exportFormats.ts';
-import { exportToSpineScannerCSV, parseSpineLibraryCsv } from '../utils/spineLibraryCsv.ts';
+import { exportToSpineScannerCSV, mergeShelfDefinitions, parseSpineLibraryCsv } from '../utils/spineLibraryCsv.ts';
 import { findDuplicateIsbnGroups } from '../utils/libraryDuplicates.ts';
 import { findEditionDuplicateGroups } from '../utils/editionDuplicates.ts';
 import { findBooksMissingCovers, extractCoverUpdate } from '../utils/missingCovers.ts';
@@ -160,6 +160,7 @@ const DataManagement: React.FC<DataManagementProps> = ({ onClose }) => {
 
             const spine = parseSpineLibraryCsv(text, books);
             if (spine) {
+                if (spine.shelves.length > 0) setShelves(mergeShelfDefinitions(shelves, spine.shelves));
                 for (const book of spine.books) addBook(book);
                 const res: ImportResult = {
                     added: spine.books.length,

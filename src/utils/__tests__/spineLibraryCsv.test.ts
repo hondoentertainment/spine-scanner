@@ -2,9 +2,10 @@ import { describe, expect, it } from 'vitest';
 import { previewCatalogCsv, previewCatalogCsvAsync } from '../../import/catalogCsv';
 import type { BookEntry, Shelf } from '../../types';
 import { lendingFields } from '../loans';
-import { UTF8_BOM, parseCsv } from '../csv';
+import { SHELF_COLORS } from '../../types';
+import { UTF8_BOM, buildCsv, parseCsv } from '../csv';
 import { exportToGoodreadsCSV } from '../goodreadsExport';
-import { exportToSpineScannerCSV, parseSpineLibraryCsv } from '../spineLibraryCsv';
+import { exportToSpineScannerCSV, mergeShelfDefinitions, parseSpineLibraryCsv } from '../spineLibraryCsv';
 
 const shelf: Shelf = { id: 'shelf-1', name: 'Fiction, "A"', color: '#6366f1' };
 
@@ -47,6 +48,8 @@ describe('Spine Scanner library CSV', () => {
         locationShelf: '2\nback',
         needsReview: true,
         reviewReason: 'Check, "spine"',
+        userEditedFields: { title: true, coverImg: true },
+        metadataUserEdited: { author: true },
         loan: { borrowerName: 'Ada, "night"', lentAt: '2026-10-01T00:00:00.000Z', dueAt: '2026-11-01' },
       }),
       book({
@@ -99,7 +102,14 @@ describe('Spine Scanner library CSV', () => {
     expect(table[1][header.indexOf('Loan Status')]).toBe('on-loan');
     expect(table[2][header.indexOf('Loan Status')]).toBe('returned');
     expect(table[3][header.indexOf('Loan Status')]).toBe('available');
+    expect(table[1]).toHaveLength(header.length);
     expect(table[1][header.indexOf('Shelf Names')]).toBe('Fiction, "A"');
+    expect(JSON.parse(table[1][header.indexOf('Shelves')])).toEqual([shelf]);
+    expect(JSON.parse(table[1][header.indexOf('Edited Fields')])).toEqual({
+      title: true,
+      author: true,
+      coverImg: true,
+    });
     expect(table[1][header.indexOf('Date Added')]).toBe('2019-12-01T18:45:00.000Z');
 
     const result = previewCatalogCsv(csv, []);
@@ -111,6 +121,7 @@ describe('Spine Scanner library CSV', () => {
     expect(result.preview.problems).toEqual([]);
     expect(result.preview.toImport).toHaveLength(3);
     expect(result.preview.missingIsbnCount).toBe(0);
+    expect(result.preview.shelves).toEqual([shelf]);
 
     const [first, second, photo] = result.preview.toImport;
     expect(first.id).toBe('book-1');
@@ -133,6 +144,9 @@ describe('Spine Scanner library CSV', () => {
     expect(first.shelfIds).toEqual(['shelf-1']);
     expect(first.needsReview).toBe(true);
     expect(first.reviewReason).toBe('Check, "spine"');
+    expect(first.userEditedFields).toEqual({ title: true, author: true, coverImg: true });
+    expect(first.metadataUserEdited).toEqual({ title: true, author: true, coverImg: true });
+    expect(first.shelfIds).toEqual(['shelf-1']);
     expect(first.coverImg).toBe('https://example.com/kindred.jpg');
     expect(first.amazonLink).toBe('https://example.com/kindred');
     expect(first.metadataSource).toBe('manual');
@@ -177,6 +191,23 @@ describe('Spine Scanner library CSV', () => {
 
     const badHighlights = parseSpineLibraryCsv(csv.replace('[]', 'not-json'), []);
     expect(badHighlights?.problems[0]?.message).toBe('Highlights could not be read.');
+  });
+
+  it('rebuilds a shelf from its name when the structured shelf column is absent', () => {
+    const csv = buildCsv(
+      ['Title', 'Status', 'Date Added', 'Location Room', 'Location Case', 'Location Shelf', 'Loan Status', 'Shelf Ids', 'Shelf Names'],
+      [['Dune', 'read', '2020-01-01T00:00:00.000Z', 'Study', 'Oak', '2', 'available', '["s1"]', 'Fiction']],
+    );
+    const parsed = parseSpineLibraryCsv(csv, []);
+    expect(parsed?.books[0]?.shelfIds).toEqual(['s1']);
+    expect(parsed?.shelves).toEqual([{ id: 's1', name: 'Fiction', color: SHELF_COLORS[0] }]);
+    expect(mergeShelfDefinitions(
+      [{ id: 's1', name: 'Already here', color: '#000000' }],
+      [...(parsed?.shelves ?? []), { id: 's2', name: 'New', color: '#111111' }],
+    )).toEqual([
+      { id: 's1', name: 'Already here', color: '#000000' },
+      { id: 's2', name: 'New', color: '#111111' },
+    ]);
   });
 
   it('does not treat a Goodreads export as a Spine Scanner file', () => {
