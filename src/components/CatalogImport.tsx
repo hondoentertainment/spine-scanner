@@ -3,6 +3,7 @@ import type { CatalogPreview } from '../import/catalogCsv.ts';
 import { useBookLookup } from '../hooks/useBookLookup.ts';
 import { useBookStore } from '../store/useBookStore.ts';
 import type { BookEntry } from '../types.ts';
+import { mergeShelfDefinitions } from '../utils/spineLibraryCsv.ts';
 import { pluralize } from '../utils/plural.ts';
 import { useToast } from './Toast.tsx';
 import s from './CatalogImport.module.css';
@@ -36,6 +37,7 @@ function readFile(file: File): Promise<string> {
 
 const CatalogImport: React.FC = () => {
   const setBooks = useBookStore((state) => state.setBooks);
+  const setShelves = useBookStore((state) => state.setShelves);
   const updateBook = useBookStore((state) => state.updateBook);
   const { lookupByIsbn } = useBookLookup();
   const { toast } = useToast();
@@ -119,6 +121,10 @@ const CatalogImport: React.FC = () => {
     if (!preview || preview.toImport.length === 0) return;
     cancelRef.current = false;
     const snapshot = preview;
+    const incomingShelves = snapshot.shelves ?? [];
+    if (incomingShelves.length > 0) {
+      setShelves(mergeShelfDefinitions(useBookStore.getState().shelves, incomingShelves));
+    }
     setPhase({ kind: 'importing', done: 0, total: snapshot.toImport.length });
     const { importBooksInBatches } = await import('../import/catalogCsv.ts');
     const written = await importBooksInBatches(
@@ -157,7 +163,7 @@ const CatalogImport: React.FC = () => {
         Import from Goodreads or StoryGraph
       </h3>
       <p id="catalog-import-help" className={s.help}>
-        Upload the CSV export. The column names tell us whether it came from Goodreads or StoryGraph.
+        Upload the CSV export. The column names tell us whether it came from Goodreads, StoryGraph, or a Spine Scanner library file.
         The file stays in this browser.
       </p>
       <ol className={s.steps}>

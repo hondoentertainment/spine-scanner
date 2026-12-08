@@ -33,7 +33,7 @@ const EMPTY_TELEMETRY: LiveScanTelemetry = {
 
 interface UseBarcodeOptions {
     addLog: (msg: string) => void;
-    onScan: (isbn: string, options?: { source?: 'barcode' | 'scan' | 'ocr' | 'manual' | 'suggestion'; allowReview?: boolean }) => Promise<void> | void;
+    onScan: (isbn: string, options?: { source?: 'barcode' | 'scan' | 'ocr' | 'manual' | 'suggestion'; allowReview?: boolean }) => Promise<'queued' | 'full' | void> | 'queued' | 'full' | void;
     isScanning: boolean;
     cameraReady: boolean;
     cameraError: string | null;

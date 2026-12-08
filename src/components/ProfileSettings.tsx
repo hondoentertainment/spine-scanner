@@ -23,6 +23,7 @@ import { formatLocaleDate, formatLocaleDateTime } from '../utils/formatDate.ts';
 import { pluralize } from '../utils/plural.ts';
 import { getShareBaseUrl } from '../utils/shareBook.ts';
 import { exportAccountSnapshot } from '../utils/exportFormats.ts';
+import LibraryExportButtons from './LibraryExportButtons.tsx';
 import { downloadDiagnosticsBundle } from '../utils/supportDiagnostics.ts';
 import { readClientAppMeta } from '../lib/appRelease.ts';
 import { useToast } from './Toast.tsx';
@@ -647,6 +648,7 @@ const ProfileSettings: React.FC<ProfileSettingsProps> = ({ onClose, inline = fal
             <Upload size={16} aria-hidden />
             Import from Goodreads or StoryGraph
           </button>
+          <LibraryExportButtons books={books} shelves={shelves} className={s.optBtn} showIcon />
           <button
             type="button"
             className={s.optBtn}

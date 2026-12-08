@@ -41,6 +41,7 @@ import { filterLibraryBooks } from '../utils/libraryFilter.ts';
 import { isLoanOverdue, isOnLoan } from '../utils/loans.ts';
 import { choiceStillValid, formatPhysicalLocation, hasPhysicalLocation, locationFilterChoices, matchesPhysicalLocation } from '../utils/physicalLocation.ts';
 import PhysicalShelfMap from './PhysicalShelfMap.tsx';
+import LibraryExportButtons from './LibraryExportButtons.tsx';
 import s from './LibraryList.module.css';
 
 type SortField = 'title' | 'author' | 'dateAdded' | 'pageCount';
@@ -783,9 +784,12 @@ export default function LibraryList({ onStartScanning, initialOpenIsbn, onOpenCo
             </button>
             <button type="button" onClick={() => navigate('/data')}>Import & export</button>
             {!emptyLibrary && (
-              <button type="button" onClick={() => navigate('/data#catalog-import')}>
-                Import from Goodreads or StoryGraph
-              </button>
+              <>
+                <button type="button" onClick={() => navigate('/data#catalog-import')}>
+                  Import from Goodreads or StoryGraph
+                </button>
+                <LibraryExportButtons books={books} shelves={shelves} />
+              </>
             )}
           </nav>
         )}
@@ -921,6 +925,7 @@ export default function LibraryList({ onStartScanning, initialOpenIsbn, onOpenCo
               >
                 Import from Goodreads or StoryGraph
               </button>
+              <LibraryExportButtons books={books} shelves={shelves} className={`glass ${s.manageBtn}`} showIcon />
             </>
           )}
         </div>
@@ -1432,6 +1437,7 @@ export default function LibraryList({ onStartScanning, initialOpenIsbn, onOpenCo
             <button type="button" className={`glass ${s.secondaryAction}`} onClick={() => navigate('/data#catalog-import')}>
               Import from Goodreads or StoryGraph
             </button>
+            <LibraryExportButtons books={books} shelves={shelves} className={`glass ${s.secondaryAction}`} showIcon />
           </div>
         </div>
       )}

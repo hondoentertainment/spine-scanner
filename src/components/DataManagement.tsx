@@ -9,6 +9,7 @@ import { normalizeToIsbn13 } from '../utils/isbnValidation.ts';
 import { isbnExistsInLibrary, isBookPhotoOnly } from '../utils/libraryUtils.ts';
 import { exportToGoodreadsCSV } from '../utils/goodreadsExport.ts';
 import { exportToJSON, importFromJSON, exportToLibraryThingTSV, exportToStoryGraphCSV, exportToHTML, exportToICS, exportToNotionCSV } from '../utils/exportFormats.ts';
+import { exportToSpineScannerCSV, mergeShelfDefinitions, parseSpineLibraryCsv } from '../utils/spineLibraryCsv.ts';
 import { findDuplicateIsbnGroups } from '../utils/libraryDuplicates.ts';
 import { findEditionDuplicateGroups } from '../utils/editionDuplicates.ts';
 import { findBooksMissingCovers, extractCoverUpdate } from '../utils/missingCovers.ts';
@@ -21,7 +22,7 @@ interface DataManagementProps {
     onClose?: () => void;
 }
 
-type ExportFormat = 'json' | 'html' | 'goodreads' | 'librarything' | 'storygraph';
+type ExportFormat = 'json' | 'html' | 'spine' | 'goodreads' | 'librarything' | 'storygraph';
 type DataTab = 'export' | 'import' | 'maintain';
 
 const IMPORT_HASHES = new Set([
@@ -155,6 +156,21 @@ const DataManagement: React.FC<DataManagementProps> = ({ onClose }) => {
                     toast(`Imported ${pluralize(res.added, 'book')}`, 'success');
                     return;
                 } catch { /* fall through */ }
+            }
+
+            const spine = parseSpineLibraryCsv(text, books);
+            if (spine) {
+                if (spine.shelves.length > 0) setShelves(mergeShelfDefinitions(shelves, spine.shelves));
+                for (const book of spine.books) addBook(book);
+                const res: ImportResult = {
+                    added: spine.books.length,
+                    duplicates: spine.duplicateCount,
+                    errors: spine.problems.map((problem) => `Row ${problem.row}: ${problem.message}`),
+                };
+                setResult(res);
+                setImporting(false);
+                toast(`Imported ${pluralize(res.added, 'book')}`, 'success');
+                return;
             }
 
             const entries: Partial<BookEntry>[] = (file.name.endsWith('.csv') || text.includes(','))
@@ -306,6 +322,7 @@ const DataManagement: React.FC<DataManagementProps> = ({ onClose }) => {
         switch (exportFormat) {
             case 'json': downloadFile(exportToJSON(books, shelves), `spinescanner_${date}.json`, 'application/json'); break;
             case 'html': downloadFile(exportToHTML(books, shelves), `spinescanner_${date}.html`, 'text/html'); break;
+            case 'spine': downloadFile(exportToSpineScannerCSV(books, shelves), `spinescanner_library_${date}.csv`, 'text/csv'); break;
             case 'goodreads': downloadFile(exportToGoodreadsCSV(books), `spinescanner_goodreads_${date}.csv`, 'text/csv'); break;
             case 'librarything': downloadFile(exportToLibraryThingTSV(books), `spinescanner_librarything_${date}.tsv`, 'text/tab-separated-values'); break;
             case 'storygraph': downloadFile(exportToStoryGraphCSV(books), `spinescanner_storygraph_${date}.csv`, 'text/csv'); break;
@@ -367,10 +384,11 @@ const DataManagement: React.FC<DataManagementProps> = ({ onClose }) => {
                     <Download size={20} style={{ color: 'var(--accent-blue)' }} /> Export Library
                 </h3>
                 <p className={s.sectionDesc}>
-                    Back up your collection. JSON preserves all data; CSV formats are for importing into other services.
+                    Spine Scanner CSV keeps every book, including the room, case, and shelf, loan status, and the date each book was added.
+                    Goodreads CSV uses Goodreads columns and exclusive shelves, so it imports into Goodreads, StoryGraph, or back into Spine Scanner.
                 </p>
                 <div className={s.formatRow}>
-                    {([['json', 'JSON (Full Backup)'], ['html', 'HTML (Print-friendly)'], ['goodreads', 'Goodreads CSV'], ['librarything', 'LibraryThing TSV'], ['storygraph', 'StoryGraph CSV']] as [ExportFormat, string][]).map(([fmt, label]) => (
+                    {([['json', 'JSON (Full Backup)'], ['html', 'HTML (Print-friendly)'], ['spine', 'Spine Scanner CSV'], ['goodreads', 'Goodreads CSV'], ['librarything', 'LibraryThing TSV'], ['storygraph', 'StoryGraph CSV']] as [ExportFormat, string][]).map(([fmt, label]) => (
                         <button
                             key={fmt}
                             type="button"

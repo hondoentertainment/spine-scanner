@@ -86,7 +86,8 @@ export default defineConfig({
         clientsClaim: true,
         globPatterns: ['**/*.{js,css,html,svg,png,woff2}'],
         // Exclude WASM core files from precache because they are large and browser caching is enough.
-        globIgnores: ['**/tesseract/*.wasm.js'],
+        globIgnores: ['**/tesseract/*.wasm.js', '**/scan-queue-sync.js'],
+        importScripts: ['scan-queue-sync.js'],
         runtimeCaching: [
           {
             urlPattern: /^https:\/\/cdn\.jsdelivr\.net\/npm\/tesseract\.js-core/,
@@ -167,7 +168,7 @@ export default defineConfig({
         codeSplitting: {
           groups: [
             { name: 'react', test: /node_modules\/(?:react|react-dom)\// },
-            { name: 'scanner', test: /node_modules\/(?:tesseract\.js|@zxing\/browser|@zxing\/library|react-webcam)\// },
+            { name: 'scanner', test: /node_modules\/(?:tesseract\.js|@zxing\/browser|@zxing\/library)\// },
           ],
         },
       },

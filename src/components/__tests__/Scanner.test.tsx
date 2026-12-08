@@ -4,6 +4,14 @@ import { render, screen, fireEvent, waitFor, act } from '@testing-library/react'
 import Scanner from '../Scanner';
 import { ToastProvider } from '../Toast';
 
+const { runBrowserShelfScan } = vi.hoisted(() => ({
+  runBrowserShelfScan: vi.fn(async () => [] as unknown[]),
+}));
+
+vi.mock('../../shelf/runBrowserShelfScan.ts', () => ({
+  runBrowserShelfScan,
+}));
+
 /* ================================================================
  *  Global DOM mocks for jsdom
  * ================================================================
@@ -75,52 +83,63 @@ afterEach(() => {
  *  Library mocks
  * ================================================================ */
 
-// ── react-webcam ──────────────────────────────────────────────
-vi.mock('react-webcam', () => {
-  let webcamState = {
-    readyState: 4,
-    screenshot: 'data:image/jpeg;base64,abc',
-    autoUserMedia: true,
-    autoError: null as Error | null,
+// ── Camera stand-in ───────────────────────────────────────────
+// The scanner talks to navigator.mediaDevices directly. Tests drive that
+// instead of a webcam component so missing, denied, and empty cameras are real.
+
+const cameraControl = {
+  readyState: 4,
+  videoWidth: 640,
+  videoHeight: 480,
+  tracks: 1,
+  fail: null as unknown,
+  support: 'ok' as 'ok' | 'missing' | 'insecure',
+  getUserMedia: vi.fn(),
+};
+
+function makeVideoTrack() {
+  return {
+    kind: 'video' as const,
+    readyState: 'live' as MediaStreamTrackState,
+    stop: vi.fn(),
+    getSettings: () => ({ width: 640, height: 480, facingMode: 'environment' as const }),
+    getCapabilities: () => ({}),
+    applyConstraints: vi.fn().mockResolvedValue(undefined),
+    addEventListener: vi.fn(),
+    removeEventListener: vi.fn(),
   };
+}
 
-  const setWebcamState = (next: Partial<typeof webcamState>) => {
-    webcamState = { ...webcamState, ...next };
-    callbackFired = false; // Reset so the next render fires the callback
+function makeStream(count: number) {
+  const tracks = Array.from({ length: count }, () => makeVideoTrack());
+  return {
+    getVideoTracks: () => tracks,
+    getAudioTracks: () => [] as MediaStreamTrack[],
+    getTracks: () => tracks,
   };
+}
 
-  // Track whether the media callback has been fired for the current render cycle.
-  // Reset via __setWebcamState (called in beforeEach) so each test starts fresh.
-  let callbackFired = false;
-
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  const Webcam = React.forwardRef((props: Record<string, any>, ref) => {
-    React.useEffect(() => {
-      // Fire the media callback only once to prevent infinite re-render loops.
-      // (State updates inside the callback trigger re-renders → new props → useEffect re-fires.)
-      if (callbackFired) return;
-      callbackFired = true;
-      if (webcamState.autoError) {
-        props.onUserMediaError?.(webcamState.autoError);
-      } else if (webcamState.autoUserMedia) {
-        props.onUserMedia?.();
-      }
-    }, [props]);
-
-    React.useImperativeHandle(ref, () => ({
-      video: {
-        readyState: webcamState.readyState,
-        videoWidth: 640,
-        videoHeight: 480,
-      },
-      getScreenshot: () => webcamState.screenshot,
-    }));
-
-    return <div data-testid="webcam" />;
+function installCamera() {
+  const getUserMedia = vi.fn(async () => {
+    if (cameraControl.fail) throw cameraControl.fail;
+    return makeStream(cameraControl.tracks);
   });
+  cameraControl.getUserMedia = getUserMedia;
+  const media = cameraControl.support === 'missing'
+    ? undefined
+    : { getUserMedia };
+  Object.defineProperty(navigator, 'mediaDevices', { configurable: true, value: media });
+  Object.defineProperty(window, 'isSecureContext', {
+    configurable: true,
+    value: cameraControl.support !== 'insecure',
+  });
+  return getUserMedia;
+}
 
-  return { default: Webcam, __setWebcamState: setWebcamState };
-});
+function useCamera(partial: Partial<typeof cameraControl> = {}) {
+  Object.assign(cameraControl, partial);
+  return installCamera();
+}
 
 // ── @zxing/browser ────────────────────────────────────────────
 let barcodeResult: string | null = null;
@@ -207,15 +226,20 @@ describe('Scanner', () => {
     ocrConfidence = undefined;
     createWorkerShouldFail = false;
     workerShouldFail = false;
+    runBrowserShelfScan.mockReset();
+    runBrowserShelfScan.mockResolvedValue([]);
 
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    const mod = await import('react-webcam') as any;
-    mod.__setWebcamState({
-      readyState: 4,
-      screenshot: 'data:image/jpeg;base64,abc',
-      autoUserMedia: true,
-      autoError: null,
-    });
+    cameraControl.readyState = 4;
+    cameraControl.videoWidth = 640;
+    cameraControl.videoHeight = 480;
+    cameraControl.tracks = 1;
+    cameraControl.fail = null;
+    cameraControl.support = 'ok';
+    installCamera();
+    vi.spyOn(HTMLVideoElement.prototype, 'readyState', 'get').mockImplementation(() => cameraControl.readyState);
+    vi.spyOn(HTMLVideoElement.prototype, 'videoWidth', 'get').mockImplementation(() => cameraControl.videoWidth);
+    vi.spyOn(HTMLVideoElement.prototype, 'videoHeight', 'get').mockImplementation(() => cameraControl.videoHeight);
+    vi.spyOn(HTMLVideoElement.prototype, 'play').mockImplementation(() => Promise.resolve());
   });
 
   afterEach(() => {
@@ -225,12 +249,7 @@ describe('Scanner', () => {
   /* ── Camera readiness ──────────────────────────────────────── */
   describe('camera readiness', () => {
     it('shows camera error and upload fallback on permission failure', async () => {
-      // eslint-disable-next-line @typescript-eslint/no-explicit-any
-      const mod = await import('react-webcam') as any;
-      mod.__setWebcamState({
-        autoUserMedia: false,
-        autoError: new Error('Permission denied'),
-      });
+      useCamera({ fail: new DOMException('Permission denied', 'NotAllowedError') });
 
       renderWithToast(<Scanner onScan={vi.fn()} isScanning={false} />);
 
@@ -249,9 +268,7 @@ describe('Scanner', () => {
     });
 
     it('shows not-ready status if video readyState < 2', async () => {
-      // eslint-disable-next-line @typescript-eslint/no-explicit-any
-      const mod = await import('react-webcam') as any;
-      mod.__setWebcamState({ readyState: 1, autoUserMedia: true, autoError: null });
+      useCamera({ readyState: 1 });
 
       renderWithToast(<Scanner onScan={vi.fn()} isScanning={false} />);
 
@@ -549,18 +566,14 @@ describe('Scanner', () => {
   /* ── Camera error fallback UI ─────────────────────────────── */
   describe('camera error fallback', () => {
     it('shows upload + manual entry when camera fails', async () => {
-      // eslint-disable-next-line @typescript-eslint/no-explicit-any
-      const mod = await import('react-webcam') as any;
-      mod.__setWebcamState({
-        autoUserMedia: false,
-        autoError: new Error('Could not start video source'),
-      });
+      useCamera({ fail: new Error('Could not start video source') });
 
       renderWithToast(<Scanner onScan={vi.fn()} isScanning={false} />);
 
       await waitFor(() => {
-        expect(screen.getByRole('button', { name: /take photo of isbn/i })).toBeInTheDocument();
+        expect(screen.getAllByText('No camera').length).toBeGreaterThan(0);
       });
+      expect(screen.getByRole('button', { name: /take photo of isbn/i })).toBeInTheDocument();
       expect(screen.getByRole('button', { name: /add from photo/i })).toBeInTheDocument();
       expect(screen.queryByRole('button', { name: /add by photo/i })).not.toBeInTheDocument();
       expect(screen.queryByRole('button', { name: /choose from gallery/i })).not.toBeInTheDocument();
@@ -569,29 +582,18 @@ describe('Scanner', () => {
     });
 
     it('hides scan button when camera fails', async () => {
-      // eslint-disable-next-line @typescript-eslint/no-explicit-any
-      const mod = await import('react-webcam') as any;
-      mod.__setWebcamState({
-        autoUserMedia: false,
-        autoError: new Error('Permission denied'),
-      });
+      useCamera({ fail: new Error('Permission denied') });
 
       renderWithToast(<Scanner onScan={vi.fn()} isScanning={false} />);
 
       await waitFor(() => {
-        expect(screen.getByRole('button', { name: /take photo of isbn/i })).toBeInTheDocument();
+        expect(screen.queryByRole('button', { name: /scan book/i })).not.toBeInTheDocument();
       });
-
-      expect(screen.queryByRole('button', { name: /scan book/i })).not.toBeInTheDocument();
+      expect(screen.getByRole('button', { name: /take photo of isbn/i })).toBeInTheDocument();
     });
 
-    it.skip('shows status message about alternatives', async () => {
-      // eslint-disable-next-line @typescript-eslint/no-explicit-any
-      const mod = await import('react-webcam') as any;
-      mod.__setWebcamState({
-        autoUserMedia: false,
-        autoError: new Error('No camera'),
-      });
+    it('shows status message about alternatives', async () => {
+      useCamera({ fail: new Error('No camera') });
 
       renderWithToast(<Scanner onScan={vi.fn()} isScanning={false} />);
 
@@ -601,12 +603,7 @@ describe('Scanner', () => {
     });
 
     it('logs camera error to debug panel', async () => {
-      // eslint-disable-next-line @typescript-eslint/no-explicit-any
-      const mod = await import('react-webcam') as any;
-      mod.__setWebcamState({
-        autoUserMedia: false,
-        autoError: new Error('Device not found'),
-      });
+      useCamera({ fail: new Error('Device not found') });
 
       renderWithToast(<Scanner onScan={vi.fn()} isScanning={false} />);
 
@@ -621,6 +618,173 @@ describe('Scanner', () => {
       await waitFor(() => {
         const logEntries = screen.getAllByText(/Device not found/);
         expect(logEntries.length).toBeGreaterThanOrEqual(1);
+      });
+    });
+
+    it('shows a library photo fallback when getUserMedia is missing', async () => {
+      useCamera({ support: 'missing' });
+      renderWithToast(<Scanner onScan={vi.fn()} isScanning={false} />);
+
+      await waitFor(() => {
+        expect(screen.getAllByText(/can.t open the camera/i).length).toBeGreaterThan(0);
+      });
+      expect(screen.queryByRole('button', { name: /scan book/i })).not.toBeInTheDocument();
+      const library = document.querySelector('input[type="file"]:not([capture])');
+      expect(library).toBeTruthy();
+      expect(library).toHaveAttribute('accept', 'image/*');
+      expect(library).not.toHaveAttribute('capture');
+      expect(screen.getByRole('button', { name: /add from photo/i })).toBeEnabled();
+      expect(screen.getByRole('button', { name: /try camera again/i })).toBeInTheDocument();
+    });
+
+    it('shows a secure-page message and does not call getUserMedia when the page is insecure', async () => {
+      const getUserMedia = useCamera({ support: 'insecure' });
+      renderWithToast(<Scanner onScan={vi.fn()} isScanning={false} />);
+
+      await waitFor(() => {
+        expect(screen.getAllByText(/secure page \(https\)/i).length).toBeGreaterThan(0);
+      });
+      expect(getUserMedia).not.toHaveBeenCalled();
+      expect(screen.getByRole('button', { name: /add from photo/i })).toBeInTheDocument();
+    });
+
+    it('treats a stream with no video track as no camera', async () => {
+      useCamera({ tracks: 0 });
+      renderWithToast(<Scanner onScan={vi.fn()} isScanning={false} />);
+
+      await waitFor(() => {
+        expect(screen.getAllByText(/No camera was found/i).length).toBeGreaterThan(0);
+      });
+      expect(screen.queryByRole('button', { name: /scan book/i })).not.toBeInTheDocument();
+    });
+
+    it('marks the preview muted, inline, and autoplaying for iOS Safari', async () => {
+      renderWithToast(<Scanner onScan={vi.fn()} isScanning={false} />);
+      const video = document.querySelector('video');
+      expect(video).toBeTruthy();
+      expect(video).toHaveAttribute('playsinline');
+      expect(video).toHaveAttribute('autoplay');
+      expect(video?.muted).toBe(true);
+
+      await waitFor(() => {
+        expect(video).toHaveAttribute('webkit-playsinline', 'true');
+      });
+    });
+
+    it('asks for the camera again from the permission fallback', async () => {
+      const getUserMedia = useCamera({ fail: new DOMException('Permission denied', 'NotAllowedError') });
+      renderWithToast(<Scanner onScan={vi.fn()} isScanning={false} />);
+      await waitFor(() => {
+        expect(screen.getAllByText(/Camera access is blocked/i).length).toBeGreaterThan(0);
+      });
+
+      getUserMedia.mockResolvedValue(makeStream(1));
+      cameraControl.fail = null;
+      fireEvent.click(screen.getByRole('button', { name: /try camera again/i }));
+
+      await waitFor(() => {
+        expect(screen.getByRole('button', { name: /scan book/i })).toBeEnabled();
+      });
+      expect(getUserMedia.mock.calls.length).toBeGreaterThan(1);
+    });
+
+    it('stops the camera when leaving the page and opens it again on return', async () => {
+      const getUserMedia = useCamera();
+      const view = renderWithToast(<Scanner onScan={vi.fn()} isScanning={false} />);
+      await waitFor(() => {
+        expect(screen.getByRole('button', { name: /scan book/i })).toBeEnabled();
+      });
+      const stopped = getUserMedia.mock.results.map((result) => result.value);
+      view.unmount();
+      const streams = await Promise.all(stopped);
+      for (const stream of streams) {
+        for (const track of stream.getTracks()) expect(track.stop).toHaveBeenCalled();
+      }
+
+      renderWithToast(<Scanner onScan={vi.fn()} isScanning={false} />);
+      await waitFor(() => {
+        expect(getUserMedia.mock.calls.length).toBeGreaterThan(streams.length);
+      });
+      expect(screen.getByRole('button', { name: /scan book/i })).toBeInTheDocument();
+    });
+  });
+
+  describe('library photo fallback', () => {
+    let OriginalFileReader: typeof globalThis.FileReader;
+
+    beforeEach(() => {
+      OriginalFileReader = globalThis.FileReader;
+      vi.stubGlobal(
+        'FileReader',
+        class MockFileReader {
+          result: string | null = null;
+          onload: (() => void) | null = null;
+          onerror: (() => void) | null = null;
+          readAsDataURL() {
+            this.result = 'data:image/png;base64,iVBORw0KGgo=';
+            Promise.resolve().then(() => this.onload?.());
+          }
+        },
+      );
+    });
+
+    afterEach(() => {
+      vi.stubGlobal('FileReader', OriginalFileReader);
+    });
+
+    async function uploadLibraryPhoto() {
+      const input = document.querySelector('input[type="file"]:not([capture])') as HTMLInputElement;
+      const file = new File(['shelf'], 'shelf.png', { type: 'image/png' });
+      await act(async () => {
+        fireEvent.change(input, { target: { files: [file] } });
+      });
+    }
+
+    it('runs a denied-camera library photo through the same OCR pipeline', async () => {
+      useCamera({ fail: new DOMException('Permission denied', 'NotAllowedError') });
+      ocrText = 'ISBN 1111111111111';
+      renderWithToast(<Scanner onScan={vi.fn()} isScanning={false} />);
+      await waitFor(() => {
+        expect(screen.getAllByText(/Camera access is blocked/i).length).toBeGreaterThan(0);
+      });
+
+      await uploadLibraryPhoto();
+
+      await waitFor(() => {
+        expect(screen.getByText('111-1-11-111111-1')).toBeInTheDocument();
+      }, { timeout: 10000 });
+    }, 15000);
+
+    it('runs a shelf library photo through shelf OCR when no camera is available', async () => {
+      useCamera({ support: 'missing' });
+      ocrText = 'The Left Hand of Darkness ISBN 9780441478125';
+      let seen = '';
+      runBrowserShelfScan.mockImplementation(async (
+        _src: string,
+        hooks: { recognizeText: (crop: string, id: string) => Promise<{ text?: string }> },
+      ) => {
+        const result = await hooks.recognizeText('data:image/png;base64,crop', 'spine-1');
+        seen = result.text ?? '';
+        return [];
+      });
+
+      renderWithToast(<Scanner onScan={vi.fn()} isScanning={false} />);
+      await waitFor(() => {
+        expect(screen.getAllByText(/can.t open the camera/i).length).toBeGreaterThan(0);
+      });
+      fireEvent.click(screen.getByRole('radio', { name: 'Shelf: A row of books' }));
+      expect(screen.getByRole('button', { name: /upload shelf photo/i })).toBeInTheDocument();
+
+      await uploadLibraryPhoto();
+
+      await waitFor(() => {
+        expect(runBrowserShelfScan).toHaveBeenCalled();
+      });
+      await waitFor(() => {
+        expect(seen).toMatch(/9780441478125/);
+      });
+      await waitFor(() => {
+        expect(screen.getAllByText(/No books in that photo/i).length).toBeGreaterThan(0);
       });
     });
   });

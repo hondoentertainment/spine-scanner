@@ -81,6 +81,7 @@ describe('useBookLookup', () => {
     await act(async () => { metadata = await result.current.lookupByIsbn('2222222222'); });
     expect(metadata).toBeNull();
     expect(result.current.error).toBe('No book found with this ISBN');
+    expect(result.current.takeLookupMiss()).toBe('not_found');
   });
 
   it('handles fetch errors gracefully (non-retryable status 400)', async () => {
@@ -103,6 +104,7 @@ describe('useBookLookup', () => {
     await act(async () => { metadata = await result.current.lookupByIsbn('3131313131'); });
     expect(metadata).toBeNull();
     expect(result.current.error).toBe('Failed to fetch book metadata');
+    expect(result.current.takeLookupMiss()).toBe('network');
   }, 20000);
 
   it('returns cached result on second call without fetching again', async () => {

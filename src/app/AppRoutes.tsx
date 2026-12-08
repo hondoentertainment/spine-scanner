@@ -5,7 +5,7 @@ import { ErrorBoundary } from '../components/ErrorBoundary.tsx';
 import PublicInfoPage from '../components/PublicInfoPage.tsx';
 import type { PublicPage } from '../components/PublicInfoPage.tsx';
 import type { ManualIsbnFormHandle } from '../components/ManualIsbnForm.tsx';
-import type { ScanRequestOptions } from '../hooks/useScanCapture.ts';
+import type { ScanHandlerResult, ScanRequestOptions } from '../hooks/useScanCapture.ts';
 import { isMvpMode } from '../lib/appMode.ts';
 import type { ShelfReviewItem } from '../shelf/types.ts';
 import type { SupportDiagnosticsSnapshot } from '../utils/supportDiagnostics.ts';
@@ -25,7 +25,7 @@ type AppRoutesProps = {
   onIsbnActiveChange: (active: boolean) => void;
   recentAdd: { title: string; isbn: string } | null;
   onDismissRecentAdd: () => void;
-  onScan: (isbn: string, options?: ScanRequestOptions) => Promise<void> | void;
+  onScan: (isbn: string, options?: ScanRequestOptions) => Promise<ScanHandlerResult> | ScanHandlerResult;
   onPhotoCapture: (imageDataUrl: string) => void;
   onShelfImport: (items: ShelfReviewItem[]) => boolean;
   goToMain: (path: MainPath, announcement: string) => void;
