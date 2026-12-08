@@ -15,7 +15,7 @@ import { useProfileStore } from '../store/useProfileStore.ts';
 import { useSyncQueue } from '../store/useSyncQueue.ts';
 import { getLibraryInsights } from '../utils/bookPresentation.ts';
 import { formatRelativeTime } from '../utils/formatRelativeTime.ts';
-import type { ScanRequestOptions } from '../hooks/useScanCapture.ts';
+import type { ScanHandlerResult, ScanRequestOptions } from '../hooks/useScanCapture.ts';
 import styles from '../components/App.module.css';
 
 const Scanner = lazy(() => import('../components/Scanner.tsx'));
@@ -29,7 +29,7 @@ type ScanViewProps = {
   onIsbnActiveChange: (active: boolean) => void;
   recentAdd: { title: string; isbn: string } | null;
   onDismissRecentAdd: () => void;
-  onScan: (isbn: string, options?: ScanRequestOptions) => Promise<void> | void;
+  onScan: (isbn: string, options?: ScanRequestOptions) => Promise<ScanHandlerResult> | ScanHandlerResult;
   onPhotoCapture: (imageDataUrl: string) => void;
   onShelfImport: (items: ShelfReviewItem[]) => boolean;
   goToMain: (path: MainPath, announcement: string) => void;

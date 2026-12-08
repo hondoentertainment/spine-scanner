@@ -4,6 +4,7 @@ import CloudMergePrompt from './components/CloudMergePrompt.tsx';
 import OnboardingModal from './components/OnboardingModal.tsx';
 import { DEFAULT_ONBOARDING_STEPS } from './components/onboardingContent.tsx';
 import PwaInstallPrompt from './components/PwaInstallPrompt.tsx';
+import ScanQueueIndicator from './components/ScanQueueIndicator.tsx';
 import AppHeader from './app/AppHeader.tsx';
 import AppRoutes from './app/AppRoutes.tsx';
 import LegalFooter from './app/LegalFooter.tsx';
@@ -16,6 +17,7 @@ import { useLibrarySync } from './hooks/useLibrarySync.ts';
 import { useOnboarding } from './hooks/useOnboarding.ts';
 import { useRouteEffects } from './hooks/useRouteEffects.ts';
 import { useScanCapture } from './hooks/useScanCapture.ts';
+import { useOfflineScanQueue } from './offline/useOfflineScanQueue.ts';
 import { useSupportDiagnostics } from './hooks/useSupportDiagnostics.ts';
 import { useAuthStore } from './store/useAuthStore.ts';
 import styles from './components/App.module.css';
@@ -31,6 +33,7 @@ function App() {
   useRouteEffects();
   const sync = useLibrarySync();
   const scan = useScanCapture(sync.online);
+  const offlineScans = useOfflineScanQueue();
   const onboarding = useOnboarding(publicPage);
   const diagnostics = useSupportDiagnostics(sync.online, location.pathname, publicPage);
   const nav = useAppNavigation();
@@ -75,6 +78,11 @@ function App() {
         tabIndex={-1}
       >
         <PwaInstallPrompt />
+        <ScanQueueIndicator
+          items={offlineScans.items}
+          onRetry={(id) => { void offlineScans.retry(id); }}
+          onDiscard={(id) => { void offlineScans.discard(id); }}
+        />
         <AppRoutes
           diagnostics={diagnostics}
           onClosePublic={nav.closePublicPage}

@@ -1,0 +1,91 @@
+.panel {
+  display: grid;
+  gap: 0.65rem;
+  margin-bottom: 0.75rem;
+  padding: 0.9rem 1rem;
+  border-radius: 1rem;
+  background: var(--surface-solid);
+  border: 1px solid var(--glass-border);
+  color: var(--text-main);
+}
+
+.syncing {
+  border-color: var(--accent-blue, #38bdf8);
+}
+
+.failed {
+  border-color: var(--error-border, rgba(248, 113, 113, 0.28));
+  background: var(--error-bg, rgba(248, 113, 113, 0.08));
+}
+
+.heading {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+}
+
+.label,
+.detail {
+  margin: 0;
+}
+
+.label {
+  font-weight: 700;
+}
+
+.detail {
+  color: var(--text-muted);
+}
+
+.list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 0.5rem;
+}
+
+.row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+}
+
+.isbn {
+  font-variant-numeric: tabular-nums;
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+
+.action {
+  min-height: 44px;
+  min-width: 44px;
+  padding: 0.55rem 0.9rem;
+  border-radius: 9999px;
+  border: 1px solid var(--glass-border);
+  background: var(--input-bg, rgba(255, 255, 255, 0.08));
+  color: inherit;
+  font: inherit;
+  font-weight: 700;
+}
+
+.spin {
+  animation: scanQueueSpin 1s linear infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .spin {
+    animation: none;
+  }
+}
+
+@keyframes scanQueueSpin {
+  from { transform: rotate(0deg); }
+  to { transform: rotate(360deg); }
+}

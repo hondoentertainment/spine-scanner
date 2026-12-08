@@ -29,12 +29,16 @@ export const fetchBookMetadata = async (isbn: string): Promise<BookMetadata | nu
   return result;
 };
 
+export type LookupMiss = 'network' | 'not_found';
+
 export const useBookLookup = () => {
     const [loading, setLoading] = useState(false);
     const [error, setError] = useState<string | null>(null);
     const lastCallTime = useRef(0);
+    const lastMiss = useRef<LookupMiss | null>(null);
 
     const lookupByIsbn = async (isbn: string): Promise<BookMetadata | null> => {
+        lastMiss.current = null;
         const cached = cache.get(isbn);
         if (cached) {
             addBreadcrumb('metadata', 'Lookup cache hit', { isbnLength: isbn.length });
@@ -68,6 +72,7 @@ export const useBookLookup = () => {
             }
 
             if (!result) {
+                lastMiss.current = 'not_found';
                 setError('No book found with this ISBN');
                 addBreadcrumb('metadata', 'Lookup returned no results', { isbnLength: isbn.length });
                 return null;
@@ -82,6 +87,7 @@ export const useBookLookup = () => {
             });
             return result;
         } catch (err) {
+            lastMiss.current = 'network';
             setError('Failed to fetch book metadata');
             captureException(err, { area: 'useBookLookup.lookupByIsbn', isbnLength: isbn.length });
             return null;
@@ -118,5 +124,11 @@ export const useBookLookup = () => {
         }
     };
 
-    return { lookupByIsbn, refreshMetadata, loading, error };
+    const takeLookupMiss = (): LookupMiss | null => {
+        const miss = lastMiss.current;
+        lastMiss.current = null;
+        return miss;
+    };
+
+    return { lookupByIsbn, refreshMetadata, takeLookupMiss, loading, error };
 };

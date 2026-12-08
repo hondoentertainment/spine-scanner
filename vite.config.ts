@@ -86,7 +86,8 @@ export default defineConfig({
         clientsClaim: true,
         globPatterns: ['**/*.{js,css,html,svg,png,woff2}'],
         // Exclude WASM core files from precache because they are large and browser caching is enough.
-        globIgnores: ['**/tesseract/*.wasm.js'],
+        globIgnores: ['**/tesseract/*.wasm.js', '**/scan-queue-sync.js'],
+        importScripts: ['scan-queue-sync.js'],
         runtimeCaching: [
           {
             urlPattern: /^https:\/\/cdn\.jsdelivr\.net\/npm\/tesseract\.js-core/,
