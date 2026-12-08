@@ -168,7 +168,7 @@ export default defineConfig({
         codeSplitting: {
           groups: [
             { name: 'react', test: /node_modules\/(?:react|react-dom)\// },
-            { name: 'scanner', test: /node_modules\/(?:tesseract\.js|@zxing\/browser|@zxing\/library|react-webcam)\// },
+            { name: 'scanner', test: /node_modules\/(?:tesseract\.js|@zxing\/browser|@zxing\/library)\// },
           ],
         },
       },

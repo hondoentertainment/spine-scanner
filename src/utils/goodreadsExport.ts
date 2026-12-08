@@ -1,10 +1,14 @@
 import type { BookEntry } from '../types.ts';
+import { buildCsv } from './csv.ts';
 
 /**
- * Goodreads library export. Round-trips through `importFromGoodreadsCSV`:
- * uses Goodreads-native `="..."` ISBN wrappers, `Number of Pages`, `Exclusive Shelf`
- * (`to-read`/`currently-reading`/`read`), `Date Read` from `finishedAt`,
- * `Date Added` from `dateAdded`, `My Review` from `notes`.
+ * Goodreads library export.
+ * Columns and exclusive shelves (`to-read`, `currently-reading`, `read`) match
+ * a Goodreads library export, which Goodreads and StoryGraph both import.
+ * ISBN cells use the Excel formula `="978..."` and are quoted per RFC 4180.
+ * Dates are `YYYY/MM/DD`. A UTF-8 BOM is included so Excel keeps Unicode.
+ * `dnf` has no Goodreads shelf, so the exclusive shelf is `read` and
+ * Bookshelves includes `dnf` for our own importer.
  */
 
 const HEADERS = [
@@ -19,70 +23,60 @@ const HEADERS = [
     'Read Count', 'Owned Copies',
 ] as const;
 
-const CRLF = '\r\n';
+const EXCLUSIVE_SHELF: Record<BookEntry['status'], string> = {
+    reading: 'currently-reading',
+    'to-read': 'to-read',
+    read: 'read',
+    dnf: 'read',
+};
 
-/** RFC 4180 field quoting: wrap and double-escape only when the value has ", , CR, or LF. */
-function csvField(value: string | null | undefined): string {
-    if (value == null) return '';
-    const s = String(value);
-    if (/[",\r\n]/.test(s)) return `"${s.replace(/"/g, '""')}"`;
-    return s;
-}
-
-/** ISO date -> YYYY-MM-DD. Empty on falsy or invalid input. */
-function isoDateOnly(iso: string | null | undefined): string {
+/** ISO timestamp -> YYYY/MM/DD in UTC. Empty when the input is missing or invalid. */
+function goodreadsDate(iso: string | null | undefined): string {
     if (!iso) return '';
-    const d = new Date(iso);
-    if (isNaN(d.getTime())) return '';
-    return d.toISOString().split('T')[0];
+    const date = new Date(iso);
+    if (Number.isNaN(date.getTime())) return '';
+    return date.toISOString().slice(0, 10).replace(/-/g, '/');
 }
 
-/** Goodreads-native ISBN cell: `="9780..."` — hack that stops Excel from re-formatting. */
+/** Goodreads ISBN cell. The formula stops Excel turning a long ISBN into a number. */
 function isbnCell(isbn: string | null | undefined): string {
-    if (!isbn) return '';
-    return `="${isbn}"`;
+    const value = (isbn ?? '').trim();
+    if (!value) return '';
+    return `="${value}"`;
 }
 
-/** Goodreads has three exclusive shelves. `dnf` has no native equivalent; map to `read`. */
-function exclusiveShelfFor(status: BookEntry['status']): string {
-    switch (status) {
-        case 'reading': return 'currently-reading';
-        case 'to-read': return 'to-read';
-        case 'read':
-        case 'dnf':
-            return 'read';
-    }
-}
-
-/** Bookshelves column keeps the internal `dnf` marker so a round-trip preserves intent
- *  even though the exclusive-shelf channel can't. */
 function bookshelvesFor(status: BookEntry['status']): string {
-    return status === 'dnf' ? 'read, dnf' : exclusiveShelfFor(status);
+    if (status === 'dnf') return 'read, dnf';
+    return EXCLUSIVE_SHELF[status];
 }
 
-export const exportToGoodreadsCSV = (books: BookEntry[]): string => {
+export const exportToGoodreadsCSV = (books: readonly BookEntry[]): string => {
     const rows = books.map((book) => [
-        '', // Book Id — Goodreads-assigned; we don't have one
-        csvField(book.title),
-        csvField(book.author),
-        '', // Author l-f
-        '', // Additional Authors
+        '',
+        book.title ?? '',
+        book.author ?? '',
+        '',
+        '',
         isbnCell(book.isbn),
         isbnCell(book.isbn),
-        '', '', '', '',
+        '',
+        '',
+        '',
+        '',
         book.pageCount ? String(book.pageCount) : '',
-        '', '',
-        isoDateOnly(book.finishedAt),
-        isoDateOnly(book.dateAdded),
-        csvField(bookshelvesFor(book.status)),
-        '', // Bookshelves with positions
-        exclusiveShelfFor(book.status),
-        csvField(book.notes),
-        '', // Spoiler
-        '', // Private Notes
-        '', // Read Count
-        '', // Owned Copies
+        '',
+        '',
+        goodreadsDate(book.finishedAt),
+        goodreadsDate(book.dateAdded),
+        bookshelvesFor(book.status),
+        '',
+        EXCLUSIVE_SHELF[book.status],
+        book.notes ?? '',
+        '',
+        '',
+        '',
+        '',
     ]);
 
-    return [HEADERS.join(','), ...rows.map((r) => r.join(','))].join(CRLF);
+    return buildCsv(HEADERS, rows);
 };

@@ -2,6 +2,7 @@ import React from 'react';
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import DataManagement from '../DataManagement';
+import { exportToSpineScannerCSV } from '../../utils/spineLibraryCsv';
 import { ToastProvider } from '../Toast';
 import { useBookStore } from '../../store/useBookStore';
 import type { BookEntry } from '../../types';
@@ -147,6 +148,8 @@ describe('DataManagement — import, export, merge, and danger zone', () => {
     renderPanel();
 
     fireEvent.click(screen.getByRole('button', { name: /Export \(JSON\)/ }));
+    fireEvent.click(screen.getByRole('button', { name: 'Spine Scanner CSV' }));
+    fireEvent.click(screen.getByRole('button', { name: /Export \(SPINE\)/ }));
     fireEvent.click(screen.getByRole('button', { name: /HTML \(Print-friendly\)/ }));
     fireEvent.click(screen.getByRole('button', { name: /Export \(HTML\)/ }));
     fireEvent.click(screen.getByRole('button', { name: /Goodreads CSV/ }));
@@ -280,6 +283,58 @@ describe('DataManagement — import, export, merge, and danger zone', () => {
     await waitFor(() => {
       expect(useBookStore.getState().books.map((book) => book.title)).toContain('SG Book');
     });
+  });
+
+  it('imports a Spine Scanner CSV with the shelf location and loan', async () => {
+    const fiction = { id: 's1', name: 'Fiction', color: '#6366f1' };
+    const csv = exportToSpineScannerCSV([
+      makeBook({
+        title: 'Dune',
+        locationRoom: 'Study',
+        locationCase: 'Oak',
+        locationShelf: '2',
+        dateAdded: '2026-01-15T00:00:00.000Z',
+        shelfIds: ['s1'],
+        userEditedFields: { title: true, coverImg: true },
+        loan: { borrowerName: 'Ada', lentAt: '2026-10-01T00:00:00.000Z', dueAt: '2026-11-01' },
+      }),
+    ], [fiction]);
+    renderPanel('Import');
+    const input = await screen.findByLabelText('Import from Goodreads or StoryGraph', { selector: 'input' });
+    fireEvent.change(input, {
+      target: { files: [new File([csv], 'library.csv', { type: 'text/csv' })] },
+    });
+    expect(await screen.findByText('Detected Spine Scanner export.')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Import 1 book' }));
+    await waitFor(() => {
+      expect(useBookStore.getState().books[0]?.title).toBe('Dune');
+    });
+    const saved = useBookStore.getState().books[0];
+    expect(saved.locationRoom).toBe('Study');
+    expect(saved.locationCase).toBe('Oak');
+    expect(saved.locationShelf).toBe('2');
+    expect(saved.dateAdded).toBe('2026-01-15T00:00:00.000Z');
+    expect(saved.lentTo).toBe('Ada');
+    expect(saved.shelfIds).toEqual(['s1']);
+    expect(saved.userEditedFields).toEqual({ title: true, coverImg: true });
+    expect(saved.metadataUserEdited).toEqual({ title: true, coverImg: true });
+    expect(useBookStore.getState().shelves).toEqual([fiction]);
+  });
+
+  it('restores a Spine Scanner CSV dropped on the file importer', async () => {
+    const csv = exportToSpineScannerCSV([
+      makeBook({ title: 'Dropped', locationRoom: 'Hall', locationShelf: '1' }),
+    ], []);
+    renderPanel('Import');
+    fireEvent.change(screen.getByLabelText('Import books from file'), {
+      target: { files: [new File([csv], 'library.csv', { type: 'text/csv' })] },
+    });
+    await waitFor(() => {
+      expect(useBookStore.getState().books[0]?.title).toBe('Dropped');
+    });
+    expect(useBookStore.getState().books[0].locationRoom).toBe('Hall');
+    expect(useBookStore.getState().books[0].locationShelf).toBe('1');
+    expect(screen.getByText('Books added: 1')).toBeInTheDocument();
   });
 
   it('does nothing when the catalog file input is cleared', async () => {

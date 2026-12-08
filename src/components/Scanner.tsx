@@ -1,5 +1,4 @@
 import React, { useRef, useState, useCallback, useEffect } from 'react';
-import Webcam from 'react-webcam';
 import { Camera, Loader2, Check, ImagePlus, Zap, X, Flashlight, Maximize2, HelpCircle, Settings, SwitchCamera, ZoomIn, ZoomOut, Layers } from 'lucide-react';
 import { isValidIsbn, formatIsbnForDisplay } from '../utils/isbnValidation.ts';
 import { extractIsbnCandidates } from '../utils/ocr.ts';
@@ -9,6 +8,7 @@ import ShelfScanReview from './ShelfScanReview.tsx';
 import { useToast } from './Toast.tsx';
 import { useOcrEngine } from '../hooks/useOcrEngine.ts';
 import { useBarcodeScanner } from '../hooks/useBarcodeScanner.ts';
+import { useCameraStream } from '../hooks/useCameraStream.ts';
 import { useFrameAveraging } from '../hooks/useFrameAveraging.ts';
 import { useScanPipeline, assessVideoFrameQuality, CROP_MEDIUM, type OcrLanguage, type ScanProgress, type RunPipelineOptions, type ScanConfidenceBand, type ScanDetectionMethod } from '../hooks/useScanPipeline.ts';
 import { buildErrorDiagnostics, formatDiagnostics } from '../utils/ocrDiagnostics.ts';
@@ -94,31 +94,7 @@ const EMPTY_TELEMETRY: LiveScanTelemetry = {
     confirmed: 0, cooldownSuppressed: 0, busySuppressed: 0,
 };
 
-const getVideoConstraints = (facing: 'environment' | 'user' = 'environment'): MediaTrackConstraints => ({
-    facingMode: facing,
-    width: { ideal: 1920, min: 640 },
-    height: { ideal: 1080, min: 480 },
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    ...(({ focusMode: { ideal: 'continuous' } }) as any),
-});
-
 const SCANNER_DEBUG_ENABLED = import.meta.env.DEV || import.meta.env.VITE_ENABLE_SCANNER_DEBUG === 'true';
-
-function cameraUnavailableMessage(raw: string): string {
-    const text = raw.toLowerCase();
-    if (text.includes('permission') || text.includes('notallowed') || text.includes('denied')) {
-        return 'Camera access is blocked. Allow it in the browser, or add a book from a photo.';
-    }
-    if (
-        text.includes('notfound')
-        || text.includes('device not found')
-        || text.includes('no camera')
-        || text.includes('requested device')
-    ) {
-        return 'No camera was found. Add a book from a photo or type the ISBN.';
-    }
-    return 'The camera didn\u2019t start. Add a book from a photo or type the ISBN.';
-}
 
 const SCAN_MODES: { mode: ScanMode; label: string; description: string }[] = [
     { mode: 'auto', label: 'Auto', description: 'Barcode, then the spine' },
@@ -170,13 +146,11 @@ const Scanner: React.FC<ScannerProps> = ({
     onNeedManualIsbn,
     onEditIsbn,
 }) => {
-    const webcamRef = useRef<Webcam>(null);
+    const videoRef = useRef<HTMLVideoElement>(null);
     const canvasRef = useRef<HTMLCanvasElement>(null);
 
     const [processing, setProcessing] = useState(false);
     const [status, setStatus] = useState(SCAN_GUIDANCE.auto.ready);
-    const [cameraError, setCameraError] = useState<string | null>(null);
-    const [cameraReady, setCameraReady] = useState(false);
     const [isbnSuggestions, setIsbnSuggestions] = useState<string[]>([]);
     const [repairedMap, setRepairedMap] = useState<Record<string, string>>({});
     const [debugLogs, setDebugLogs] = useState<string[]>([]);
@@ -204,6 +178,14 @@ const Scanner: React.FC<ScannerProps> = ({
     const [lastScanMeta, setLastScanMeta] = useState<ScanResultMeta | null>(null);
     const [ocrElapsedSec, setOcrElapsedSec] = useState(0);
     const [shelfItems, setShelfItems] = useState<ShelfReviewItem[] | null>(null);
+    const previewActive = !shelfItems || shelfItems.length === 0;
+    const {
+        ready: cameraReady,
+        error: cameraError,
+        rawError: cameraErrorDetail,
+        stream: cameraStream,
+        retry: retryCamera,
+    } = useCameraStream(videoRef, facingMode, previewActive);
 
     const abortControllerRef = useRef<AbortController | null>(null);
     useEffect(() => {
@@ -264,6 +246,44 @@ const Scanner: React.FC<ScannerProps> = ({
         });
     }, []);
 
+    useEffect(() => {
+        if (!cameraError) return;
+        addLog(`Camera error: ${cameraErrorDetail || cameraError}`);
+    }, [cameraError, cameraErrorDetail, addLog]);
+
+    useEffect(() => {
+        if (!cameraStream) {
+            videoTrackRef.current = null;
+            return;
+        }
+        try {
+            const track = cameraStream.getVideoTracks()[0];
+            if (!track) return;
+            videoTrackRef.current = track;
+            const caps = track.getCapabilities?.() as Record<string, unknown> | undefined;
+            // eslint-disable-next-line @typescript-eslint/no-explicit-any
+            const advanced: Record<string, any> = {};
+            if (caps?.focusMode) advanced.focusMode = 'continuous';
+            if (caps?.torch) { advanced.torch = false; setHasTorch(true); }
+            // eslint-disable-next-line @typescript-eslint/no-explicit-any
+            const zCaps = caps?.zoom as any;
+            if (zCaps && typeof zCaps === 'object' && zCaps.min != null && zCaps.max != null) {
+                setZoomRange({ min: zCaps.min, max: zCaps.max, step: zCaps.step ?? 0.1 });
+                setZoomLevel(1);
+            }
+            if (Object.keys(advanced).length > 0) {
+                // eslint-disable-next-line @typescript-eslint/no-explicit-any
+                track.applyConstraints({ advanced: [advanced] } as any)
+                    .then(() => addLog(`Camera constraints applied: ${Object.keys(advanced).join(', ')}`))
+                    .catch(() => { /* best effort */ });
+            }
+            const settings = track.getSettings?.();
+            const w = settings?.width ?? 0;
+            const h = settings?.height ?? 0;
+            addLog(`Camera: ${w}x${h}${settings?.facingMode ? ` (${settings.facingMode})` : ''}${caps?.torch ? ' torch' : ''}${zCaps ? ` zoom ${zCaps.min}-${zCaps.max}x` : ''}`);
+        } catch { /* best effort */ }
+    }, [cameraStream, addLog]);
+
     const { preWarm, runOcr, runOcrWithLang, ocrState } = useOcrEngine({
         addLog, setStatus,
         onOcrReady: useCallback(() => setOcrReady(true), []),
@@ -275,7 +295,7 @@ const Scanner: React.FC<ScannerProps> = ({
     );
     const { tryBarcodeDecode, continuousActiveRef, setTelemetryCallback } = useBarcodeScanner({
         addLog, onScan: submitScan, isScanning, cameraReady, cameraError,
-        webcamRef: webcamRef as React.RefObject<Webcam | null>,
+        webcamRef: videoRef as React.RefObject<HTMLVideoElement | { video: HTMLVideoElement | null } | null>,
         isBusy,
         enabled: liveBarcodeEnabled,
     });
@@ -317,7 +337,7 @@ const Scanner: React.FC<ScannerProps> = ({
             setLiveQualityHint(null);
             return;
         }
-        const video = webcamRef.current?.video as HTMLVideoElement | undefined;
+        const video = videoRef.current;
         const canvas = canvasRef.current;
         if (!video || !canvas) return;
 
@@ -387,22 +407,18 @@ const Scanner: React.FC<ScannerProps> = ({
     }, [addLog, isScanning, runOcr, toast]);
 
     const capture = useCallback(async () => {
-        if (!webcamRef.current || processingRef.current || isScanning) return;
+        const video = videoRef.current;
+        if (!video || processingRef.current || isScanning) return;
 
-        const video = webcamRef.current.video as HTMLVideoElement | undefined;
         const canvas = canvasRef.current;
         if (!canvas) { addLog('Error: Missing canvas'); return; }
-        if (!video || video.readyState < 2) {
+        if (video.readyState < 2) {
             addLog('Error: Video not ready');
             setStatus('Starting the camera…');
             return;
         }
 
-        let imageSrc: string | null = null;
-        if (video && video.readyState >= 2) {
-            imageSrc = await captureAveragedFrame(video);
-        }
-        if (!imageSrc) imageSrc = webcamRef.current.getScreenshot();
+        let imageSrc: string | null = await captureAveragedFrame(video);
         if (!imageSrc) {
             canvas.width = video.videoWidth || 1280;
             canvas.height = video.videoHeight || 720;
@@ -701,7 +717,6 @@ const Scanner: React.FC<ScannerProps> = ({
     const switchCamera = useCallback(() => {
         const next = facingMode === 'environment' ? 'user' : 'environment';
         setFacingMode(next);
-        setCameraReady(false);
         setHasTorch(false);
         setTorchOn(false);
         setZoomLevel(1);
@@ -851,19 +866,23 @@ const Scanner: React.FC<ScannerProps> = ({
 
                 {cameraError ? (
                     <div className={s.fallbackActions}>
-                        <button onClick={() => takePhotoInputRef.current?.click()} disabled={processing || isScanning}
+                        <button type="button" onClick={() => fileInputRef.current?.click()} disabled={processing || isScanning}
                             className={s.primaryBtn}
-                            title={shelfMode ? 'Open camera to photograph a bookshelf' : 'Open camera to take a photo of the ISBN or barcode'}>
+                            title={shelfMode ? 'Choose a bookshelf photo from your library' : 'Choose a photo of the book from your library'}>
                             {processing ? <Loader2 className="animate-spin" size={24} /> : (
-                                <span className={s.ctaIcon}><Camera size={22} /></span>
+                                <span className={s.ctaIcon}><ImagePlus size={22} /></span>
                             )}
-                            {processing ? 'Scanning...' : photoCaptureLabel}
+                            {processing ? 'Scanning...' : galleryLabel}
                         </button>
-                        <button onClick={() => fileInputRef.current?.click()} disabled={processing || isScanning}
+                        <button type="button" onClick={() => takePhotoInputRef.current?.click()} disabled={processing || isScanning}
                             className={s.secondaryBtn}
-                            title={shelfMode ? 'Choose a bookshelf photo from your device' : 'Add a book from a photo on this device'}>
-                            <span className={s.secondaryBtnIcon}><ImagePlus size={16} /></span>
-                            {galleryLabel}
+                            title={shelfMode ? 'Open the camera app to photograph a bookshelf' : 'Open the camera app to photograph the ISBN or barcode'}>
+                            <span className={s.secondaryBtnIcon}><Camera size={16} /></span>
+                            {photoCaptureLabel}
+                        </button>
+                        <button type="button" onClick={retryCamera} disabled={processing || isScanning}
+                            className={s.secondaryBtn}>
+                            Try camera again
                         </button>
                     </div>
                 ) : (
@@ -946,52 +965,15 @@ const Scanner: React.FC<ScannerProps> = ({
 
             {/* Right panel: camera feed */}
             <div ref={cameraPanelRef} className={s.cameraPanel} data-testid="scanner-camera">
-                <Webcam
-                audio={false}
-                ref={webcamRef}
-                screenshotFormat="image/jpeg"
-                videoConstraints={getVideoConstraints(facingMode)}
-                onUserMedia={(stream) => {
-                    setCameraError(null);
-                    setCameraReady(true);
-                    setStatus(SCAN_GUIDANCE[scanMode].ready);
-                    try {
-                        const track = stream.getVideoTracks()[0];
-                        if (track) {
-                            videoTrackRef.current = track;
-                            const caps = track.getCapabilities?.() as Record<string, unknown> | undefined;
-                            // eslint-disable-next-line @typescript-eslint/no-explicit-any
-                            const advanced: Record<string, any> = {};
-                            if (caps?.focusMode) advanced.focusMode = 'continuous';
-                            if (caps?.torch) { advanced.torch = false; setHasTorch(true); }
-                            // eslint-disable-next-line @typescript-eslint/no-explicit-any
-                            const zCaps = caps?.zoom as any;
-                            if (zCaps && typeof zCaps === 'object' && zCaps.min != null && zCaps.max != null) {
-                                setZoomRange({ min: zCaps.min, max: zCaps.max, step: zCaps.step ?? 0.1 });
-                                setZoomLevel(1);
-                            }
-                            if (Object.keys(advanced).length > 0) {
-                                // eslint-disable-next-line @typescript-eslint/no-explicit-any
-                                track.applyConstraints({ advanced: [advanced] } as any)
-                                    .then(() => addLog(`Camera constraints applied: ${Object.keys(advanced).join(', ')}`))
-                                    .catch(() => {/* best effort */});
-                            }
-                            const settings = track.getSettings();
-                            const w = settings.width ?? 0;
-                            const h = settings.height ?? 0;
-                            addLog(`Camera: ${w}x${h}${settings.facingMode ? ` (${settings.facingMode})` : ''}${caps?.torch ? ' torch' : ''}${zCaps ? ` zoom ${zCaps.min}-${zCaps.max}x` : ''}`);
-                        }
-                    } catch { /* best effort */ }
-                }}
-                onUserMediaError={(err) => {
-                    const msg = err instanceof Error ? err.message : 'Camera access denied';
-                    setCameraError(cameraUnavailableMessage(msg));
-                    setStatus(cameraUnavailableMessage(msg));
-                    addLog(`Camera error: ${msg}`);
-                }}
-                style={{ width: '100%', height: '100%', objectFit: 'cover', display: 'block' }}
-                playsInline
-            />
+                {/* muted + playsInline are required for iOS Safari autoplay. webkit-playsinline is set when the stream attaches. */}
+                <video
+                    ref={videoRef}
+                    autoPlay
+                    muted
+                    playsInline
+                    disablePictureInPicture
+                    style={{ width: '100%', height: '100%', objectFit: 'cover', display: cameraError ? 'none' : 'block' }}
+                />
                 <canvas ref={canvasRef} style={{ display: 'none' }} />
 
                 {!cameraReady && !cameraError && (
