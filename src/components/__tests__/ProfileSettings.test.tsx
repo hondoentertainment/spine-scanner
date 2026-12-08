@@ -360,6 +360,15 @@ describe('ProfileSettings', () => {
     expect(await screen.findByText('Could not copy link')).toBeInTheDocument();
   });
 
+  it('downloads a Spine Scanner CSV and a Goodreads CSV from library data', async () => {
+    useBookStore.setState({ books: [makeBook({ locationRoom: 'Study', locationCase: 'Oak', locationShelf: '2' })] });
+    renderProfile();
+    fireEvent.click(screen.getByRole('button', { name: 'Download Spine Scanner CSV' }));
+    expect(await screen.findByText('Spine Scanner CSV downloaded')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Download Goodreads CSV' }));
+    expect(await screen.findByText('Goodreads CSV downloaded')).toBeInTheDocument();
+  });
+
   it('navigates to import/export and downloads account + diagnostics files', async () => {
     renderProfile();
     fireEvent.click(screen.getByRole('button', { name: /Import & export/ }));
