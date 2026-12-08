@@ -360,6 +360,38 @@ describe('LibraryList', () => {
     expect(screen.getByRole('button', { name: 'Show grid view' })).toHaveAttribute('title', 'Grid');
   });
 
+  it('downloads a Spine Scanner CSV and a Goodreads CSV beside import', async () => {
+    useBookStore.setState({
+      books: [makeBook({ title: 'Dune', locationRoom: 'Study', shelfIds: ['shelf-1'] })],
+      shelves: [makeShelf({ name: 'Fiction' })],
+    });
+    const blobs: Blob[] = [];
+    const create = vi.spyOn(URL, 'createObjectURL').mockImplementation((blob: Blob | MediaSource) => {
+      if (blob instanceof Blob) blobs.push(blob);
+      return 'blob:mock';
+    });
+    const revoke = vi.spyOn(URL, 'revokeObjectURL').mockImplementation(() => undefined);
+    const click = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => undefined);
+    renderLibraryList(<LibraryList />);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Download Spine Scanner CSV' }));
+    expect(await screen.findByText('Spine Scanner CSV downloaded')).toBeInTheDocument();
+    const bytes = new Uint8Array(await blobs[0].arrayBuffer());
+    expect([...bytes.slice(0, 3)]).toEqual([0xef, 0xbb, 0xbf]);
+    const spine = new TextDecoder().decode(bytes);
+    expect(spine).toContain('Dune');
+    expect(spine).toContain('Study');
+    expect(spine).toContain('Fiction');
+
+    fireEvent.click(screen.getByRole('button', { name: 'Download Goodreads CSV' }));
+    expect(await screen.findByText('Goodreads CSV downloaded')).toBeInTheDocument();
+    expect(await blobs[1].text()).toContain('Exclusive Shelf');
+
+    create.mockRestore();
+    revoke.mockRestore();
+    click.mockRestore();
+  });
+
   it('navigates to data management when import & export is clicked', () => {
     useBookStore.setState({ books: [makeBook()] });
     renderLibraryList(<LibraryList />);

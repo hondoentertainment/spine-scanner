@@ -1,6 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import { exportToGoodreadsCSV } from '../goodreadsExport';
 import { importFromGoodreadsCSV } from '../../import/catalogCsv';
+import { parseCsv } from '../csv';
 import type { BookEntry } from '../../types';
 
 const makeBook = (overrides: Partial<BookEntry> = {}): BookEntry => ({
@@ -44,6 +45,7 @@ function parseCsvLine(line: string): string[] {
 describe('exportToGoodreadsCSV', () => {
   it('generates CSV with Goodreads-native headers', () => {
     const csv = exportToGoodreadsCSV([]);
+    expect(csv.startsWith('\uFEFF')).toBe(true);
     const header = csv.split('\r\n')[0];
     expect(header).toContain('Title');
     expect(header).toContain('Author');
@@ -58,12 +60,14 @@ describe('exportToGoodreadsCSV', () => {
 
   it('exports book data with Goodreads-native ISBN wrapper', () => {
     const csv = exportToGoodreadsCSV([makeBook()]);
-    const lines = csv.split('\r\n');
-    expect(lines).toHaveLength(2);
-    expect(lines[1]).toContain('The Great Gatsby');
-    expect(lines[1]).toContain('F. Scott Fitzgerald');
-    // Goodreads uses ="..." to stop Excel converting long ISBNs to scientific notation.
-    expect(lines[1]).toContain('="9780141036144"');
+    const table = parseCsv(csv);
+    const header = table[0];
+    expect(table).toHaveLength(2);
+    expect(table[1][header.indexOf('Title')]).toBe('The Great Gatsby');
+    expect(table[1][header.indexOf('Author')]).toBe('F. Scott Fitzgerald');
+    // RFC 4180 quotes the Excel formula. The cell value is still ="978...".
+    expect(table[1][header.indexOf('ISBN')]).toBe('="9780141036144"');
+    expect(table[1][header.indexOf('ISBN13')]).toBe('="9780141036144"');
   });
 
   it('quotes and escapes double quotes only when needed (RFC 4180)', () => {
@@ -81,7 +85,7 @@ describe('exportToGoodreadsCSV', () => {
 
   it('populates Date Read from finishedAt (not the current date)', () => {
     const csv = exportToGoodreadsCSV([makeBook({ finishedAt: '2025-03-20T00:00:00.000Z' })]);
-    expect(csv).toContain('2025-03-20');
+    expect(csv).toContain('2025/03/20');
   });
 
   it('leaves Date Read empty when finishedAt is missing', () => {
@@ -191,6 +195,69 @@ describe('exportToGoodreadsCSV', () => {
 
     expect(catcher.status).toBe('reading');
     expect(catcher.finishedAt).toBeNull();
+  });
+
+  it('round-trips quotes, commas, newlines, and Unicode through the importer', () => {
+    const src: BookEntry[] = [
+      makeBook({
+        id: '1',
+        isbn: '9780441478125',
+        title: 'Kindred, the "novel"\n続き',
+        author: 'Octavia E. Butler, 夏目漱石',
+        pageCount: 264,
+        status: 'dnf',
+        notes: 'Rating: 5\nShe said "hello"\r\nand left, happily.',
+        dateAdded: '2019-12-01T00:00:00.000Z',
+        finishedAt: '2020-01-02T00:00:00.000Z',
+      }),
+      makeBook({
+        id: '2',
+        isbn: '9780544003415',
+        title: 'The Fellowship of the Ring',
+        author: 'J.R.R. Tolkien',
+        pageCount: 423,
+        status: 'reading',
+        notes: '',
+        dateAdded: '2025-02-01T18:45:00.000Z',
+        finishedAt: null,
+      }),
+    ];
+
+    const csv = exportToGoodreadsCSV(src);
+    const table = parseCsv(csv);
+    const header = table[0];
+    expect(table[1][header.indexOf('ISBN13')]).toBe('="9780441478125"');
+    expect(table[1][header.indexOf('Exclusive Shelf')]).toBe('read');
+    expect(table[1][header.indexOf('Bookshelves')]).toBe('read, dnf');
+    expect(table[1][header.indexOf('Date Read')]).toBe('2020/01/02');
+    expect(table[1][header.indexOf('Date Added')]).toBe('2019/12/01');
+    expect(table[2][header.indexOf('Exclusive Shelf')]).toBe('currently-reading');
+    expect(table[2][header.indexOf('Date Added')]).toBe('2025/02/01');
+
+    const { imported, skipped } = importFromGoodreadsCSV(csv, []);
+    expect(skipped).toBe(0);
+    expect(imported).toHaveLength(2);
+    expect(imported[0]).toMatchObject({
+      isbn: '9780441478125',
+      title: 'Kindred, the "novel"\n続き',
+      author: 'Octavia E. Butler, 夏目漱石',
+      pageCount: 264,
+      status: 'dnf',
+      notes: 'Rating: 5\nShe said "hello"\r\nand left, happily.',
+      dateAdded: '2019-12-01T00:00:00.000Z',
+      finishedAt: '2020-01-02T00:00:00.000Z',
+    });
+    // Goodreads dates are a calendar day. A time on that UTC day comes back at midnight.
+    expect(imported[1]).toMatchObject({
+      isbn: '9780544003415',
+      title: 'The Fellowship of the Ring',
+      author: 'J.R.R. Tolkien',
+      pageCount: 423,
+      status: 'reading',
+      notes: '',
+      dateAdded: '2025-02-01T00:00:00.000Z',
+      finishedAt: null,
+    });
   });
 
   it('round-trip skips duplicates when importing against existing books', () => {

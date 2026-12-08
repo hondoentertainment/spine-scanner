@@ -1,0 +1,119 @@
+.panel {
+  display: flex;
+  flex-direction: column;
+  gap: 0.65rem;
+  padding: 0.75rem;
+  border: 1px solid var(--input-border);
+  border-radius: 0.85rem;
+  background: var(--bg-card);
+}
+
+.heading {
+  margin: 0;
+  font-size: 1.05rem;
+  letter-spacing: -0.02em;
+}
+
+.heading:focus {
+  outline: none;
+}
+
+.lead,
+.note,
+.error {
+  margin: 0;
+  font-size: 0.9rem;
+  line-height: 1.4;
+}
+
+.lead,
+.note {
+  color: var(--text-muted);
+}
+
+.error {
+  color: var(--error, #b91c1c);
+  font-weight: 700;
+}
+
+.video {
+  width: 100%;
+  aspect-ratio: 16 / 9;
+  object-fit: cover;
+  border-radius: 0.7rem;
+  background: #000;
+}
+
+.form {
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+}
+
+.form label {
+  font-size: 0.78rem;
+  font-weight: 700;
+  color: var(--text-muted);
+}
+
+.row {
+  display: flex;
+  gap: 0.45rem;
+  min-width: 0;
+}
+
+.input {
+  flex: 1;
+  min-width: 0;
+  min-height: 48px;
+  box-sizing: border-box;
+  border: 1px solid var(--input-border);
+  background: var(--input-bg);
+  color: var(--text-main);
+  border-radius: 0.7rem;
+  padding: 0.55rem 0.75rem;
+  font: inherit;
+  font-size: 1rem;
+}
+
+.input:focus-visible,
+.close:focus-visible,
+.submit:focus-visible {
+  outline: 2px solid var(--accent-blue, #818cf8);
+  outline-offset: 2px;
+}
+
+.submit,
+.close {
+  touch-action: manipulation;
+  font: inherit;
+  cursor: pointer;
+  min-height: 48px;
+  border-radius: 0.85rem;
+  font-weight: 700;
+}
+
+.submit {
+  flex: 0 0 auto;
+  border: none;
+  background: var(--primary);
+  color: #fff;
+  padding: 0.55rem 0.9rem;
+}
+
+.submit:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+.close {
+  align-self: flex-start;
+  border: 1px solid var(--input-border);
+  background: transparent;
+  color: var(--text-main);
+  padding: 0.55rem 0.9rem;
+}
+
+:global([data-theme="high-contrast"]) .submit {
+  color: #000;
+}
