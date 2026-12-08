@@ -776,6 +776,9 @@ export default function LibraryList({ onStartScanning, initialOpenIsbn, onOpenCo
             <button type="button" onClick={() => navigate('/recommendations')} aria-label="Recommended for your shelves">
               Recommended
             </button>
+            <button type="button" onClick={() => navigate('/want')} aria-label="Want to read, books you don't own yet">
+              Want to read
+            </button>
             <button type="button" onClick={() => { setLibrarySegment('all'); setStatusFilter('to-read'); }}>
               Wishlist
             </button>

@@ -5,6 +5,7 @@ import { useAnalyticsStore } from '../store/useAnalyticsStore.ts';
 import { DEFAULT_PREFERENCES } from '../types.ts';
 import { clearOfflineScanQueue, invalidateOfflineScanQueue } from '../offline/scanQueueService.ts';
 import { clearRecommendationCache } from '../recommendations/cache.ts';
+import { useWantStore } from '../store/useWantStore.ts';
 
 /** localStorage keys used by zustand persist (reference for support / diagnostics). */
 export const SPINE_LOCAL_STORAGE_KEYS = [
@@ -12,6 +13,7 @@ export const SPINE_LOCAL_STORAGE_KEYS = [
   'spine-scanner-preferences',
   'spine-scanner-sync-queue',
   'spine-scanner-analytics',
+  'spine-scanner-want',
 ] as const;
 
 /**
@@ -25,5 +27,6 @@ export function clearLocalAppData(): void {
   useProfileStore.setState({ preferences: { ...DEFAULT_PREFERENCES } });
   useSyncQueue.getState().reset();
   useAnalyticsStore.getState().clearAll();
+  useWantStore.setState({ items: [], ownerId: null, listsByAccount: {} });
   void clearOfflineScanQueue();
 }

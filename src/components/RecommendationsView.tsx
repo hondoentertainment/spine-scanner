@@ -6,7 +6,7 @@ import { useOnlineStatus } from '../hooks/useOnlineStatus.ts';
 import { getBookCoverSrc } from '../utils/bookPresentation.ts';
 import { loadRecommendations, peekRecommendations } from '../recommendations/engine.ts';
 import { countsTowardShelf, isAlreadyInLibrary, matchesReaderLanguage } from '../recommendations/rank.ts';
-import { toWishlistBook } from '../recommendations/wishlist.ts';
+import { useWantStore } from '../store/useWantStore.ts';
 import type { BookRecommendation, RecommendationResult } from '../recommendations/types.ts';
 import { useToast } from './Toast.tsx';
 import s from './RecommendationsView.module.css';
@@ -55,8 +55,9 @@ export default function RecommendationsView() {
   const { online } = useOnlineStatus();
   const books = useBookStore((state) => state.books);
   const shelves = useBookStore((state) => state.shelves);
-  const addBook = useBookStore((state) => state.addBook);
-  const removeBook = useBookStore((state) => state.removeBook);
+  const wanted = useWantStore((state) => state.items);
+  const addWanted = useWantStore((state) => state.addWanted);
+  const removeWanted = useWantStore((state) => state.removeWanted);
   const { toast } = useToast();
   const [result, setResult] = useState<RecommendationResult | null>(null);
   const [loading, setLoading] = useState(true);
@@ -86,7 +87,9 @@ export default function RecommendationsView() {
   }, [books, shelves, shelfBooks.length, refreshToken, online]);
 
   const visible = (result?.recommendations ?? []).filter((recommendation) => (
-    matchesReaderLanguage(recommendation.language) && !isAlreadyInLibrary(recommendation, books)
+    matchesReaderLanguage(recommendation.language)
+    && !isAlreadyInLibrary(recommendation, books)
+    && !isAlreadyInLibrary(recommendation, wanted)
   ));
 
   const retry = () => setRefreshToken((value) => value + 1);
@@ -106,15 +109,25 @@ export default function RecommendationsView() {
               : 'nothing-new';
 
   const addToWishlist = (recommendation: BookRecommendation) => {
-    if (isAlreadyInLibrary(recommendation, books)) return;
-    const added = toWishlistBook(recommendation);
-    addBook(added);
-    setAnnouncement(`Added ${recommendation.title} to your wishlist.`);
-    toast(`Added ${recommendation.title} to your wishlist`, 'success', 6000, undefined, {
+    if (isAlreadyInLibrary(recommendation, books) || isAlreadyInLibrary(recommendation, wanted)) return;
+    const library = books.map((book) => ({ title: book.title, author: book.author, isbn: book.isbn }));
+    const status = addWanted({
+      title: recommendation.title,
+      author: recommendation.author,
+      isbn: recommendation.isbn,
+      coverImg: recommendation.coverImg,
+      pageCount: recommendation.pageCount,
+      seriesName: recommendation.seriesName,
+      source: 'recommendation',
+    }, library);
+    if (status !== 'added') return;
+    const added = useWantStore.getState().items.find((item) => item.title === recommendation.title);
+    setAnnouncement(`Added ${recommendation.title} to your want-to-read list.`);
+    toast(`Added ${recommendation.title} to your want-to-read list`, 'success', 6000, undefined, {
       label: 'Undo',
       onClick: () => {
-        removeBook(added.id);
-        setAnnouncement(`Removed ${recommendation.title} from your wishlist.`);
+        if (added) removeWanted(added.id);
+        setAnnouncement(`Removed ${recommendation.title} from your want-to-read list.`);
       },
     });
   };
@@ -133,6 +146,9 @@ export default function RecommendationsView() {
         <div className={s.heroActions}>
           <button type="button" className={`glass ${s.secondary}`} onClick={() => navigate('/library')}>
             Back to library
+          </button>
+          <button type="button" className={`glass ${s.secondary}`} onClick={() => navigate('/want')}>
+            Want to read list
           </button>
           <button
             type="button"
@@ -253,10 +269,10 @@ export default function RecommendationsView() {
                       data-rec-action=""
                       onClick={() => addToWishlist(recommendation)}
                       aria-describedby={reasonId}
-                      aria-label={`Add to wishlist: ${recommendation.title}`}
+                      aria-label={`Add to want list: ${recommendation.title}`}
                     >
                       <BookmarkPlus size={18} aria-hidden />
-                      Add to wishlist
+                      Add to want list
                     </button>
                   </div>
                 </article>

@@ -25,7 +25,8 @@ import styles from './components/App.module.css';
 function App() {
   const location = useLocation();
   const publicPage = getPublicPageFromPath(location.pathname);
-  const showLegalFooter = publicPage != null || location.pathname === '/profile';
+  const sharePage = location.pathname.startsWith('/s/');
+  const showLegalFooter = !sharePage && (publicPage != null || location.pathname === '/profile');
   const brandingSubtitle = getBrandingSubtitle(location.pathname, publicPage);
   const mainRef = useRef<HTMLElement>(null);
 
@@ -34,7 +35,7 @@ function App() {
   const sync = useLibrarySync();
   const scan = useScanCapture(sync.online);
   const offlineScans = useOfflineScanQueue();
-  const onboarding = useOnboarding(publicPage);
+  const onboarding = useOnboarding(publicPage, sharePage);
   const diagnostics = useSupportDiagnostics(sync.online, location.pathname, publicPage);
   const nav = useAppNavigation();
   useDocumentHead(location.pathname, location.search, publicPage);
@@ -58,7 +59,7 @@ function App() {
         {nav.srAnnouncement}
       </div>
 
-      <AppHeader
+      {!sharePage && <AppHeader
         pathname={location.pathname}
         brandingSubtitle={brandingSubtitle}
         online={sync.online}
@@ -69,20 +70,20 @@ function App() {
         onSyncNow={() => { void sync.handleSyncNow(); }}
         onOpenProfile={() => nav.goToMain('/profile', 'Profile view')}
         onAnnounce={nav.setSrAnnouncement}
-      />
+      />}
 
       <main
         ref={mainRef}
         id="main-content"
-        className={`${styles.mainContent} ${showLegalFooter ? '' : styles.mainClearsTabBar}`.trim()}
+        className={`${styles.mainContent} ${sharePage || showLegalFooter ? '' : styles.mainClearsTabBar}`.trim()}
         tabIndex={-1}
       >
-        <PwaInstallPrompt />
-        <ScanQueueIndicator
+        {!sharePage && <PwaInstallPrompt />}
+        {!sharePage && <ScanQueueIndicator
           items={offlineScans.items}
           onRetry={(id) => { void offlineScans.retry(id); }}
           onDiscard={(id) => { void offlineScans.discard(id); }}
-        />
+        />}
         <AppRoutes
           diagnostics={diagnostics}
           onClosePublic={nav.closePublicPage}
@@ -102,7 +103,7 @@ function App() {
         />
       </main>
 
-      <OnboardingModal
+      {!sharePage && <OnboardingModal
         open={onboarding.showOnboarding}
         steps={DEFAULT_ONBOARDING_STEPS.map((step) => ({
           ...step,
@@ -113,7 +114,7 @@ function App() {
               : step.onCta,
         }))}
         onClose={onboarding.completeOnboarding}
-      />
+      />}
 
       {showLegalFooter && <LegalFooter onOpen={nav.openPublicPage} />}
 

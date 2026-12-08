@@ -4,6 +4,7 @@ import { MemoryRouter } from 'react-router-dom';
 import RecommendationsView from '../RecommendationsView';
 import { ToastProvider } from '../Toast';
 import { useBookStore } from '../../store/useBookStore';
+import { useWantStore } from '../../store/useWantStore';
 import { clearRecommendationCache, writeRecommendationCache } from '../../recommendations/cache';
 import { libraryFingerprint } from '../../recommendations/rank';
 import type { BookEntry } from '../../types';
@@ -63,6 +64,7 @@ describe('RecommendationsView', () => {
     localStorage.clear();
     setOnline(true);
     useBookStore.setState({ books: [], shelves: [] });
+    useWantStore.setState({ items: [], ownerId: null, listsByAccount: {} });
     vi.stubGlobal('fetch', vi.fn(() => Promise.reject(new Error('no network in test'))));
   });
 
@@ -71,7 +73,7 @@ describe('RecommendationsView', () => {
     vi.unstubAllGlobals();
   });
 
-  it('shows the shelf reason and adds the book to the to-read list in one tap', async () => {
+  it('shows the shelf reason and adds the book to the want-to-read list in one tap', async () => {
     const books = [
       shelfBook(),
       shelfBook({ id: 'hyperion', title: 'Hyperion', author: 'Dan Simmons', isbn: '9780553283686' }),
@@ -87,16 +89,17 @@ describe('RecommendationsView', () => {
 
     expect(await screen.findByText('Because you own Dune and Hyperion')).toBeInTheDocument();
     expect(screen.getByRole('heading', { name: 'Dune Messiah' })).toBeInTheDocument();
-    fireEvent.click(screen.getByRole('button', { name: 'Add to wishlist: Dune Messiah' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Add to want list: Dune Messiah' }));
 
-    const saved = useBookStore.getState().books.find((book) => book.title === 'Dune Messiah');
-    expect(saved?.status).toBe('to-read');
+    const saved = useWantStore.getState().items.find((book) => book.title === 'Dune Messiah');
     expect(saved?.isbn).toBe('9780441013593');
-    expect(screen.getAllByText(/Added Dune Messiah to your wishlist/).length).toBeGreaterThan(0);
-    expect(screen.queryByRole('button', { name: 'Add to wishlist: Dune Messiah' })).not.toBeInTheDocument();
+    expect(saved?.source).toBe('recommendation');
+    expect(useBookStore.getState().books.find((book) => book.title === 'Dune Messiah')).toBeUndefined();
+    expect(screen.getAllByText(/Added Dune Messiah to your want-to-read list/).length).toBeGreaterThan(0);
+    expect(screen.queryByRole('button', { name: 'Add to want list: Dune Messiah' })).not.toBeInTheDocument();
 
     fireEvent.click(screen.getByRole('button', { name: 'Undo' }));
-    expect(useBookStore.getState().books.find((book) => book.title === 'Dune Messiah')).toBeUndefined();
+    expect(useWantStore.getState().items.find((book) => book.title === 'Dune Messiah')).toBeUndefined();
   });
 
   it('asks for books before suggesting anything', async () => {
@@ -171,7 +174,7 @@ describe('RecommendationsView', () => {
     renderView();
     expect(await screen.findByRole('heading', { level: 1, name: 'Recommended for your shelves' })).toBeInTheDocument();
     expect(screen.getByRole('list', { name: 'Recommended for your shelves' })).toBeInTheDocument();
-    const actions = screen.getAllByRole('button', { name: /Add to wishlist:/ });
+    const actions = screen.getAllByRole('button', { name: /Add to want list:/ });
     actions[0].focus();
     fireEvent.keyDown(actions[0], { key: 'ArrowDown' });
     expect(actions[1]).toHaveFocus();

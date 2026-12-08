@@ -12,6 +12,8 @@ interface DeleteEqMock {
 }
 
 const tableMocks: Record<string, DeleteEqMock> = {
+  share_links: makeTable(),
+  want_to_read: makeTable(),
   books: makeTable(),
   shelves: makeTable(),
   profiles: makeTable(),
@@ -50,10 +52,14 @@ beforeEach(() => {
 });
 
 describe('deleteAllCloudData', () => {
-  it('calls delete on the books, shelves, and profiles tables for the user', async () => {
+  it('calls delete on share links, the want list, books, shelves, and profiles for the user', async () => {
     const ok = await deleteAllCloudData('user-123');
 
     expect(ok).toBe(true);
+    expect(tableMocks.share_links.delete).toHaveBeenCalledTimes(1);
+    expect(tableMocks.share_links.eq).toHaveBeenCalledWith('user_id', 'user-123');
+    expect(tableMocks.want_to_read.delete).toHaveBeenCalledTimes(1);
+    expect(tableMocks.want_to_read.eq).toHaveBeenCalledWith('user_id', 'user-123');
     expect(tableMocks.books.delete).toHaveBeenCalledTimes(1);
     expect(tableMocks.books.eq).toHaveBeenCalledWith('user_id', 'user-123');
     expect(tableMocks.shelves.delete).toHaveBeenCalledTimes(1);
@@ -74,7 +80,9 @@ describe('deleteAllCloudData', () => {
 
     expect(ok).toBe(false);
     expect(captureException).toHaveBeenCalledOnce();
-    // Once books fails we short-circuit — shelves/profiles should NOT run.
+    // Share links and the want list are removed first. Books failing stops the rest.
+    expect(tableMocks.share_links.delete).toHaveBeenCalled();
+    expect(tableMocks.want_to_read.delete).toHaveBeenCalled();
     expect(tableMocks.shelves.delete).not.toHaveBeenCalled();
     expect(tableMocks.profiles.delete).not.toHaveBeenCalled();
   });
@@ -89,6 +97,19 @@ describe('deleteAllCloudData', () => {
     // Books succeeded; profiles must not run after shelves fails.
     expect(tableMocks.books.delete).toHaveBeenCalled();
     expect(tableMocks.profiles.delete).not.toHaveBeenCalled();
+  });
+
+  it('still deletes the library when the new tables are not in this database yet', async () => {
+    tableMocks.share_links.eq.mockResolvedValueOnce({
+      error: { message: 'Could not find the table public.share_links in the schema cache' },
+    });
+    tableMocks.want_to_read.eq.mockResolvedValueOnce({
+      error: { code: '42P01', message: 'relation "want_to_read" does not exist' },
+    });
+
+    await expect(deleteAllCloudData('user-1')).resolves.toBe(true);
+    expect(tableMocks.books.delete).toHaveBeenCalled();
+    expect(tableMocks.profiles.delete).toHaveBeenCalled();
   });
 
   it('returns false when the profile delete fails', async () => {

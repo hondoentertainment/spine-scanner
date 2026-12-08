@@ -4,7 +4,7 @@ import { isMvpMode } from '../lib/appMode.ts';
 import { useBookStore } from '../store/useBookStore.ts';
 import { useProfileStore } from '../store/useProfileStore.ts';
 
-export function useOnboarding(publicPage: PublicPage | null) {
+export function useOnboarding(publicPage: PublicPage | null, suppressed = false) {
   const [showOnboarding, setShowOnboarding] = useState(false);
   const { books } = useBookStore();
   const { preferences, updatePreferences } = useProfileStore();
@@ -20,7 +20,7 @@ export function useOnboarding(publicPage: PublicPage | null) {
       setShowOnboarding(false);
       return;
     }
-    if (publicPage) {
+    if (publicPage || suppressed) {
       setShowOnboarding(false);
       return;
     }
@@ -28,7 +28,7 @@ export function useOnboarding(publicPage: PublicPage | null) {
     if (!preferences.onboardingCompleted && books.length === 0) {
       setShowOnboarding(true);
     }
-  }, [preferences.onboardingCompleted, books.length, publicPage]);
+  }, [preferences.onboardingCompleted, books.length, publicPage, suppressed]);
 
   const completeOnboarding = useCallback(() => {
     setShowOnboarding(false);
