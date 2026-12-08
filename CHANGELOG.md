@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+### Scan without a camera
+
+- **The scan page stays up when the camera cannot open.** A device with no camera, a denied permission, a camera another app is using, or a page that is not on https explains what happened instead of crashing.
+- **Add a photo from the library.** Choose a picture of a book or a shelf. It goes through the same text reading as a live scan. Try the camera again after allowing it.
+- **iPhone Safari.** The preview stays inline, muted, and playing, including after you leave the scanner and come back.
+
 ### Library export
 
 - **Spine Scanner CSV.** Library and Profile, next to Import from Goodreads or StoryGraph, download every book. The file includes the room, case, and shelf, loan status, the date each book was added, which fields were edited by hand, and the named shelves those books belong to. The same file imports back with those fields intact, including the shelves and the locks that keep a metadata refresh from overwriting a correction.
