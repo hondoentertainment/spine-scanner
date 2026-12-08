@@ -7,6 +7,11 @@
 - **Spine Scanner CSV.** Library and Profile, next to Import from Goodreads or StoryGraph, download every book. The file includes the room, case, and shelf, loan status, the date each book was added, which fields were edited by hand, and the named shelves those books belong to. The same file imports back with those fields intact, including the shelves and the locks that keep a metadata refresh from overwriting a correction.
 - **Goodreads CSV.** The download uses Goodreads columns, exclusive shelves, and `YYYY/MM/DD` dates, with a UTF-8 mark so Excel keeps accents and other scripts. Goodreads and StoryGraph can import it, and so can Spine Scanner. Commas, quotes, and line breaks stay inside the field they belong to.
 
+### ISBN barcode fallback
+
+- **Wrong spine match.** On a low-confidence shelf match, or while you are editing any match, Scan ISBN barcode opens the camera on the back-cover barcode. A valid ISBN replaces that row with the book from the same lookup a scan already uses.
+- **No camera.** Type the ISBN in that panel. ISBN-10 and ISBN-13 are checked, and a bad checksum is rejected.
+
 ### Goodreads and StoryGraph import
 
 - **One CSV for both libraries.** Library, Profile, and the empty Home shelf open Import from Goodreads or StoryGraph. The file stays in the browser. Column names decide whether it is a Goodreads or StoryGraph export.

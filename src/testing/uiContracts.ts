@@ -7,4 +7,7 @@ export const uiContracts = {
   scannerManualInputTestId: 'scanner-manual-input',
   scannerManualSubmitTestId: 'scanner-manual-submit-btn',
   scannerFileInputTestId: 'scanner-file-input',
+  isbnBarcodeFallbackTestId: 'isbn-barcode-fallback',
+  isbnBarcodeInputTestId: 'isbn-barcode-input',
+  isbnBarcodeSubmitTestId: 'isbn-barcode-submit',
 } as const;
