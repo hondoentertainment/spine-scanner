@@ -1,6 +1,6 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { BookOpen, Library, ScanLine, Sparkles, Clock, Target, Cloud, Inbox, BarChart3 } from 'lucide-react';
+import { BookOpen, Library, ScanLine, Sparkles, Clock, Target, Cloud, Inbox, BarChart3, Download, Share2 } from 'lucide-react';
 import { useBookStore } from '../store/useBookStore.ts';
 import { useProfileStore } from '../store/useProfileStore.ts';
 import { useAuthStore } from '../store/useAuthStore.ts';
@@ -14,6 +14,13 @@ import { formatRelativeTime } from '../utils/formatRelativeTime.ts';
 import { pluralize } from '../utils/plural.ts';
 import BackupReminder from './BackupReminder.tsx';
 import { formatLoanDue, isLoanDueSoon, isLoanOverdue, isOnLoan } from '../utils/loans.ts';
+import { getYearInBooksStats, type YearInBooksStats } from '../sharing/yearInBooks.ts';
+import {
+  canShareImageFiles,
+  renderYearInBooksPng,
+  shareOrDownloadYearCard,
+  yearCardShareDetails,
+} from '../sharing/yearInBooksImage.ts';
 import type { BookEntry } from '../types.ts';
 import s from './HomeFeed.module.css';
 
@@ -23,6 +30,18 @@ const statusLabel: Record<BookEntry['status'], string> = {
   read: 'Finished',
   dnf: 'DNF',
 };
+
+/** Identity of the pixels. A matching key means the painted PNG can be shared immediately. */
+function yearCardImageKey(stats: YearInBooksStats): string {
+  return JSON.stringify([
+    stats.currentYear,
+    stats.booksRead,
+    stats.totalPages,
+    stats.avgPages,
+    stats.busiestMonth,
+    stats.coverSrcs,
+  ]);
+}
 
 function formatAdded(dateIso: string): string {
   const d = new Date(dateIso);
@@ -100,40 +119,82 @@ export default function HomeFeed() {
     return best;
   }, [books]);
 
-  const yearStats = useMemo(() => {
-    const now = new Date();
-    const currentYear = now.getFullYear();
-    const finishedThisYear = books.filter(
-      (b) =>
-        b.status === 'read' &&
-        b.finishedAt &&
-        new Date(b.finishedAt).getFullYear() === currentYear,
-    );
-    const booksRead = finishedThisYear.length;
-    const totalPages = finishedThisYear.reduce((sum, b) => sum + (b.pageCount || 0), 0);
-    const avgPages = booksRead > 0 ? Math.round(totalPages / booksRead) : 0;
+  const yearStats = useMemo(() => getYearInBooksStats(books), [books]);
+  const yearImageKey = useMemo(() => yearCardImageKey(yearStats), [yearStats]);
+  const [sharingYear, setSharingYear] = useState(false);
+  const [yearShareNote, setYearShareNote] = useState('');
+  const sharingYearRef = useRef(false);
+  const readyImageRef = useRef<{ key: string; blob: Blob } | null>(null);
+  const pendingImageRef = useRef<{ key: string; promise: Promise<Blob> } | null>(null);
+  const canShareYear = canShareImageFiles();
 
-    let busiestMonthLabel = '';
-    if (booksRead > 0) {
-      const counts = new Array<number>(12).fill(0);
-      finishedThisYear.forEach((b) => {
-        const m = new Date(b.finishedAt as string).getMonth();
-        counts[m] += 1;
+  const requestYearImage = useCallback(() => {
+    const ready = readyImageRef.current;
+    if (ready?.key === yearImageKey) return Promise.resolve(ready.blob);
+    const pending = pendingImageRef.current;
+    if (pending?.key === yearImageKey) return pending.promise;
+    const key = yearImageKey;
+    const slot: { promise?: Promise<Blob> } = {};
+    slot.promise = renderYearInBooksPng(yearStats).then((image) => {
+      if (pendingImageRef.current?.promise === slot.promise) {
+        readyImageRef.current = { key, blob: image.blob };
+        pendingImageRef.current = null;
+      }
+      return image.blob;
+    }, (error: unknown) => {
+      if (pendingImageRef.current?.promise === slot.promise) pendingImageRef.current = null;
+      throw error;
+    });
+    const promise = slot.promise;
+    pendingImageRef.current = { key, promise };
+    return promise;
+  }, [yearImageKey, yearStats]);
+
+  useEffect(() => {
+    if (yearStats.booksRead <= 0) return undefined;
+    void requestYearImage().catch(() => undefined);
+    return undefined;
+  }, [requestYearImage, yearStats.booksRead]);
+
+  function applyShareOutcome(outcome: Awaited<ReturnType<typeof shareOrDownloadYearCard>>) {
+    if (outcome === 'shared') setYearShareNote('Shared from this device.');
+    else if (outcome === 'downloaded') setYearShareNote('Image downloaded.');
+    else if (outcome === 'needs-gesture') setYearShareNote('Image ready. Tap Share image again.');
+  }
+
+  function shareYearCard() {
+    if (sharingYearRef.current) return;
+    const details = yearCardShareDetails(yearStats);
+    const ready = readyImageRef.current;
+    if (ready?.key === yearImageKey) {
+      sharingYearRef.current = true;
+      setSharingYear(true);
+      setYearShareNote('');
+      // Share must start in this tap. The blob is already painted, so this does not wait.
+      void shareOrDownloadYearCard(ready.blob, details.filename, details).then((outcome) => {
+        applyShareOutcome(outcome);
+      }).catch(() => {
+        setYearShareNote('Could not create the image.');
+      }).finally(() => {
+        sharingYearRef.current = false;
+        setSharingYear(false);
       });
-      let bestMonth = 0;
-      let bestCount = 0;
-      counts.forEach((c, i) => {
-        if (c > bestCount) {
-          bestCount = c;
-          bestMonth = i;
-        }
-      });
-      const monthName = new Date(currentYear, bestMonth, 1).toLocaleString(undefined, { month: 'long' });
-      busiestMonthLabel = `${monthName} (${pluralize(bestCount, 'book')})`;
+      return;
     }
 
-    return { currentYear, booksRead, totalPages, avgPages, busiestMonthLabel };
-  }, [books]);
+    sharingYearRef.current = true;
+    setSharingYear(true);
+    setYearShareNote('');
+    void requestYearImage().then(async (blob) => {
+      const outcome = await shareOrDownloadYearCard(blob, details.filename, details);
+      applyShareOutcome(outcome);
+    }).catch(() => {
+      setYearShareNote('Could not create the image.');
+    }).finally(() => {
+      sharingYearRef.current = false;
+      setSharingYear(false);
+    });
+  }
 
   const dueLoans = useMemo(
     () => books.filter((book) => isLoanDueSoon(book)).sort((a, b) => (a.loan?.dueAt ?? '').localeCompare(b.loan?.dueAt ?? '')),
@@ -522,6 +583,25 @@ export default function HomeFeed() {
                 <span className={s.yearStatValue}>{yearStats.busiestMonthLabel}</span>
                 <span className={s.yearStatLabel}>busiest month</span>
               </div>
+            )}
+          </div>
+          <div className={s.yearActions}>
+            <button
+              type="button"
+              className={s.yearShare}
+              onClick={() => { void shareYearCard(); }}
+              disabled={sharingYear}
+              aria-busy={sharingYear}
+              aria-describedby="year-share-hint"
+            >
+              {canShareYear ? <Share2 size={16} aria-hidden /> : <Download size={16} aria-hidden />}
+              {sharingYear ? 'Creating image…' : canShareYear ? 'Share image' : 'Download image'}
+            </button>
+            <p id="year-share-hint" className={s.yearShareHint}>
+              Uses the books on this device. Works offline.
+            </p>
+            {yearShareNote && (
+              <p className={s.yearShareNote} role="status">{yearShareNote}</p>
             )}
           </div>
         </section>

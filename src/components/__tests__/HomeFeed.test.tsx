@@ -1,6 +1,6 @@
 import React from 'react';
 import { describe, it, expect, beforeEach, vi } from 'vitest';
-import { render, screen, fireEvent } from '@testing-library/react';
+import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import HomeFeed from '../HomeFeed';
 import { ToastProvider } from '../Toast';
@@ -15,6 +15,28 @@ import { clearRecommendationCache, writeRecommendationCache } from '../../recomm
 import { libraryFingerprint } from '../../recommendations/rank';
 
 const navigate = vi.fn();
+
+const yearImage = vi.hoisted(() => ({
+  canShareImageFiles: vi.fn(() => false),
+  renderYearInBooksPng: vi.fn(async () => ({
+    blob: new Blob(['png'], { type: 'image/png' }),
+    width: 1080,
+    height: 1350,
+    coversDrawn: 0,
+    coversOmitted: 0,
+  })),
+  shareOrDownloadYearCard: vi.fn(async () => 'downloaded' as const),
+}));
+
+vi.mock('../../sharing/yearInBooksImage.ts', async () => {
+  const actual = await vi.importActual<typeof import('../../sharing/yearInBooksImage.ts')>('../../sharing/yearInBooksImage.ts');
+  return {
+    ...actual,
+    canShareImageFiles: yearImage.canShareImageFiles,
+    renderYearInBooksPng: yearImage.renderYearInBooksPng,
+    shareOrDownloadYearCard: yearImage.shareOrDownloadYearCard,
+  };
+});
 
 vi.mock('../../recommendations/engine.ts', async () => {
   const actual = await vi.importActual<typeof import('../../recommendations/engine.ts')>('../../recommendations/engine.ts');
@@ -60,6 +82,18 @@ function renderFeed() {
 describe('HomeFeed', () => {
   beforeEach(() => {
     navigate.mockReset();
+    yearImage.canShareImageFiles.mockReset();
+    yearImage.canShareImageFiles.mockReturnValue(false);
+    yearImage.renderYearInBooksPng.mockReset();
+    yearImage.renderYearInBooksPng.mockResolvedValue({
+      blob: new Blob(['png'], { type: 'image/png' }),
+      width: 1080,
+      height: 1350,
+      coversDrawn: 0,
+      coversOmitted: 0,
+    });
+    yearImage.shareOrDownloadYearCard.mockReset();
+    yearImage.shareOrDownloadYearCard.mockResolvedValue('downloaded');
     localStorage.removeItem(BACKUP_REMINDER_STORAGE_KEY);
     useBookStore.setState({ books: [], shelves: [] });
     useProfileStore.setState({ preferences: { ...DEFAULT_PREFERENCES, onboardingCompleted: true } });
@@ -457,5 +491,112 @@ describe('HomeFeed', () => {
     expect(screen.queryByLabelText('Reading streak')).not.toBeInTheDocument();
     expect(screen.queryByLabelText('Continue a series')).not.toBeInTheDocument();
     expect(screen.queryByLabelText('Your reading year')).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /download image|share image/i })).not.toBeInTheDocument();
+  });
+
+  function finishThisYear(id: string, title: string, coverImg = '') {
+    const year = new Date().getFullYear();
+    return makeBook({
+      id,
+      title,
+      status: 'read',
+      finishedAt: `${year}-03-10T00:00:00.000Z`,
+      pageCount: 120,
+      coverImg,
+    });
+  }
+
+  it('downloads a year image made from the books on this device', async () => {
+    const year = new Date().getFullYear();
+    useBookStore.setState({
+      books: [finishThisYear('share-1', 'Piranesi', 'https://cdn.example/piranesi.jpg')],
+    });
+    renderFeed();
+    expect(screen.getByText('Uses the books on this device. Works offline.')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Download image' }));
+    expect(await screen.findByText('Image downloaded.')).toBeInTheDocument();
+    expect(yearImage.renderYearInBooksPng).toHaveBeenCalledWith(expect.objectContaining({
+      currentYear: year,
+      booksRead: 1,
+      coverSrcs: ['https://cdn.example/piranesi.jpg'],
+    }));
+    expect(yearImage.shareOrDownloadYearCard).toHaveBeenCalledWith(
+      expect.any(Blob),
+      `${year}-in-books.png`,
+      expect.objectContaining({
+        title: `${year} in books`,
+        text: `1 book finished in ${year}`,
+        filename: `${year}-in-books.png`,
+      }),
+    );
+  });
+
+  it('shares the year image when the device can share files', async () => {
+    yearImage.canShareImageFiles.mockReturnValue(true);
+    yearImage.shareOrDownloadYearCard.mockResolvedValue('shared');
+    useBookStore.setState({ books: [finishThisYear('share-2', 'Circe')] });
+    renderFeed();
+    fireEvent.click(screen.getByRole('button', { name: 'Share image' }));
+    expect(await screen.findByText('Shared from this device.')).toBeInTheDocument();
+  });
+
+  it('stays quiet when the share sheet is cancelled', async () => {
+    yearImage.shareOrDownloadYearCard.mockResolvedValue('cancelled');
+    useBookStore.setState({ books: [finishThisYear('share-3', 'Dune')] });
+    renderFeed();
+    fireEvent.click(screen.getByRole('button', { name: 'Download image' }));
+    await waitFor(() => expect(yearImage.shareOrDownloadYearCard).toHaveBeenCalled());
+    expect(screen.queryByText('Image downloaded.')).not.toBeInTheDocument();
+    expect(screen.queryByText('Shared from this device.')).not.toBeInTheDocument();
+    expect(screen.queryByText('Could not create the image.')).not.toBeInTheDocument();
+  });
+
+  it('ignores a second tap while the image is being made', async () => {
+    let release: (() => void) | undefined;
+    yearImage.renderYearInBooksPng.mockImplementation(
+      () => new Promise((resolve) => {
+        release = () => resolve({
+          blob: new Blob(['png'], { type: 'image/png' }),
+          width: 1080,
+          height: 1350,
+          coversDrawn: 0,
+          coversOmitted: 0,
+        });
+      }),
+    );
+    useBookStore.setState({ books: [finishThisYear('share-4', 'Kindred')] });
+    renderFeed();
+    fireEvent.click(screen.getByRole('button', { name: 'Download image' }));
+    const pending = screen.getByRole('button', { name: 'Creating image…' });
+    expect(pending).toBeDisabled();
+    fireEvent.click(pending);
+    expect(yearImage.renderYearInBooksPng).toHaveBeenCalledTimes(1);
+    release?.();
+    expect(await screen.findByText('Image downloaded.')).toBeInTheDocument();
+  });
+
+  it('shows an error when the image cannot be created', async () => {
+    yearImage.renderYearInBooksPng.mockRejectedValue(new Error('canvas'));
+    useBookStore.setState({ books: [finishThisYear('share-5', 'Parable')] });
+    renderFeed();
+    fireEvent.click(screen.getByRole('button', { name: 'Download image' }));
+    expect(await screen.findByText('Could not create the image.')).toBeInTheDocument();
+    expect(yearImage.shareOrDownloadYearCard).not.toHaveBeenCalled();
+  });
+
+  it('asks for another tap when sharing starts after the picture is painted', async () => {
+    yearImage.canShareImageFiles.mockReturnValue(true);
+    yearImage.shareOrDownloadYearCard
+      .mockResolvedValueOnce('needs-gesture')
+      .mockResolvedValueOnce('shared');
+    useBookStore.setState({ books: [finishThisYear('share-6', 'Circe')] });
+    renderFeed();
+    await waitFor(() => expect(yearImage.renderYearInBooksPng).toHaveBeenCalledTimes(1));
+    fireEvent.click(screen.getByRole('button', { name: 'Share image' }));
+    expect(await screen.findByText('Image ready. Tap Share image again.')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Share image' }));
+    expect(await screen.findByText('Shared from this device.')).toBeInTheDocument();
+    expect(yearImage.renderYearInBooksPng).toHaveBeenCalledTimes(1);
+    expect(yearImage.shareOrDownloadYearCard).toHaveBeenCalledTimes(2);
   });
 });

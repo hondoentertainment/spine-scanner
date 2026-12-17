@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+### Year in books image
+
+- **Share the year.** On Home, the year-in-books card can make a picture of the year: the book count, pages, busiest month, and a few covers. Phones that can share a file open the share sheet. Every other browser downloads the PNG.
+- **Stays on the device.** The picture is drawn from the library already stored here. A cover from another site is used only when that site allows it; otherwise the card shows the usual placeholder or leaves the cover out. Nothing is uploaded.
+- **Share tap.** The picture is drawn when the card appears, so Share can open in that tap. If the phone still needs another tap, the card says so instead of downloading the file.
+
 ### Backup reminder
 
 - **A quiet note to export.** Home, and the Export tab of Import & Export, remind you when the library has 10 or more books and the last JSON or CSV backup was 30 days ago — or there has never been one. Export JSON downloads a full backup in one tap. Remind me later hides the note for 30 days. JSON (including Download my data), Spine Scanner CSV, and Goodreads CSV count as a backup. The note stays off the public share page and the welcome tour.

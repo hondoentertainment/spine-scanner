@@ -44,7 +44,7 @@ With Phases 25–28 closed and much of 30–34 already landed piecemeal, the nex
 2. **Loan / borrow tracking (roadmap B4 — the gateway to Phase 29).** Table stakes for home-library apps and the smallest useful slice of "sharing": lend a book to a named person with an optional due date, a "Lent out" smart shelf, and a due-soon reminder card in HomeFeed. Models ownership cleanly before full household mode.
 3. ~~**Library search polish (B1 remainder).**~~ ✅ Complete — search matches notes, highlights, and series; matched text is highlighted, with a snippet when the hit is in notes or highlights; the empty state can scan the book or add the search text to want to read.
 4. ~~**Pull-to-refresh for the library (last open mobile-audit item).**~~ ✅ Shipped on the web library. A downward pull at the top of the list on a touch device runs the existing cloud sync when signed in, and reloads the on-device list when signed out. Desktop and mouse do nothing.
-5. **Insights export (Phase 31 remainder).** Unread-backlog insights and a shareable "Year in Books" card image — turns existing stats into a growth loop.
+5. **Insights export (Phase 31 remainder).** Unread-backlog insights are still open. The shareable "Year in Books" card image shipped: Home draws a PNG from the books on the device, shares it when the browser can share files, and downloads it otherwise.
 
 Skipped deliberately: full Phase 29 household mode (needs the conflict UI first) and native wrappers (D3 — PWA limits haven't bitten yet).
 
