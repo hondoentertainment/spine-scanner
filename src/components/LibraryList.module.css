@@ -1045,3 +1045,73 @@
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }
+
+.pullIndicator {
+  position: fixed;
+  z-index: 80;
+  top: max(0.75rem, env(safe-area-inset-top, 0px));
+  left: 50%;
+  transform: translate3d(-50%, 0, 0);
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+  min-height: 44px;
+  padding: 0.35rem 0.9rem;
+  border-radius: 999px;
+  background: var(--surface-solid);
+  color: var(--text-main);
+  border: 1px solid var(--glass-border);
+  box-shadow: var(--shadow-glass);
+  pointer-events: none;
+  font-size: 0.85rem;
+  font-weight: 700;
+  max-width: calc(100vw - 1.5rem);
+}
+
+.pullIndicatorTravel {
+  transition: none;
+}
+
+.pullSettled {
+  transition: transform 160ms ease;
+}
+
+.pullIndicatorReduced {
+  transform: translate3d(-50%, 0, 0);
+}
+
+.pullSpinner {
+  animation: libraryPullSpin 0.8s linear infinite;
+}
+
+@keyframes libraryPullSpin {
+  to { transform: rotate(360deg); }
+}
+
+.pullSuccess {
+  border-color: #4ade80;
+}
+
+.pullError {
+  border-color: var(--error);
+  color: var(--error);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .pullSpinner {
+    animation: none;
+  }
+
+  .pullIndicator,
+  .pullIndicatorTravel,
+  .pullSettled,
+  .pullIndicatorReduced {
+    transition: none;
+  }
+}
+
+:global([data-theme="high-contrast"]) .pullSuccess,
+:global([data-theme="high-contrast"]) .pullError {
+  color: var(--text-main);
+  border-color: var(--text-main);
+}

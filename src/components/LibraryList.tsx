@@ -14,6 +14,7 @@ import {
   LibraryBig,
   List,
   Columns2,
+  RefreshCw,
   RotateCcw,
   ScanLine,
   Search,
@@ -25,6 +26,10 @@ import {
   X,
   XCircle,
 } from 'lucide-react';
+import { requestLibraryCloudRefresh } from '../hooks/libraryCloudRefresh.ts';
+import { runLibraryPullRefresh } from '../hooks/pullToRefresh.ts';
+import { usePullToRefresh } from '../hooks/usePullToRefresh.ts';
+import { useAuthStore } from '../store/useAuthStore.ts';
 import { useBookStore } from '../store/useBookStore.ts';
 import { useProfileStore } from '../store/useProfileStore.ts';
 import type { BookEntry, SavedView, SmartShelf } from '../types.ts';
@@ -121,6 +126,18 @@ export default function LibraryList({ onStartScanning, initialOpenIsbn, onOpenCo
   } = useBookStore();
   const { preferences, updatePreferences } = useProfileStore();
   const { toast, confirm } = useToast();
+  const refreshFromPull = useCallback(async () => {
+    const feedback = await runLibraryPullRefresh({
+      signedIn: Boolean(useAuthStore.getState().user),
+      syncCloud: requestLibraryCloudRefresh,
+      reloadLocal: async () => {
+        await useBookStore.persist.rehydrate();
+      },
+    });
+    toast(feedback.message, feedback.tone);
+    return feedback;
+  }, [toast]);
+  const pull = usePullToRefresh({ onRefresh: refreshFromPull });
 
   const [searchTerm, setSearchTerm] = useState('');
   const [shelfFilter, setShelfFilter] = useState<string | null>(null);
@@ -709,8 +726,28 @@ export default function LibraryList({ onStartScanning, initialOpenIsbn, onOpenCo
     resetActivePresets();
   }, [books, locationCase, locationRoom, locationShelf, resetActivePresets]);
 
+  const pullSettled = pull.phase === 'refreshing' || pull.phase === 'success' || pull.phase === 'error' || pull.phase === 'info';
+  const pullAnnounces = pull.phase === 'pulling' || pull.phase === 'ready' || pull.phase === 'refreshing';
+
   return (
-    <section className={s.container}>
+    <section className={s.container} aria-busy={pull.phase === 'refreshing'}>
+      {pull.enabled && pull.phase !== 'idle' && (
+        <div
+          className={`${s.pullIndicator} ${pull.reducedMotion ? s.pullIndicatorReduced : s.pullIndicatorTravel} ${pullSettled ? s.pullSettled : ''} ${pull.phase === 'success' ? s.pullSuccess : ''} ${pull.phase === 'error' ? s.pullError : ''}`}
+          style={pull.reducedMotion ? undefined : { transform: `translate3d(-50%, ${pull.offset}px, 0)` }}
+          role={pullAnnounces ? 'status' : undefined}
+          aria-live={pullAnnounces ? 'polite' : undefined}
+          aria-hidden={pullAnnounces ? undefined : true}
+          data-reduced-motion={pull.reducedMotion ? 'true' : 'false'}
+        >
+          <RefreshCw
+            size={16}
+            aria-hidden
+            className={pull.phase === 'refreshing' && !pull.reducedMotion ? s.pullSpinner : undefined}
+          />
+          {pull.label}
+        </div>
+      )}
       {!emptyLibrary && !mvp && (
         <div className={s.segmentBar} role="tablist" aria-label="Library scope">
           {(['foryou', 'shelves', 'all'] as const).map((seg) => (

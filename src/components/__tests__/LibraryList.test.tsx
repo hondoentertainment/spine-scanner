@@ -1,9 +1,11 @@
 import React from 'react';
 import { describe, it, expect, beforeEach, vi } from 'vitest';
-import { render, screen, fireEvent } from '@testing-library/react';
+import { render, screen, fireEvent, act } from '@testing-library/react';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import LibraryList from '../LibraryList';
 import { ToastProvider } from '../Toast';
+import { registerLibraryCloudRefresh } from '../../hooks/libraryCloudRefresh';
+import { useAuthStore } from '../../store/useAuthStore';
 import { useBookStore } from '../../store/useBookStore';
 import { useProfileStore } from '../../store/useProfileStore';
 import { DEFAULT_PREFERENCES } from '../../types';
@@ -390,6 +392,71 @@ describe('LibraryList', () => {
     create.mockRestore();
     revoke.mockRestore();
     click.mockRestore();
+  });
+
+  it('pulls to sync the cloud when signed in, and reloads the device list when signed out', async () => {
+    const originalMatchMedia = window.matchMedia;
+    window.matchMedia = ((query: string) => ({
+      matches: query === '(pointer: coarse)',
+      media: query,
+      onchange: null,
+      addEventListener: () => {},
+      removeEventListener: () => {},
+      addListener: () => {},
+      removeListener: () => {},
+      dispatchEvent: () => false,
+    })) as unknown as typeof window.matchMedia;
+
+    const syncCloud = vi.fn(async () => ({ ok: true as const }));
+    const rehydrate = vi.spyOn(useBookStore.persist, 'rehydrate').mockResolvedValue(undefined);
+    registerLibraryCloudRefresh(syncCloud);
+    useAuthStore.setState({ user: { id: 'user-1' } as never });
+    useBookStore.setState({ books: [makeBook({ title: 'Kindred' })], shelves: [] });
+
+    const pull = async () => {
+      const start = new Event('touchstart', { bubbles: true, cancelable: true });
+      const move = new Event('touchmove', { bubbles: true, cancelable: true });
+      const end = new Event('touchend', { bubbles: true, cancelable: true });
+      for (const [event, y, type] of [[start, 30, 'start'], [move, 140, 'move'], [end, 140, 'end']] as const) {
+        Object.defineProperty(event, 'touches', {
+          value: type === 'end' ? [] : [{ clientX: 40, clientY: y, identifier: 0 }],
+        });
+      }
+      await act(async () => {
+        window.dispatchEvent(start);
+        window.dispatchEvent(move);
+        window.dispatchEvent(end);
+      });
+    };
+
+    try {
+      const view = renderLibraryList(<LibraryList />);
+      await pull();
+      expect(syncCloud).toHaveBeenCalledOnce();
+      expect(rehydrate).not.toHaveBeenCalled();
+      expect(await screen.findAllByText('Library synced')).not.toHaveLength(0);
+
+      syncCloud.mockClear();
+      useAuthStore.setState({ user: null });
+      view.rerender(
+        <MemoryRouter initialEntries={['/library']}>
+          <ToastProvider>
+            <Routes>
+              <Route path="/library" element={<LibraryList />} />
+            </Routes>
+          </ToastProvider>
+        </MemoryRouter>,
+      );
+      await pull();
+      expect(syncCloud).not.toHaveBeenCalled();
+      expect(rehydrate).toHaveBeenCalledOnce();
+      expect(await screen.findAllByText('Library reloaded')).not.toHaveLength(0);
+    } finally {
+      registerLibraryCloudRefresh(null);
+      useAuthStore.setState({ user: null });
+      rehydrate.mockRestore();
+      window.matchMedia = originalMatchMedia;
+    }
   });
 
   it('navigates to data management when import & export is clicked', () => {

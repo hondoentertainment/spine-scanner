@@ -37,7 +37,7 @@ SpineScanner is a PWA with solid mobile foundations: responsive layout, safe-are
 | Area | Finding | Recommendation |
 |------|---------|----------------|
 | Loading | ~~Lazy views show "Loading scanner..." text only~~ | ~~Add skeleton placeholders~~ ✅ Fixed — skeleton block + grid fallbacks on all lazy routes in `App.tsx` |
-| Pull-to-refresh | Library list has no pull-to-refresh | Add pull-to-refresh for library sync on mobile |
+| Pull-to-refresh | ~~Library list has no pull-to-refresh~~ | ~~Add pull-to-refresh for library sync on mobile~~ ✅ Fixed — touch pull at the top of the library list; cloud sync when signed in, local reload when signed out |
 | Swipe gestures | ~~No swipe-to-dismiss on modals~~ | ~~Swipe-down to close BookDetail modal~~ ✅ Fixed — `useSwipeToDismiss` hook; only arms when the scroll body is at the top |
 | `touch-manipulation` | ~~Not applied to buttons~~ | ~~Add `touch-action: manipulation`~~ ✅ Fixed globally in `index.css` |
 
@@ -52,4 +52,4 @@ SpineScanner is a PWA with solid mobile foundations: responsive layout, safe-are
 - [x] Add skeleton loaders for lazy views — shipped in `App.tsx` Suspense fallbacks
 - [x] Swipe-down to dismiss BookDetail (`useSwipeToDismiss`)
 - [x] Batch-scan session summary with per-add undo (roadmap B5)
-- [ ] Add pull-to-refresh for library (optional — last open item)
+- [x] Add pull-to-refresh for library — touch pull at the top of the list; cloud sync when signed in, local reload when signed out
