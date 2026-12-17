@@ -9,6 +9,10 @@
 - **Nothing matched.** Scan it opens the scanner. Add to want to read saves the search text on the want-to-read list.
 - **Recent searches.** A search of at least two letters is kept after you leave the box or press Enter. The recent row appears after that tap finishes, so it does not move Scan it or Add to want to read. Tap a recent search to run it again, or clear the list.
 
+### Library pull to refresh
+
+- **Pull down on a phone.** At the top of the library, a downward pull shows a refresh indicator. Signed in, that runs the same cloud sync as the header. Signed out, it reloads the books saved on this device and says whether that worked. A mouse or a desktop pointer does nothing, and scrolling the list is left alone.
+
 ### Want to read and public share links
 
 - **Want to read.** A list of books you do not own yet. Add one by title search, ISBN, or from shelf recommendations. When you get the copy, move it into your library.
