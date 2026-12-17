@@ -32,6 +32,7 @@ import { usePullToRefresh } from '../hooks/usePullToRefresh.ts';
 import { useAuthStore } from '../store/useAuthStore.ts';
 import { useBookStore } from '../store/useBookStore.ts';
 import { useProfileStore } from '../store/useProfileStore.ts';
+import { useWantStore } from '../store/useWantStore.ts';
 import type { BookEntry, SavedView, SmartShelf } from '../types.ts';
 import { SHELF_COLORS } from '../types.ts';
 import BookCard from './BookCard.tsx';
@@ -42,11 +43,14 @@ import { isMvpMode } from '../lib/appMode.ts';
 import { getReadingProgressPercent } from '../utils/bookState.ts';
 import { pluralize } from '../utils/plural.ts';
 import { getBookCoverSrc, getLibraryInsights } from '../utils/bookPresentation.ts';
-import { filterLibraryBooks } from '../utils/libraryFilter.ts';
+import { isValidIsbn, normalizeToIsbn13 } from '../utils/isbnValidation.ts';
+import { filterLibraryBooks, matchesLibrarySearch } from '../utils/libraryFilter.ts';
+import { clearRecentLibrarySearches, loadRecentLibrarySearches, rememberLibrarySearch } from '../utils/recentLibrarySearch.ts';
 import { isLoanOverdue, isOnLoan } from '../utils/loans.ts';
 import { choiceStillValid, formatPhysicalLocation, hasPhysicalLocation, locationFilterChoices, matchesPhysicalLocation } from '../utils/physicalLocation.ts';
 import PhysicalShelfMap from './PhysicalShelfMap.tsx';
 import LibraryExportButtons from './LibraryExportButtons.tsx';
+import { HighlightedText, SearchMatchLines } from './SearchHighlight.tsx';
 import s from './LibraryList.module.css';
 
 type SortField = 'title' | 'author' | 'dateAdded' | 'pageCount';
@@ -83,10 +87,7 @@ function createId(): string {
 
 function bookMatchesSmartShelf(book: BookEntry, smartShelf: SmartShelf): boolean {
   const searchTerm = smartShelf.searchTerm?.trim().toLowerCase() ?? '';
-  const matchesSearch = !searchTerm
-    || book.title.toLowerCase().includes(searchTerm)
-    || book.author.toLowerCase().includes(searchTerm)
-    || book.isbn.includes(searchTerm);
+  const matchesSearch = matchesLibrarySearch(book, searchTerm);
   const matchesStatus = !smartShelf.statusFilter || smartShelf.statusFilter === 'all' || book.status === smartShelf.statusFilter;
   const matchesReview = !smartShelf.reviewOnly || book.needsReview === true;
   const matchesMin = smartShelf.minPageCount == null || (book.pageCount || 0) >= smartShelf.minPageCount;
@@ -138,8 +139,12 @@ export default function LibraryList({ onStartScanning, initialOpenIsbn, onOpenCo
     return feedback;
   }, [toast]);
   const pull = usePullToRefresh({ onRefresh: refreshFromPull });
+  const searchInputRef = useRef<HTMLInputElement>(null);
+  const pointerDownRef = useRef(false);
+  const pendingRecentTerm = useRef<string | null>(null);
 
   const [searchTerm, setSearchTerm] = useState('');
+  const [recentSearches, setRecentSearches] = useState<string[]>(() => loadRecentLibrarySearches());
   const [shelfFilter, setShelfFilter] = useState<string | null>(null);
   const [locationRoom, setLocationRoom] = useState<string | null>(null);
   const [locationCase, setLocationCase] = useState<string | null>(null);
@@ -241,6 +246,108 @@ export default function LibraryList({ onStartScanning, initialOpenIsbn, onOpenCo
     setStatusFilter('all');
     resetActivePresets();
   }, [resetActivePresets, setStatusFilter]);
+
+  const publishRecentSearch = useCallback((term: string) => {
+    pendingRecentTerm.current = null;
+    setRecentSearches(rememberLibrarySearch(term));
+  }, []);
+
+  // A press that leaves the search box blurs it before click. Publishing the
+  // Recent row in that blur moves Scan it and Add to want to read out from
+  // under the pointer. Hold the row until the press ends, then paint it after
+  // the click.
+  useEffect(() => {
+    const onPointerDown = () => {
+      pointerDownRef.current = true;
+    };
+    const onPointerUp = () => {
+      pointerDownRef.current = false;
+      const term = pendingRecentTerm.current;
+      if (!term) return;
+      window.setTimeout(() => {
+        if (pendingRecentTerm.current !== term) return;
+        publishRecentSearch(term);
+      }, 0);
+    };
+    window.addEventListener('pointerdown', onPointerDown, true);
+    window.addEventListener('pointerup', onPointerUp, true);
+    window.addEventListener('pointercancel', onPointerUp, true);
+    return () => {
+      window.removeEventListener('pointerdown', onPointerDown, true);
+      window.removeEventListener('pointerup', onPointerUp, true);
+      window.removeEventListener('pointercancel', onPointerUp, true);
+      const term = pendingRecentTerm.current;
+      if (!term) return;
+      pendingRecentTerm.current = null;
+      rememberLibrarySearch(term);
+    };
+  }, [publishRecentSearch]);
+
+  const rememberSearch = useCallback((term: string) => {
+    const trimmed = term.trim();
+    if (trimmed.length < 2) return;
+    if (pointerDownRef.current) {
+      pendingRecentTerm.current = trimmed;
+      return;
+    }
+    publishRecentSearch(trimmed);
+  }, [publishRecentSearch]);
+
+  const scanMissingBook = useCallback(() => {
+    if (onStartScanning) {
+      onStartScanning();
+      return;
+    }
+    navigate('/scan');
+  }, [navigate, onStartScanning]);
+
+  const addSearchToWant = useCallback(() => {
+    const title = searchTerm.trim();
+    if (!title) {
+      searchInputRef.current?.focus();
+      toast('Type a title in the search box first.', 'info');
+      return;
+    }
+    const lowered = title.toLowerCase();
+    const compact = title.replace(/[^0-9Xx]/g, '').replace(/x$/i, 'X');
+    const isbn = isValidIsbn(compact) ? normalizeToIsbn13(compact) : '';
+    const owned = books.some((book) => (
+      book.title.trim().toLowerCase() === lowered
+      || (isbn !== '' && book.isbn === isbn)
+    ));
+    if (owned) {
+      toast(`${title} is already in your library.`, 'info');
+      return;
+    }
+    const alreadyWanted = useWantStore.getState().items.some((item) => (
+      item.title.trim().toLowerCase() === lowered
+      || (isbn !== '' && item.isbn === isbn)
+    ));
+    if (alreadyWanted) {
+      toast(`${title} is already on your want-to-read list.`, 'info');
+      return;
+    }
+    const library = books.map((book) => ({ title: book.title, author: book.author, isbn: book.isbn }));
+    const status = useWantStore.getState().addWanted({
+      title,
+      author: 'Unknown',
+      ...(isbn ? { isbn } : {}),
+      source: 'search',
+    }, library);
+    if (status !== 'added') {
+      if (status === 'owned') toast(`${title} is already in your library.`, 'info');
+      else if (status === 'wanted') toast(`${title} is already on your want-to-read list.`, 'info');
+      else toast('Type a title in the search box first.', 'warning');
+      return;
+    }
+    const added = useWantStore.getState().items.find((item) => item.title === title);
+    toast(`Added ${title} to your want-to-read list`, 'success', 6000, undefined, {
+      label: 'Undo',
+      onClick: () => {
+        if (added) useWantStore.getState().removeWanted(added.id);
+      },
+    });
+  }, [books, searchTerm, toast]);
 
   const seriesNames = useMemo(() => {
     const set = new Set<string>();
@@ -1082,6 +1189,7 @@ export default function LibraryList({ onStartScanning, initialOpenIsbn, onOpenCo
               <Search size={16} className={s.searchIcon} />
               <span className="sr-only">Search library</span>
               <input
+                ref={searchInputRef}
                 type="search"
                 aria-label="Search library"
                 className={`${s.searchInput} glass`}
@@ -1090,7 +1198,11 @@ export default function LibraryList({ onStartScanning, initialOpenIsbn, onOpenCo
                   setSearchTerm(event.target.value);
                   resetActivePresets();
                 }}
-                placeholder="Search title, author, ISBN, location, or borrower"
+                onBlur={() => rememberSearch(searchTerm)}
+                onKeyDown={(event) => {
+                  if (event.key === 'Enter') rememberSearch(searchTerm);
+                }}
+                placeholder="Search title, author, notes, series, ISBN, location, or borrower"
               />
             </label>
             <button type="button" className={`glass ${s.clearBtn}`} onClick={clearFilters}>
@@ -1098,6 +1210,38 @@ export default function LibraryList({ onStartScanning, initialOpenIsbn, onOpenCo
               Clear filters
             </button>
           </div>
+
+          {recentSearches.length > 0 && (
+            <div className={s.recentSearches}>
+              <span className={s.sectionLabel}>Recent</span>
+              <ul className={s.recentSearchList} aria-label="Recent searches">
+                {recentSearches.map((term) => (
+                  <li key={term}>
+                    <button
+                      type="button"
+                      className={`glass ${s.filterBtn}`}
+                      onClick={() => {
+                        setSearchTerm(term);
+                        resetActivePresets();
+                      }}
+                    >
+                      {term}
+                    </button>
+                  </li>
+                ))}
+              </ul>
+              <button
+                type="button"
+                className={`glass ${s.clearBtn}`}
+                onClick={() => {
+                  clearRecentLibrarySearches();
+                  setRecentSearches([]);
+                }}
+              >
+                Clear recent
+              </button>
+            </div>
+          )}
 
           {filterChips.length > 0 && (
             <div className={s.activeFilters}>
@@ -1486,10 +1630,20 @@ export default function LibraryList({ onStartScanning, initialOpenIsbn, onOpenCo
           </div>
           <h3>No books match those filters</h3>
           <p className={s.heroText}>Try widening the search, relaxing page limits, or clearing review-only mode.</p>
-          <button type="button" className={`glass ${s.clearBtn}`} onClick={clearFilters}>
-            <RotateCcw size={16} />
-            Reset filters
-          </button>
+          <div className={s.emptyActions}>
+            <button type="button" className={`glass ${s.primaryAction}`} onClick={scanMissingBook}>
+              <ScanLine size={16} aria-hidden />
+              Scan it
+            </button>
+            <button type="button" className={`glass ${s.secondaryAction}`} onClick={addSearchToWant}>
+              <BookmarkPlus size={16} aria-hidden />
+              Add to want to read
+            </button>
+            <button type="button" className={`glass ${s.clearBtn}`} onClick={clearFilters}>
+              <RotateCcw size={16} aria-hidden />
+              Reset filters
+            </button>
+          </div>
         </div>
       )}
 
@@ -1530,7 +1684,7 @@ export default function LibraryList({ onStartScanning, initialOpenIsbn, onOpenCo
                           Select
                         </label>
                       )}
-                      <BookCard book={book} onActivateBookId={openBookById} />
+                      <BookCard book={book} searchQuery={searchTerm} onActivateBookId={openBookById} />
                     </div>
                   ))}
                 </div>
@@ -1580,16 +1734,28 @@ export default function LibraryList({ onStartScanning, initialOpenIsbn, onOpenCo
                     fetchPriority="low"
                   />
                   <div className={s.listInfo}>
-                    <div className={s.listTitle}>{book.title}</div>
-                    <div className={s.listAuthor}>{book.author}</div>
+                    <div className={s.listTitle}>
+                      <HighlightedText text={book.title} query={searchTerm} />
+                    </div>
+                    <div className={s.listAuthor}>
+                      <HighlightedText text={book.author} query={searchTerm} />
+                    </div>
+                    <SearchMatchLines book={book} query={searchTerm} />
                     <div className={s.listMeta}>
                       <span>{book.pageCount > 0 ? `${book.pageCount} pages` : 'Page count unknown'}</span>
                       <span>{progress}% read</span>
-                      {formatPhysicalLocation(book) && <span>{formatPhysicalLocation(book)}</span>}
+                      {formatPhysicalLocation(book) && (
+                        <span>
+                          <HighlightedText text={formatPhysicalLocation(book)} query={searchTerm} />
+                        </span>
+                      )}
                       {book.needsReview && <span className={s.reviewBadgeInline}>Needs review</span>}
                       {isOnLoan(book) && (
                         <span className={isLoanOverdue(book) ? s.loanBadgeInline : s.reviewBadgeInline}>
-                          {isLoanOverdue(book) ? `Overdue · ${book.loan?.borrowerName || book.lentTo}` : `Lent to ${book.loan?.borrowerName || book.lentTo}`}
+                          <HighlightedText
+                            text={isLoanOverdue(book) ? `Overdue · ${book.loan?.borrowerName || book.lentTo}` : `Lent to ${book.loan?.borrowerName || book.lentTo}`}
+                            query={searchTerm}
+                          />
                         </span>
                       )}
                     </div>

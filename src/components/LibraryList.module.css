@@ -307,6 +307,25 @@
   flex-wrap: wrap;
 }
 
+.recentSearches {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.45rem;
+  margin: -0.25rem 0 0.85rem;
+  min-width: 0;
+}
+
+.recentSearchList {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.45rem;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
 .searchWrap {
   position: relative;
   flex: 1;
@@ -519,6 +538,11 @@
   gap: 0.85rem;
 }
 
+.emptyState .emptyActions {
+  width: 100%;
+  justify-content: center;
+}
+
 .emptyIcon {
   width: 56px;
   height: 56px;
@@ -726,6 +750,11 @@
     padding: 1rem;
   }
 
+  .emptyState .emptyActions {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
   .header {
     align-items: stretch;
   }
@@ -742,8 +771,22 @@
     grid-template-columns: 1fr;
   }
 
-  .searchRow {
+  .searchRow,
+  .recentSearches {
     flex-direction: column;
+    align-items: stretch;
+  }
+
+  .recentSearchList {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    width: 100%;
+    -webkit-overflow-scrolling: touch;
+    padding-bottom: 0.15rem;
+  }
+
+  .recentSearchList button {
+    flex-shrink: 0;
   }
 
   .inlineForm,

@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+### Library search
+
+- **Notes, highlights, and series.** The library search finds those fields as well as the title, author, ISBN, location, and borrower. Matching ignores case.
+- **Highlighted matches.** The word you typed is marked in the result. A note or highlight match also shows a short snippet, so you can see why that book came up.
+- **Nothing matched.** Scan it opens the scanner. Add to want to read saves the search text on the want-to-read list.
+- **Recent searches.** A search of at least two letters is kept after you leave the box or press Enter. The recent row appears after that tap finishes, so it does not move Scan it or Add to want to read. Tap a recent search to run it again, or clear the list.
+
 ### Library pull to refresh
 
 - **Pull down on a phone.** At the top of the library, a downward pull shows a refresh indicator. Signed in, that runs the same cloud sync as the header. Signed out, it reloads the books saved on this device and says whether that worked. A mouse or a desktop pointer does nothing, and scrolling the list is left alone.
@@ -10,6 +17,7 @@
 
 - **Want to read.** A list of books you do not own yet. Add one by title search, ISBN, or from shelf recommendations. When you get the copy, move it into your library.
 - **Share a shelf or that list.** Signed-in owners can create a read-only link with an unguessable address, copy it, and revoke it. Anyone with the link sees covers, titles, and authors, plus a way to try Spine Scanner. Loans, notes, and the rest of the library stay private. Link previews use the shelf or list title. Delete all my data removes the list and turns those links off.
+- **Opening a share link.** Visitors and link previews get that page instead of an error.
 - **Database.** `supabase/migrations/010_want_to_read_and_share_links.sql` adds the tables, owner-only writes, and the public read function. It has to be applied before cloud links work. The app keeps the list on the device until then.
 
 ### Offline scan queue

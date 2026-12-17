@@ -1,4 +1,6 @@
-import { buildSharePreview, type PublicShareResult } from './publicShare.ts';
+// `.js` so Node can load this module from the Vercel share function.
+// Vite resolves the same specifier to this directory's TypeScript source.
+import { buildSharePreview, type PublicShareResult } from './publicShare.js';
 
 export function escapeHtml(value: string): string {
   return value
