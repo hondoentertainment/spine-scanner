@@ -82,6 +82,53 @@ describe('filterLibraryBooks', () => {
     expect(filterLibraryBooks(library, { searchTerm: 'ada' }).map((book) => book.id)).toEqual(['out']);
   });
 
+  it('matches notes, highlights, and series names without case sensitivity', () => {
+    const library = [
+      makeBook({
+        id: 'notes',
+        title: 'Kindred',
+        notes: 'The time travel through the Plantation is the part I keep returning to.',
+      }),
+      makeBook({
+        id: 'quote',
+        title: 'Dune',
+        isbn: '9780441172719',
+        highlights: ['The spice must flow', 'Fear is the mind-killer'],
+        seriesName: 'Dune Saga',
+      }),
+      makeBook({
+        id: 'series',
+        title: 'Caliban’s War',
+        isbn: '9780316129060',
+        seriesName: 'The Expanse',
+        notes: '',
+        highlights: [],
+      }),
+      makeBook({ id: 'plain', title: 'Piranesi', isbn: '9781635575637', notes: 'A quiet house.' }),
+    ];
+
+    expect(filterLibraryBooks(library, { searchTerm: 'plantation' }).map((book) => book.id)).toEqual(['notes']);
+    expect(filterLibraryBooks(library, { searchTerm: 'SPICE' }).map((book) => book.id)).toEqual(['quote']);
+    expect(filterLibraryBooks(library, { searchTerm: 'expanse' }).map((book) => book.id)).toEqual(['series']);
+    expect(filterLibraryBooks(library, { searchTerm: '  ' }).map((book) => book.id)).toEqual(['notes', 'quote', 'series', 'plain']);
+  });
+
+  it('finds one notes match in a large library without matching unrelated notes', () => {
+    const books = Array.from({ length: 2500 }, (_, index) => makeBook({
+      id: `b${index}`,
+      isbn: String(1000000000000 + index),
+      title: `Title ${index}`,
+      author: `Author ${index}`,
+      notes: index === 2499 ? 'a unique marginalia phrase about orchids' : 'x'.repeat(80),
+      highlights: index % 2 === 0 ? ['a repeated highlight about weather'] : [],
+      seriesName: index % 5 === 0 ? 'Shared Series' : undefined,
+    }));
+
+    expect(filterLibraryBooks(books, { searchTerm: 'orchids' }).map((book) => book.id)).toEqual(['b2499']);
+    expect(filterLibraryBooks(books, { searchTerm: 'Shared Series' })).toHaveLength(500);
+    expect(filterLibraryBooks(books, { searchTerm: 'weather' })).toHaveLength(1250);
+  });
+
   it('treats an empty location filter as unassigned and finds placed books by location text', () => {
     expect(filterLibraryBooks(books, { locationRoom: '' }).map((book) => book.id)).toEqual(['unplaced']);
     expect(filterLibraryBooks(books, { searchTerm: 'oak' }).map((book) => book.id)).toEqual(['study', 'hall']);
