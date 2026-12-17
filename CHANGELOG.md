@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+### Library search
+
+- **Notes, highlights, and series.** The library search finds those fields as well as the title, author, ISBN, location, and borrower. Matching ignores case.
+- **Highlighted matches.** The word you typed is marked in the result. A note or highlight match also shows a short snippet, so you can see why that book came up.
+- **Nothing matched.** Scan it opens the scanner. Add to want to read saves the search text on the want-to-read list.
+- **Recent searches.** A search of at least two letters is kept after you leave the box or press Enter. The recent row appears after that tap finishes, so it does not move Scan it or Add to want to read. Tap a recent search to run it again, or clear the list.
+
 ### Want to read and public share links
 
 - **Want to read.** A list of books you do not own yet. Add one by title search, ISBN, or from shelf recommendations. When you get the copy, move it into your library.

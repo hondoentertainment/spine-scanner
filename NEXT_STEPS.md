@@ -42,7 +42,7 @@ With Phases 25–28 closed and much of 30–34 already landed piecemeal, the nex
 
 1. **Cloud Sync V2 completion (Phase 30 remainder).** The resilience layer shipped (retry backoff, pre-push snapshot, conflict *flag*), but conflicts still silently resolve local-wins. Build: a per-book conflict resolution UI (show both versions, pick or merge), a sync history panel (last N syncs with outcome), and an offline queue inspector surfaced from the existing Sync status panel.
 2. **Loan / borrow tracking (roadmap B4 — the gateway to Phase 29).** Table stakes for home-library apps and the smallest useful slice of "sharing": lend a book to a named person with an optional due date, a "Lent out" smart shelf, and a due-soon reminder card in HomeFeed. Models ownership cleanly before full household mode.
-3. **Library search polish (B1 remainder).** Recent-search recall exists; still missing are match highlighting in results and richer empty-state CTAs ("no matches — scan it now?").
+3. ~~**Library search polish (B1 remainder).**~~ ✅ Complete — search matches notes, highlights, and series; matched text is highlighted, with a snippet when the hit is in notes or highlights; the empty state can scan the book or add the search text to want to read.
 4. **Pull-to-refresh for the library (last open mobile-audit item).** Trigger a sync pull on signed-in accounts; simple spinner affordance otherwise.
 5. **Insights export (Phase 31 remainder).** Unread-backlog insights and a shareable "Year in Books" card image — turns existing stats into a growth loop.
 
