@@ -22,6 +22,7 @@ import type { BookEntry, ProfilePreferences } from '../types.ts';
 import { formatLocaleDate, formatLocaleDateTime } from '../utils/formatDate.ts';
 import { pluralize } from '../utils/plural.ts';
 import { getShareBaseUrl } from '../utils/shareBook.ts';
+import { recordBackupExport } from '../utils/backupReminder.ts';
 import { exportAccountSnapshot } from '../utils/exportFormats.ts';
 import LibraryExportButtons from './LibraryExportButtons.tsx';
 import { downloadDiagnosticsBundle } from '../utils/supportDiagnostics.ts';
@@ -678,6 +679,7 @@ const ProfileSettings: React.FC<ProfileSettingsProps> = ({ onClose, inline = fal
               a.download = `spinescanner_account_${date}.json`;
               a.click();
               URL.revokeObjectURL(u);
+              recordBackupExport('json');
               toast('Account data downloaded', 'success');
             }}
           >

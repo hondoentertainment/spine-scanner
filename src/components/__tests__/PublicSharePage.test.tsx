@@ -45,9 +45,9 @@ describe('PublicSharePage', () => {
     expect(screen.queryByText(/E2E_PRIVATE_NOTE/)).not.toBeInTheDocument();
     await waitFor(() => {
       expect(document.title).toContain('Sci-Fi');
+      expect(document.head.querySelector('meta[property="og:title"]')?.getAttribute('content')).toContain('Sci-Fi');
+      expect(document.head.querySelector('meta[property="og:description"]')?.getAttribute('content')).toContain('Dune');
     });
-    expect(document.head.querySelector('meta[property="og:title"]')?.getAttribute('content')).toContain('Sci-Fi');
-    expect(document.head.querySelector('meta[property="og:description"]')?.getAttribute('content')).toContain('Dune');
   });
 
   it('tells a logged-out viewer when the link was revoked', async () => {

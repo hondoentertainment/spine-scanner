@@ -94,7 +94,7 @@ Verified in codebase (routes, stores, components).
 | C3 | **Widgets / share card** — OG image per book or shelf | Social sharing without building a network | Medium |
 | C4 | ~~**Full-text notes search**~~ ✅ Shipped — notes and highlights match library search, with a short snippet | Power user retention | Medium |
 | C5 | **Multi-profile / household** — separate libraries under one login | Family use case | High |
-| C6 | **Backup automation** — scheduled export reminder | Data ownership story | Low |
+| C6 | ~~**Backup automation**~~ ✅ Shipped — dismissible reminder to export JSON or CSV after 10 books and 30 days | Data ownership story | Low |
 
 ---
 

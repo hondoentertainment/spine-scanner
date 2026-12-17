@@ -10,6 +10,7 @@ import { useProfileStore } from '../../store/useProfileStore';
 import { useSyncQueue } from '../../store/useSyncQueue';
 import { useAnalyticsStore } from '../../store/useAnalyticsStore';
 import { DEFAULT_PREFERENCES } from '../../types';
+import { readBackupReminder } from '../../utils/backupReminder';
 import type { BookEntry } from '../../types';
 
 const supabaseConfig = vi.hoisted(() => ({ configured: false }));
@@ -365,8 +366,10 @@ describe('ProfileSettings', () => {
     renderProfile();
     fireEvent.click(screen.getByRole('button', { name: 'Download Spine Scanner CSV' }));
     expect(await screen.findByText('Spine Scanner CSV downloaded')).toBeInTheDocument();
+    expect(readBackupReminder().lastExportAt).toEqual(expect.any(String));
     fireEvent.click(screen.getByRole('button', { name: 'Download Goodreads CSV' }));
     expect(await screen.findByText('Goodreads CSV downloaded')).toBeInTheDocument();
+    expect(readBackupReminder().snoozedUntil).toBeNull();
   });
 
   it('navigates to import/export and downloads account + diagnostics files', async () => {
@@ -377,8 +380,11 @@ describe('ProfileSettings', () => {
     expect(navigate).toHaveBeenCalledWith('/data#catalog-import');
     fireEvent.click(screen.getByRole('button', { name: /Download my data/ }));
     expect(await screen.findByText('Account data downloaded')).toBeInTheDocument();
+    const exportedAt = readBackupReminder().lastExportAt;
+    expect(exportedAt).toEqual(expect.any(String));
     fireEvent.click(screen.getByRole('button', { name: /Download diagnostics/ }));
     expect(await screen.findByText('Diagnostics downloaded')).toBeInTheDocument();
+    expect(readBackupReminder().lastExportAt).toBe(exportedAt);
     expect(screen.getByText('Release')).toBeInTheDocument();
     expect(screen.getByText('Environment')).toBeInTheDocument();
   });

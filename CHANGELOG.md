@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Backup reminder
+
+- **A quiet note to export.** Home, and the Export tab of Import & Export, remind you when the library has 10 or more books and the last JSON or CSV backup was 30 days ago — or there has never been one. Export JSON downloads a full backup in one tap. Remind me later hides the note for 30 days. JSON (including Download my data), Spine Scanner CSV, and Goodreads CSV count as a backup. The note stays off the public share page and the welcome tour.
+
 ### Library search
 
 - **Notes, highlights, and series.** The library search finds those fields as well as the title, author, ISBN, location, and borrower. Matching ignores case.
