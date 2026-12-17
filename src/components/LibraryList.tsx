@@ -123,6 +123,8 @@ export default function LibraryList({ onStartScanning, initialOpenIsbn, onOpenCo
   const { preferences, updatePreferences } = useProfileStore();
   const { toast, confirm } = useToast();
   const searchInputRef = useRef<HTMLInputElement>(null);
+  const pointerDownRef = useRef(false);
+  const pendingRecentTerm = useRef<string | null>(null);
 
   const [searchTerm, setSearchTerm] = useState('');
   const [recentSearches, setRecentSearches] = useState<string[]>(() => loadRecentLibrarySearches());
@@ -228,9 +230,51 @@ export default function LibraryList({ onStartScanning, initialOpenIsbn, onOpenCo
     resetActivePresets();
   }, [resetActivePresets, setStatusFilter]);
 
-  const rememberSearch = useCallback((term: string) => {
+  const publishRecentSearch = useCallback((term: string) => {
+    pendingRecentTerm.current = null;
     setRecentSearches(rememberLibrarySearch(term));
   }, []);
+
+  // A press that leaves the search box blurs it before click. Publishing the
+  // Recent row in that blur moves Scan it and Add to want to read out from
+  // under the pointer. Hold the row until the press ends, then paint it after
+  // the click.
+  useEffect(() => {
+    const onPointerDown = () => {
+      pointerDownRef.current = true;
+    };
+    const onPointerUp = () => {
+      pointerDownRef.current = false;
+      const term = pendingRecentTerm.current;
+      if (!term) return;
+      window.setTimeout(() => {
+        if (pendingRecentTerm.current !== term) return;
+        publishRecentSearch(term);
+      }, 0);
+    };
+    window.addEventListener('pointerdown', onPointerDown, true);
+    window.addEventListener('pointerup', onPointerUp, true);
+    window.addEventListener('pointercancel', onPointerUp, true);
+    return () => {
+      window.removeEventListener('pointerdown', onPointerDown, true);
+      window.removeEventListener('pointerup', onPointerUp, true);
+      window.removeEventListener('pointercancel', onPointerUp, true);
+      const term = pendingRecentTerm.current;
+      if (!term) return;
+      pendingRecentTerm.current = null;
+      rememberLibrarySearch(term);
+    };
+  }, [publishRecentSearch]);
+
+  const rememberSearch = useCallback((term: string) => {
+    const trimmed = term.trim();
+    if (trimmed.length < 2) return;
+    if (pointerDownRef.current) {
+      pendingRecentTerm.current = trimmed;
+      return;
+    }
+    publishRecentSearch(trimmed);
+  }, [publishRecentSearch]);
 
   const scanMissingBook = useCallback(() => {
     if (onStartScanning) {

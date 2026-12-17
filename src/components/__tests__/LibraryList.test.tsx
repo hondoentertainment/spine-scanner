@@ -1,6 +1,6 @@
 import React from 'react';
 import { describe, it, expect, beforeEach, vi } from 'vitest';
-import { render, screen, fireEvent } from '@testing-library/react';
+import { render, screen, fireEvent, act } from '@testing-library/react';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import LibraryList from '../LibraryList';
 import { ToastProvider } from '../Toast';
@@ -204,6 +204,30 @@ describe('LibraryList', () => {
 
     fireEvent.click(screen.getByRole('button', { name: 'Clear recent' }));
     expect(screen.queryByRole('list', { name: 'Recent searches' })).not.toBeInTheDocument();
+  });
+
+  it('does not show recent searches until a press below the search box finishes', async () => {
+    useBookStore.setState({ books: [makeBook()] });
+    const onStartScanning = vi.fn();
+    renderLibraryList(<LibraryList onStartScanning={onStartScanning} />);
+
+    const search = screen.getByLabelText('Search library');
+    fireEvent.change(search, { target: { value: 'Dune Messiah' } });
+    const scan = screen.getByRole('button', { name: 'Scan it' });
+    fireEvent.pointerDown(scan);
+    fireEvent.blur(search);
+    expect(screen.queryByRole('list', { name: 'Recent searches' })).not.toBeInTheDocument();
+
+    fireEvent.pointerUp(scan);
+    fireEvent.click(scan);
+    expect(onStartScanning).toHaveBeenCalledOnce();
+    expect(screen.queryByRole('list', { name: 'Recent searches' })).not.toBeInTheDocument();
+
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 0));
+    });
+    expect(screen.getByRole('list', { name: 'Recent searches' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Dune Messiah' })).toBeInTheDocument();
   });
 
   it('highlights a notes match and shows why that book matched', () => {
