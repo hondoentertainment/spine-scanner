@@ -9,11 +9,14 @@ import { shareBook } from '../utils/shareBook.ts';
 import { getBookCoverSrc } from '../utils/bookPresentation.ts';
 import { getReadingProgressPercent } from '../utils/bookState.ts';
 import { formatPhysicalLocation } from '../utils/physicalLocation.ts';
+import { HighlightedText, SearchMatchLines } from './SearchHighlight.tsx';
 import { formatLentSince, isOnLoan, loanBadgeText } from '../utils/loans.ts';
 import s from './BookCard.module.css';
 
 export interface BookCardProps {
     book: BookEntry;
+    /** Active library search. Matched words are marked, and notes or highlights get a snippet. */
+    searchQuery?: string;
     /** @deprecated Prefer `onActivateBookId` so the card can memoize without new closures per row. */
     onClick?: () => void;
     /** Stable handler — avoids per-row inline lambdas in virtualized lists. */
@@ -43,10 +46,23 @@ function bookVisualEqual(a: BookEntry, b: BookEntry): boolean {
         && (a.loan?.borrowerName ?? '') === (b.loan?.borrowerName ?? '')
         && (a.loan?.dueAt ?? '') === (b.loan?.dueAt ?? '')
         && (a.loan?.lentAt ?? '') === (b.loan?.lentAt ?? '')
+        && (a.seriesName ?? '') === (b.seriesName ?? '')
+        && highlightsEqual(a.highlights, b.highlights)
     );
 }
 
-const BookCardInner: React.FC<BookCardProps> = ({ book, onClick, onActivateBookId }) => {
+function highlightsEqual(left: string[] | undefined, right: string[] | undefined): boolean {
+    if (left === right) return true;
+    const a = left ?? [];
+    const b = right ?? [];
+    if (a.length !== b.length) return false;
+    for (let index = 0; index < a.length; index += 1) {
+        if (a[index] !== b[index]) return false;
+    }
+    return true;
+}
+
+const BookCardInner: React.FC<BookCardProps> = ({ book, searchQuery = '', onClick, onActivateBookId }) => {
     const {
         updateBook,
         updateBookStatus,
@@ -290,17 +306,26 @@ const BookCardInner: React.FC<BookCardProps> = ({ book, onClick, onActivateBookI
                     fetchPriority="low"
                 />
                 <span className={s.info}>
-                    <span className={s.bookTitle}>{book.title}</span>
-                    <span className={s.bookAuthor}>{book.author}</span>
+                    <span className={s.bookTitle}>
+                        <HighlightedText text={book.title} query={searchQuery} />
+                    </span>
+                    <span className={s.bookAuthor}>
+                        <HighlightedText text={book.author} query={searchQuery} />
+                    </span>
                     {formatPhysicalLocation(book) && (
                         <span className={s.locationLine}>
                             <MapPin size={12} aria-hidden />
-                            <span>{formatPhysicalLocation(book)}</span>
+                            <span>
+                                <HighlightedText text={formatPhysicalLocation(book)} query={searchQuery} />
+                            </span>
                         </span>
                     )}
+                    <SearchMatchLines book={book} query={searchQuery} />
                     {(onLoan || loanBadge) && (
                         <span className={s.loanLine}>
-                            <span>{lentSince}</span>
+                            <span>
+                                <HighlightedText text={lentSince} query={searchQuery} />
+                            </span>
                             {loanBadge && (
                                 <span className={`${s.loanBadge} ${loanBadge === 'Overdue' ? s.loanBadgeOverdue : ''}`}>
                                     {loanBadge}
@@ -539,6 +564,7 @@ const BookCardInner: React.FC<BookCardProps> = ({ book, onClick, onActivateBookI
 const BookCard = React.memo(BookCardInner, (prev, next) => {
     if (prev.onClick !== next.onClick) return false;
     if (prev.onActivateBookId !== next.onActivateBookId) return false;
+    if ((prev.searchQuery ?? '') !== (next.searchQuery ?? '')) return false;
     return bookVisualEqual(prev.book, next.book);
 });
 

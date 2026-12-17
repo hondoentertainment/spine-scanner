@@ -42,8 +42,8 @@ With Phases 25–28 closed and much of 30–34 already landed piecemeal, the nex
 
 1. **Cloud Sync V2 completion (Phase 30 remainder).** The resilience layer shipped (retry backoff, pre-push snapshot, conflict *flag*), but conflicts still silently resolve local-wins. Build: a per-book conflict resolution UI (show both versions, pick or merge), a sync history panel (last N syncs with outcome), and an offline queue inspector surfaced from the existing Sync status panel.
 2. **Loan / borrow tracking (roadmap B4 — the gateway to Phase 29).** Table stakes for home-library apps and the smallest useful slice of "sharing": lend a book to a named person with an optional due date, a "Lent out" smart shelf, and a due-soon reminder card in HomeFeed. Models ownership cleanly before full household mode.
-3. **Library search polish (B1 remainder).** Recent-search recall exists; still missing are match highlighting in results and richer empty-state CTAs ("no matches — scan it now?").
-4. **Pull-to-refresh for the library (last open mobile-audit item).** Trigger a sync pull on signed-in accounts; simple spinner affordance otherwise.
+3. ~~**Library search polish (B1 remainder).**~~ ✅ Complete — search matches notes, highlights, and series; matched text is highlighted, with a snippet when the hit is in notes or highlights; the empty state can scan the book or add the search text to want to read.
+4. ~~**Pull-to-refresh for the library (last open mobile-audit item).**~~ ✅ Shipped on the web library. A downward pull at the top of the list on a touch device runs the existing cloud sync when signed in, and reloads the on-device list when signed out. Desktop and mouse do nothing.
 5. **Insights export (Phase 31 remainder).** Unread-backlog insights are still open. The shareable "Year in Books" card image shipped: Home draws a PNG from the books on the device, shares it when the browser can share files, and downloads it otherwise.
 
 Skipped deliberately: full Phase 29 household mode (needs the conflict UI first) and native wrappers (D3 — PWA limits haven't bitten yet).
@@ -52,7 +52,7 @@ Skipped deliberately: full Phase 29 household mode (needs the conflict UI first)
 
 - **Swipe-down to dismiss BookDetail** on touch devices (`useSwipeToDismiss` hook) — only arms when the modal's scroll body is at the top, so scrolling content never accidentally closes it.
 - **Batch-scan session summary + undo (roadmap B5)** — each batch add now shows a running count with an **Undo** action, and leaving the scanner surfaces "Batch complete — you added N books this session."
-- Mobile UX audit refreshed: bottom nav, skeleton loaders, and `touch-action` were already shipped but unchecked; pull-to-refresh is the only remaining item.
+- Mobile UX audit checklist is fully checked off: bottom nav, skeleton loaders, `touch-action`, swipe-to-dismiss, and pull-to-refresh.
 
 ---
 

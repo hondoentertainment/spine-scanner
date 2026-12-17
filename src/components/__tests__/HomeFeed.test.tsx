@@ -3,6 +3,8 @@ import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import HomeFeed from '../HomeFeed';
+import { ToastProvider } from '../Toast';
+import { BACKUP_REMINDER_STORAGE_KEY } from '../../utils/backupReminder';
 import { useBookStore } from '../../store/useBookStore';
 import { useProfileStore } from '../../store/useProfileStore';
 import { useAuthStore } from '../../store/useAuthStore';
@@ -70,7 +72,9 @@ const makeBook = (overrides: Partial<BookEntry> = {}): BookEntry => ({
 function renderFeed() {
   return render(
     <MemoryRouter>
-      <HomeFeed />
+      <ToastProvider>
+        <HomeFeed />
+      </ToastProvider>
     </MemoryRouter>,
   );
 }
@@ -90,6 +94,7 @@ describe('HomeFeed', () => {
     });
     yearImage.shareOrDownloadYearCard.mockReset();
     yearImage.shareOrDownloadYearCard.mockResolvedValue('downloaded');
+    localStorage.removeItem(BACKUP_REMINDER_STORAGE_KEY);
     useBookStore.setState({ books: [], shelves: [] });
     useProfileStore.setState({ preferences: { ...DEFAULT_PREFERENCES, onboardingCompleted: true } });
     useAuthStore.setState({ user: null, recoveryMode: false });
@@ -452,6 +457,34 @@ describe('HomeFeed', () => {
     expect(navigate).toHaveBeenCalledWith('/library');
   });
 
+  it('nudges a library of 10 books to export, and snoozes after Remind me later', () => {
+    useBookStore.setState({
+      books: Array.from({ length: 10 }, (_, index) => makeBook({
+        id: `backup-${index}`,
+        title: `Backup Book ${index}`,
+        isbn: `978100000${String(index).padStart(4, '0')}`,
+      })),
+    });
+    renderFeed();
+    expect(screen.getByRole('region', { name: 'Backup reminder' })).toHaveTextContent(
+      '10 books are only in this browser',
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'Remind me in 30 days' }));
+    expect(screen.queryByRole('region', { name: 'Backup reminder' })).not.toBeInTheDocument();
+  });
+
+  it('hides the backup reminder while onboarding is unfinished', () => {
+    useProfileStore.setState({ preferences: { ...DEFAULT_PREFERENCES, onboardingCompleted: false } });
+    useBookStore.setState({
+      books: Array.from({ length: 12 }, (_, index) => makeBook({
+        id: `tour-${index}`,
+        isbn: `978200000${String(index).padStart(4, '0')}`,
+      })),
+    });
+    renderFeed();
+    expect(screen.queryByRole('region', { name: 'Backup reminder' })).not.toBeInTheDocument();
+  });
+
   it('does not show goals, streak, series, or year stats when those conditions are empty', () => {
     renderFeed();
     expect(screen.queryByLabelText('Reading goals this year')).not.toBeInTheDocument();
@@ -481,7 +514,7 @@ describe('HomeFeed', () => {
     renderFeed();
     expect(screen.getByText('Uses the books on this device. Works offline.')).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Download image' }));
-    expect(await screen.findByRole('status')).toHaveTextContent('Image downloaded.');
+    expect(await screen.findByText('Image downloaded.')).toBeInTheDocument();
     expect(yearImage.renderYearInBooksPng).toHaveBeenCalledWith(expect.objectContaining({
       currentYear: year,
       booksRead: 1,
@@ -504,7 +537,7 @@ describe('HomeFeed', () => {
     useBookStore.setState({ books: [finishThisYear('share-2', 'Circe')] });
     renderFeed();
     fireEvent.click(screen.getByRole('button', { name: 'Share image' }));
-    expect(await screen.findByRole('status')).toHaveTextContent('Shared from this device.');
+    expect(await screen.findByText('Shared from this device.')).toBeInTheDocument();
   });
 
   it('stays quiet when the share sheet is cancelled', async () => {
@@ -513,7 +546,9 @@ describe('HomeFeed', () => {
     renderFeed();
     fireEvent.click(screen.getByRole('button', { name: 'Download image' }));
     await waitFor(() => expect(yearImage.shareOrDownloadYearCard).toHaveBeenCalled());
-    expect(screen.queryByRole('status')).not.toBeInTheDocument();
+    expect(screen.queryByText('Image downloaded.')).not.toBeInTheDocument();
+    expect(screen.queryByText('Shared from this device.')).not.toBeInTheDocument();
+    expect(screen.queryByText('Could not create the image.')).not.toBeInTheDocument();
   });
 
   it('ignores a second tap while the image is being made', async () => {
@@ -537,7 +572,7 @@ describe('HomeFeed', () => {
     fireEvent.click(pending);
     expect(yearImage.renderYearInBooksPng).toHaveBeenCalledTimes(1);
     release?.();
-    expect(await screen.findByRole('status')).toHaveTextContent('Image downloaded.');
+    expect(await screen.findByText('Image downloaded.')).toBeInTheDocument();
   });
 
   it('shows an error when the image cannot be created', async () => {
@@ -545,7 +580,7 @@ describe('HomeFeed', () => {
     useBookStore.setState({ books: [finishThisYear('share-5', 'Parable')] });
     renderFeed();
     fireEvent.click(screen.getByRole('button', { name: 'Download image' }));
-    expect(await screen.findByRole('status')).toHaveTextContent('Could not create the image.');
+    expect(await screen.findByText('Could not create the image.')).toBeInTheDocument();
     expect(yearImage.shareOrDownloadYearCard).not.toHaveBeenCalled();
   });
 

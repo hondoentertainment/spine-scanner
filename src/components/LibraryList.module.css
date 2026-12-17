@@ -307,6 +307,25 @@
   flex-wrap: wrap;
 }
 
+.recentSearches {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.45rem;
+  margin: -0.25rem 0 0.85rem;
+  min-width: 0;
+}
+
+.recentSearchList {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.45rem;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
 .searchWrap {
   position: relative;
   flex: 1;
@@ -519,6 +538,11 @@
   gap: 0.85rem;
 }
 
+.emptyState .emptyActions {
+  width: 100%;
+  justify-content: center;
+}
+
 .emptyIcon {
   width: 56px;
   height: 56px;
@@ -726,6 +750,11 @@
     padding: 1rem;
   }
 
+  .emptyState .emptyActions {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
   .header {
     align-items: stretch;
   }
@@ -742,8 +771,22 @@
     grid-template-columns: 1fr;
   }
 
-  .searchRow {
+  .searchRow,
+  .recentSearches {
     flex-direction: column;
+    align-items: stretch;
+  }
+
+  .recentSearchList {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    width: 100%;
+    -webkit-overflow-scrolling: touch;
+    padding-bottom: 0.15rem;
+  }
+
+  .recentSearchList button {
+    flex-shrink: 0;
   }
 
   .inlineForm,
@@ -1044,4 +1087,74 @@
   .compactStats {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
+}
+
+.pullIndicator {
+  position: fixed;
+  z-index: 80;
+  top: max(0.75rem, env(safe-area-inset-top, 0px));
+  left: 50%;
+  transform: translate3d(-50%, 0, 0);
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+  min-height: 44px;
+  padding: 0.35rem 0.9rem;
+  border-radius: 999px;
+  background: var(--surface-solid);
+  color: var(--text-main);
+  border: 1px solid var(--glass-border);
+  box-shadow: var(--shadow-glass);
+  pointer-events: none;
+  font-size: 0.85rem;
+  font-weight: 700;
+  max-width: calc(100vw - 1.5rem);
+}
+
+.pullIndicatorTravel {
+  transition: none;
+}
+
+.pullSettled {
+  transition: transform 160ms ease;
+}
+
+.pullIndicatorReduced {
+  transform: translate3d(-50%, 0, 0);
+}
+
+.pullSpinner {
+  animation: libraryPullSpin 0.8s linear infinite;
+}
+
+@keyframes libraryPullSpin {
+  to { transform: rotate(360deg); }
+}
+
+.pullSuccess {
+  border-color: #4ade80;
+}
+
+.pullError {
+  border-color: var(--error);
+  color: var(--error);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .pullSpinner {
+    animation: none;
+  }
+
+  .pullIndicator,
+  .pullIndicatorTravel,
+  .pullSettled,
+  .pullIndicatorReduced {
+    transition: none;
+  }
+}
+
+:global([data-theme="high-contrast"]) .pullSuccess,
+:global([data-theme="high-contrast"]) .pullError {
+  color: var(--text-main);
+  border-color: var(--text-main);
 }

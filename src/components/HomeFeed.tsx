@@ -12,6 +12,7 @@ import { getBookCoverSrc, getLibraryInsights } from '../utils/bookPresentation.t
 import { formatLocaleDate } from '../utils/formatDate.ts';
 import { formatRelativeTime } from '../utils/formatRelativeTime.ts';
 import { pluralize } from '../utils/plural.ts';
+import BackupReminder from './BackupReminder.tsx';
 import { formatLoanDue, isLoanDueSoon, isLoanOverdue, isOnLoan } from '../utils/loans.ts';
 import { getYearInBooksStats, type YearInBooksStats } from '../sharing/yearInBooks.ts';
 import {
@@ -293,6 +294,8 @@ export default function HomeFeed() {
           </button>
         </div>
       </header>
+
+      <BackupReminder />
 
       {user && (pendingChanges > 0 || lastSyncedAt) && (
         <div className={`glass ${s.syncStrip}`} aria-live="polite">

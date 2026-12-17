@@ -2,7 +2,7 @@
 
 **Product:** Personal book library with fast capture (barcode, OCR, manual), offline-first storage, optional cloud sync, and export-friendly data.  
 **Version:** 1.2.2 (see `package.json`)  
-**Last updated:** 2026-08-04  
+**Last updated:** 2026-12-17  
 
 ---
 
@@ -64,7 +64,7 @@ Verified in codebase (routes, stores, components).
 
 | ID | Feature | Rationale | Complexity |
 |----|---------|-----------|------------|
-| B1 | **Global search polish** — recent queries, highlight matches, empty-state CTAs | Matches Libib/Bookshelf “find fast” expectation | Medium |
+| B1 | ~~**Global search polish**~~ ✅ Shipped — notes, highlights, and series search; match highlighting; empty-state scan and want-to-read actions | Matches Libib/Bookshelf “find fast” expectation | Medium |
 | B2 | ~~**Reading goals / streaks (light)**~~ ✅ Shipped — streaks, Year in Books card, session log | Common in top reading apps; keep opt-in | Medium |
 | B3 | **Cover art fallback grid** — placeholder illustration when no thumbnail | Visual parity with storefront UIs | Low |
 | B4 | **Loan / borrow tracking** | Table stakes for home-library apps (Libib) | Medium |
@@ -76,7 +76,7 @@ Verified in codebase (routes, stores, components).
 #### Recently shipped toward Tier B (implementation wave)
 
 - **B2 (partial):** `finishedThisYear` in `getLibraryInsights` + hero card + stats row (`bookPresentation.ts`, `LibraryList.tsx`).
-- **B1 (partial):** Filter chips are **removable** (tap × / chip) + **`aria-live`** result count for screen readers.
+- **B1:** Filter chips are **removable** (tap × / chip) + **`aria-live`** result count. Recent searches can be run again. Search matches notes, highlights, and series, marks the hit, and the empty state can scan or save the search text to want to read.
 - **B6 (partial):** Dynamic **`theme-color`** + iOS **`apple-mobile-web-app-status-bar-style`** from resolved theme (`useTheme.ts`, `index.html` ids).
 - **Cover consistency:** `BookDetail` uses `getBookCoverSrc` like `BookCard` / `LibraryList`.
 - **Mobile library:** Horizontal **scroll shelf/status filters**; **stacked bulk bar** on narrow viewports (`LibraryList.module.css`).
@@ -92,9 +92,9 @@ Verified in codebase (routes, stores, components).
 | C1 | **Series / volume grouping** | Metadata richness vs. LibraryThing-lite | High |
 | C2 | **Optional Open Library / Google Books enrichment** (user-triggered) | Better covers & series without lock-in | High |
 | C3 | **Widgets / share card** — Year in Books PNG (share or download) shipped from Home. OG image per book or shelf still open | Social sharing without building a network | Medium |
-| C4 | **Full-text notes search** | Power user retention | Medium |
+| C4 | ~~**Full-text notes search**~~ ✅ Shipped — notes and highlights match library search, with a short snippet | Power user retention | Medium |
 | C5 | **Multi-profile / household** — separate libraries under one login | Family use case | High |
-| C6 | **Backup automation** — scheduled export reminder | Data ownership story | Low |
+| C6 | ~~**Backup automation**~~ ✅ Shipped — dismissible reminder to export JSON or CSV after 10 books and 30 days | Data ownership story | Low |
 
 ---
 

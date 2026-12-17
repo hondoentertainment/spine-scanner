@@ -1,5 +1,8 @@
-import { parsePublicShare } from '../src/sharing/publicShare.ts';
-import { renderPublicShareDocument } from '../src/sharing/publicShareHtml.ts';
+// Vercel compiles this function to JavaScript and does not rewrite specifiers.
+// Node ESM resolves these `.js` paths to the compiled modules. A `.ts` suffix
+// 500s in production with ERR_MODULE_NOT_FOUND.
+import { parsePublicShare } from '../src/sharing/publicShare.js';
+import { renderPublicShareDocument } from '../src/sharing/publicShareHtml.js';
 
 type ShareRequest = {
   query?: { slug?: string | string[] };

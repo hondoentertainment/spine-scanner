@@ -4,9 +4,11 @@ import { useBookLookup } from '../hooks/useBookLookup.ts';
 import { useToast } from './Toast.tsx';
 import { parseCSV, extractISBNs } from '../utils/importLogic.ts';
 import type { ImportResult } from '../utils/importLogic.ts';
+import BackupReminder from './BackupReminder.tsx';
 import CatalogImport from './CatalogImport.tsx';
 import { normalizeToIsbn13 } from '../utils/isbnValidation.ts';
 import { isbnExistsInLibrary, isBookPhotoOnly } from '../utils/libraryUtils.ts';
+import { recordBackupExport } from '../utils/backupReminder.ts';
 import { exportToGoodreadsCSV } from '../utils/goodreadsExport.ts';
 import { exportToJSON, importFromJSON, exportToLibraryThingTSV, exportToStoryGraphCSV, exportToHTML, exportToICS, exportToNotionCSV } from '../utils/exportFormats.ts';
 import { exportToSpineScannerCSV, mergeShelfDefinitions, parseSpineLibraryCsv } from '../utils/spineLibraryCsv.ts';
@@ -327,6 +329,7 @@ const DataManagement: React.FC<DataManagementProps> = ({ onClose }) => {
             case 'librarything': downloadFile(exportToLibraryThingTSV(books), `spinescanner_librarything_${date}.tsv`, 'text/tab-separated-values'); break;
             case 'storygraph': downloadFile(exportToStoryGraphCSV(books), `spinescanner_storygraph_${date}.csv`, 'text/csv'); break;
         }
+        recordBackupExport(exportFormat);
         toast('Export downloaded', 'success');
     };
 
@@ -378,6 +381,7 @@ const DataManagement: React.FC<DataManagementProps> = ({ onClose }) => {
 
             {tab === 'export' && (
             <div role="tabpanel" id="data-panel-export" aria-labelledby="data-tab-export">
+            <BackupReminder />
             {/* Export */}
             <section className={s.section}>
                 <h3 className={s.sectionTitle}>
