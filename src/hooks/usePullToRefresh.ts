@@ -142,7 +142,10 @@ export function usePullToRefresh(options: {
       if (refreshing) return;
       clearHold();
       const touch = event.touches[0];
-      if (!touch) return;
+      if (!touch) {
+        setPullOverscroll(false);
+        return;
+      }
       session = beginPull({
         x: touch.clientX,
         y: touch.clientY,
@@ -150,7 +153,13 @@ export function usePullToRefresh(options: {
         touchCount: event.touches.length,
         blocked: pullBlocked(event.target),
       });
-      if (!session.armed) show('idle', 0);
+      // A second finger (or any start that does not arm) replaces the session.
+      // Later move and end handlers then return immediately, so containment
+      // has to be cleared here or it stays after every finger lifts.
+      if (!session.armed) {
+        setPullOverscroll(false);
+        show('idle', 0);
+      }
     };
 
     const onMove = (event: TouchEvent) => {

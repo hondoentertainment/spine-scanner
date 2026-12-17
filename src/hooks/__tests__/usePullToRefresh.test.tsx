@@ -192,6 +192,27 @@ describe('usePullToRefresh', () => {
     expect(screen.getByTestId('pull-indicator')).toHaveTextContent('Could not refresh the library');
   });
 
+  it('clears overscroll containment when a second finger cancels the pull', async () => {
+    restoreMedia.push(installMedia({ '(pointer: coarse)': true }));
+    const onRefresh = vi.fn(async () => ({ tone: 'success' as const, message: 'Library synced' }));
+    render(<Harness onRefresh={onRefresh} getScrollTop={() => 0} />);
+    await act(async () => {
+      dispatchTouch('touchstart', [{ x: 80, y: 40 }]);
+      dispatchTouch('touchmove', [{ x: 80, y: 140 }]);
+    });
+    expect(document.documentElement.style.overscrollBehaviorY).toBe('contain');
+    expect(document.body.style.overscrollBehaviorY).toBe('contain');
+
+    await act(async () => {
+      dispatchTouch('touchstart', [{ x: 80, y: 140 }, { x: 140, y: 150 }]);
+      dispatchTouch('touchmove', [{ x: 80, y: 180 }, { x: 140, y: 190 }]);
+      dispatchTouch('touchend', [{ x: 80, y: 180 }, { x: 140, y: 190 }]);
+    });
+    expect(document.documentElement.style.overscrollBehaviorY).toBe('');
+    expect(document.body.style.overscrollBehaviorY).toBe('');
+    expect(onRefresh).not.toHaveBeenCalled();
+  });
+
   it('does not refresh from a text field or while a modal is open', async () => {
     restoreMedia.push(installMedia({ '(pointer: coarse)': true }));
     const onRefresh = vi.fn(async () => ({ tone: 'success' as const, message: 'Library synced' }));
