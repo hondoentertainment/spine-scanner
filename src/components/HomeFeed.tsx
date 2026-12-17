@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { BookOpen, Library, ScanLine, Sparkles, Clock, Target, Cloud, Inbox, BarChart3, Download, Share2 } from 'lucide-react';
 import { useBookStore } from '../store/useBookStore.ts';
@@ -13,7 +13,7 @@ import { formatLocaleDate } from '../utils/formatDate.ts';
 import { formatRelativeTime } from '../utils/formatRelativeTime.ts';
 import { pluralize } from '../utils/plural.ts';
 import { formatLoanDue, isLoanDueSoon, isLoanOverdue, isOnLoan } from '../utils/loans.ts';
-import { getYearInBooksStats } from '../sharing/yearInBooks.ts';
+import { getYearInBooksStats, type YearInBooksStats } from '../sharing/yearInBooks.ts';
 import {
   canShareImageFiles,
   renderYearInBooksPng,
@@ -29,6 +29,18 @@ const statusLabel: Record<BookEntry['status'], string> = {
   read: 'Finished',
   dnf: 'DNF',
 };
+
+/** Identity of the pixels. A matching key means the painted PNG can be shared immediately. */
+function yearCardImageKey(stats: YearInBooksStats): string {
+  return JSON.stringify([
+    stats.currentYear,
+    stats.booksRead,
+    stats.totalPages,
+    stats.avgPages,
+    stats.busiestMonth,
+    stats.coverSrcs,
+  ]);
+}
 
 function formatAdded(dateIso: string): string {
   const d = new Date(dateIso);
@@ -107,28 +119,80 @@ export default function HomeFeed() {
   }, [books]);
 
   const yearStats = useMemo(() => getYearInBooksStats(books), [books]);
+  const yearImageKey = useMemo(() => yearCardImageKey(yearStats), [yearStats]);
   const [sharingYear, setSharingYear] = useState(false);
   const [yearShareNote, setYearShareNote] = useState('');
   const sharingYearRef = useRef(false);
+  const readyImageRef = useRef<{ key: string; blob: Blob } | null>(null);
+  const pendingImageRef = useRef<{ key: string; promise: Promise<Blob> } | null>(null);
   const canShareYear = canShareImageFiles();
 
-  async function shareYearCard() {
+  const requestYearImage = useCallback(() => {
+    const ready = readyImageRef.current;
+    if (ready?.key === yearImageKey) return Promise.resolve(ready.blob);
+    const pending = pendingImageRef.current;
+    if (pending?.key === yearImageKey) return pending.promise;
+    const key = yearImageKey;
+    const slot: { promise?: Promise<Blob> } = {};
+    slot.promise = renderYearInBooksPng(yearStats).then((image) => {
+      if (pendingImageRef.current?.promise === slot.promise) {
+        readyImageRef.current = { key, blob: image.blob };
+        pendingImageRef.current = null;
+      }
+      return image.blob;
+    }, (error: unknown) => {
+      if (pendingImageRef.current?.promise === slot.promise) pendingImageRef.current = null;
+      throw error;
+    });
+    const promise = slot.promise;
+    pendingImageRef.current = { key, promise };
+    return promise;
+  }, [yearImageKey, yearStats]);
+
+  useEffect(() => {
+    if (yearStats.booksRead <= 0) return undefined;
+    void requestYearImage().catch(() => undefined);
+    return undefined;
+  }, [requestYearImage, yearStats.booksRead]);
+
+  function applyShareOutcome(outcome: Awaited<ReturnType<typeof shareOrDownloadYearCard>>) {
+    if (outcome === 'shared') setYearShareNote('Shared from this device.');
+    else if (outcome === 'downloaded') setYearShareNote('Image downloaded.');
+    else if (outcome === 'needs-gesture') setYearShareNote('Image ready. Tap Share image again.');
+  }
+
+  function shareYearCard() {
     if (sharingYearRef.current) return;
+    const details = yearCardShareDetails(yearStats);
+    const ready = readyImageRef.current;
+    if (ready?.key === yearImageKey) {
+      sharingYearRef.current = true;
+      setSharingYear(true);
+      setYearShareNote('');
+      // Share must start in this tap. The blob is already painted, so this does not wait.
+      void shareOrDownloadYearCard(ready.blob, details.filename, details).then((outcome) => {
+        applyShareOutcome(outcome);
+      }).catch(() => {
+        setYearShareNote('Could not create the image.');
+      }).finally(() => {
+        sharingYearRef.current = false;
+        setSharingYear(false);
+      });
+      return;
+    }
+
     sharingYearRef.current = true;
     setSharingYear(true);
     setYearShareNote('');
-    const details = yearCardShareDetails(yearStats);
-    try {
-      const image = await renderYearInBooksPng(yearStats);
-      const outcome = await shareOrDownloadYearCard(image.blob, details.filename, details);
-      if (outcome === 'shared') setYearShareNote('Shared from this device.');
-      else if (outcome === 'downloaded') setYearShareNote('Image downloaded.');
-    } catch {
+    void requestYearImage().then(async (blob) => {
+      const outcome = await shareOrDownloadYearCard(blob, details.filename, details);
+      applyShareOutcome(outcome);
+    }).catch(() => {
       setYearShareNote('Could not create the image.');
-    } finally {
+    }).finally(() => {
       sharingYearRef.current = false;
       setSharingYear(false);
-    }
+    });
   }
 
   const dueLoans = useMemo(

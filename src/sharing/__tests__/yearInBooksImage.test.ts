@@ -415,6 +415,15 @@ describe('shareOrDownloadYearCard', () => {
     expect(payload.title).toBeUndefined();
   });
 
+  it('keeps the image when the share tap has expired', async () => {
+    Object.assign(navigator, {
+      share: vi.fn().mockRejectedValue(new DOMException('gesture expired', 'NotAllowedError')),
+      canShare: () => true,
+    });
+    await expect(shareOrDownloadYearCard(blob, '2026-in-books.png', details)).resolves.toBe('needs-gesture');
+    expect(HTMLAnchorElement.prototype.click).not.toHaveBeenCalled();
+  });
+
   it('does not download when the share sheet is cancelled', async () => {
     Object.assign(navigator, {
       share: vi.fn().mockRejectedValue(Object.assign(new Error('nope'), { name: 'AbortError' })),

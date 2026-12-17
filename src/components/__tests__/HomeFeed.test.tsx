@@ -548,4 +548,20 @@ describe('HomeFeed', () => {
     expect(await screen.findByRole('status')).toHaveTextContent('Could not create the image.');
     expect(yearImage.shareOrDownloadYearCard).not.toHaveBeenCalled();
   });
+
+  it('asks for another tap when sharing starts after the picture is painted', async () => {
+    yearImage.canShareImageFiles.mockReturnValue(true);
+    yearImage.shareOrDownloadYearCard
+      .mockResolvedValueOnce('needs-gesture')
+      .mockResolvedValueOnce('shared');
+    useBookStore.setState({ books: [finishThisYear('share-6', 'Circe')] });
+    renderFeed();
+    await waitFor(() => expect(yearImage.renderYearInBooksPng).toHaveBeenCalledTimes(1));
+    fireEvent.click(screen.getByRole('button', { name: 'Share image' }));
+    expect(await screen.findByText('Image ready. Tap Share image again.')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Share image' }));
+    expect(await screen.findByText('Shared from this device.')).toBeInTheDocument();
+    expect(yearImage.renderYearInBooksPng).toHaveBeenCalledTimes(1);
+    expect(yearImage.shareOrDownloadYearCard).toHaveBeenCalledTimes(2);
+  });
 });

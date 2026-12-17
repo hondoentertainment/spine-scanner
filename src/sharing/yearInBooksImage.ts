@@ -63,7 +63,7 @@ export interface RenderYearCardOptions {
   loadCover?: (src: string) => Promise<DrawableImage | null>;
 }
 
-export type YearCardShareOutcome = 'shared' | 'downloaded' | 'cancelled';
+export type YearCardShareOutcome = 'shared' | 'downloaded' | 'cancelled' | 'needs-gesture';
 
 function formatCount(value: number): string {
   const safe = Number.isFinite(value) ? Math.round(value) : 0;
@@ -238,8 +238,18 @@ export async function loadDrawableCover(src: string, timeoutMs = COVER_LOAD_TIME
   return null;
 }
 
+function errorName(error: unknown): string {
+  if (typeof error !== 'object' || error === null || !('name' in error)) return '';
+  return String(error.name);
+}
+
 function isAbortError(error: unknown): boolean {
-  return error instanceof Error && error.name === 'AbortError';
+  return errorName(error) === 'AbortError';
+}
+
+/** The share call happened after the tap's user activation expired. */
+function isShareActivationError(error: unknown): boolean {
+  return errorName(error) === 'NotAllowedError';
 }
 
 function canShareData(data: ShareData): boolean {
@@ -277,6 +287,9 @@ export function downloadBlob(blob: Blob, filename: string): void {
 /**
  * Share a PNG when the platform can share files. Otherwise download it.
  * Cancelling the share sheet does not also download.
+ * `navigator.share` is called synchronously so a click handler can still
+ * count as the user gesture. Call this with a blob that is already ready.
+ * A `needs-gesture` result means the tap expired: keep the blob and ask for another tap.
  */
 export async function shareOrDownloadYearCard(
   blob: Blob,
@@ -295,6 +308,7 @@ export async function shareOrDownloadYearCard(
       return 'shared';
     } catch (error) {
       if (isAbortError(error)) return 'cancelled';
+      if (isShareActivationError(error)) return 'needs-gesture';
     }
   }
   downloadBlob(blob, filename);
