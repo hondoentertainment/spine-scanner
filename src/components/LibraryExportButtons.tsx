@@ -1,5 +1,6 @@
 import { Download } from 'lucide-react';
 import type { BookEntry, Shelf } from '../types.ts';
+import { recordBackupExport } from '../utils/backupReminder.ts';
 import { downloadTextFile } from '../utils/downloadTextFile.ts';
 import { exportToGoodreadsCSV } from '../utils/goodreadsExport.ts';
 import { exportToSpineScannerCSV } from '../utils/spineLibraryCsv.ts';
@@ -36,6 +37,7 @@ export default function LibraryExportButtons({
             `spinescanner_library_${fileDate()}.csv`,
             'text/csv',
           );
+          recordBackupExport('spine');
           toast('Spine Scanner CSV downloaded', 'success');
         }}
       >
@@ -51,6 +53,7 @@ export default function LibraryExportButtons({
             `spinescanner_goodreads_${fileDate()}.csv`,
             'text/csv',
           );
+          recordBackupExport('goodreads');
           toast('Goodreads CSV downloaded', 'success');
         }}
       >

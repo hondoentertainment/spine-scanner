@@ -2,7 +2,7 @@
 
 **Product:** Personal book library with fast capture (barcode, OCR, manual), offline-first storage, optional cloud sync, and export-friendly data.  
 **Version:** 1.2.2 (see `package.json`)  
-**Last updated:** 2026-08-04  
+**Last updated:** 2026-12-17  
 
 ---
 
@@ -94,7 +94,7 @@ Verified in codebase (routes, stores, components).
 | C3 | **Widgets / share card** — OG image per book or shelf | Social sharing without building a network | Medium |
 | C4 | **Full-text notes search** | Power user retention | Medium |
 | C5 | **Multi-profile / household** — separate libraries under one login | Family use case | High |
-| C6 | **Backup automation** — scheduled export reminder | Data ownership story | Low |
+| C6 | ~~**Backup automation**~~ ✅ Shipped — dismissible reminder to export JSON or CSV after 10 books and 30 days | Data ownership story | Low |
 
 ---
 

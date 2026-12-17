@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { render, screen } from '@testing-library/react';
+import { render, screen, waitFor } from '@testing-library/react';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import PublicSharePage from '../PublicSharePage';
 import { fetchPublicShare } from '../../sharing/shareClient';
@@ -43,9 +43,11 @@ describe('PublicSharePage', () => {
     expect(screen.getByText('Frank Herbert')).toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'Try Spine Scanner' })).toHaveAttribute('href', '/home');
     expect(screen.queryByText(/E2E_PRIVATE_NOTE/)).not.toBeInTheDocument();
-    expect(document.title).toContain('Sci-Fi');
-    expect(document.head.querySelector('meta[property="og:title"]')?.getAttribute('content')).toContain('Sci-Fi');
-    expect(document.head.querySelector('meta[property="og:description"]')?.getAttribute('content')).toContain('Dune');
+    await waitFor(() => {
+      expect(document.title).toContain('Sci-Fi');
+      expect(document.head.querySelector('meta[property="og:title"]')?.getAttribute('content')).toContain('Sci-Fi');
+      expect(document.head.querySelector('meta[property="og:description"]')?.getAttribute('content')).toContain('Dune');
+    });
   });
 
   it('tells a logged-out viewer when the link was revoked', async () => {
