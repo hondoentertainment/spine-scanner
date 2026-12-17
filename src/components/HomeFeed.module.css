@@ -239,9 +239,7 @@
   font-weight: 800;
   letter-spacing: -0.02em;
   line-height: 1.2;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  overflow-wrap: anywhere;
 }
 
 .yearStatLabel {
@@ -250,6 +248,49 @@
   text-transform: uppercase;
   letter-spacing: 0.08em;
   color: var(--text-muted);
+}
+
+.yearActions {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0.35rem;
+}
+
+.yearShare {
+  min-height: 44px;
+  min-width: 44px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.45rem;
+  padding: 0.55rem 1rem;
+  border-radius: 9999px;
+  border: 1px solid var(--glass-border);
+  background: rgba(56, 189, 248, 0.14);
+  color: var(--text-main);
+  font-size: 0.9rem;
+  font-weight: 700;
+  touch-action: manipulation;
+}
+
+.yearShare:disabled {
+  opacity: 0.65;
+  cursor: progress;
+}
+
+.yearShareHint,
+.yearShareNote {
+  margin: 0;
+  font-size: 0.78rem;
+  line-height: 1.4;
+  color: var(--text-muted);
+}
+
+@media (max-width: 640px) {
+  .yearShare {
+    width: 100%;
+  }
 }
 
 .reviewBanner {

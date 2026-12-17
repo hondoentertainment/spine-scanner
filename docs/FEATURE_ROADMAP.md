@@ -91,7 +91,7 @@ Verified in codebase (routes, stores, components).
 |----|---------|-----------|------------|
 | C1 | **Series / volume grouping** | Metadata richness vs. LibraryThing-lite | High |
 | C2 | **Optional Open Library / Google Books enrichment** (user-triggered) | Better covers & series without lock-in | High |
-| C3 | **Widgets / share card** — OG image per book or shelf | Social sharing without building a network | Medium |
+| C3 | **Widgets / share card** — Year in Books PNG (share or download) shipped from Home. OG image per book or shelf still open | Social sharing without building a network | Medium |
 | C4 | **Full-text notes search** | Power user retention | Medium |
 | C5 | **Multi-profile / household** — separate libraries under one login | Family use case | High |
 | C6 | **Backup automation** — scheduled export reminder | Data ownership story | Low |

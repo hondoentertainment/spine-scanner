@@ -1,6 +1,6 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { BookOpen, Library, ScanLine, Sparkles, Clock, Target, Cloud, Inbox, BarChart3 } from 'lucide-react';
+import { BookOpen, Library, ScanLine, Sparkles, Clock, Target, Cloud, Inbox, BarChart3, Download, Share2 } from 'lucide-react';
 import { useBookStore } from '../store/useBookStore.ts';
 import { useProfileStore } from '../store/useProfileStore.ts';
 import { useAuthStore } from '../store/useAuthStore.ts';
@@ -13,6 +13,13 @@ import { formatLocaleDate } from '../utils/formatDate.ts';
 import { formatRelativeTime } from '../utils/formatRelativeTime.ts';
 import { pluralize } from '../utils/plural.ts';
 import { formatLoanDue, isLoanDueSoon, isLoanOverdue, isOnLoan } from '../utils/loans.ts';
+import { getYearInBooksStats } from '../sharing/yearInBooks.ts';
+import {
+  canShareImageFiles,
+  renderYearInBooksPng,
+  shareOrDownloadYearCard,
+  yearCardShareDetails,
+} from '../sharing/yearInBooksImage.ts';
 import type { BookEntry } from '../types.ts';
 import s from './HomeFeed.module.css';
 
@@ -99,40 +106,30 @@ export default function HomeFeed() {
     return best;
   }, [books]);
 
-  const yearStats = useMemo(() => {
-    const now = new Date();
-    const currentYear = now.getFullYear();
-    const finishedThisYear = books.filter(
-      (b) =>
-        b.status === 'read' &&
-        b.finishedAt &&
-        new Date(b.finishedAt).getFullYear() === currentYear,
-    );
-    const booksRead = finishedThisYear.length;
-    const totalPages = finishedThisYear.reduce((sum, b) => sum + (b.pageCount || 0), 0);
-    const avgPages = booksRead > 0 ? Math.round(totalPages / booksRead) : 0;
+  const yearStats = useMemo(() => getYearInBooksStats(books), [books]);
+  const [sharingYear, setSharingYear] = useState(false);
+  const [yearShareNote, setYearShareNote] = useState('');
+  const sharingYearRef = useRef(false);
+  const canShareYear = canShareImageFiles();
 
-    let busiestMonthLabel = '';
-    if (booksRead > 0) {
-      const counts = new Array<number>(12).fill(0);
-      finishedThisYear.forEach((b) => {
-        const m = new Date(b.finishedAt as string).getMonth();
-        counts[m] += 1;
-      });
-      let bestMonth = 0;
-      let bestCount = 0;
-      counts.forEach((c, i) => {
-        if (c > bestCount) {
-          bestCount = c;
-          bestMonth = i;
-        }
-      });
-      const monthName = new Date(currentYear, bestMonth, 1).toLocaleString(undefined, { month: 'long' });
-      busiestMonthLabel = `${monthName} (${pluralize(bestCount, 'book')})`;
+  async function shareYearCard() {
+    if (sharingYearRef.current) return;
+    sharingYearRef.current = true;
+    setSharingYear(true);
+    setYearShareNote('');
+    const details = yearCardShareDetails(yearStats);
+    try {
+      const image = await renderYearInBooksPng(yearStats);
+      const outcome = await shareOrDownloadYearCard(image.blob, details.filename, details);
+      if (outcome === 'shared') setYearShareNote('Shared from this device.');
+      else if (outcome === 'downloaded') setYearShareNote('Image downloaded.');
+    } catch {
+      setYearShareNote('Could not create the image.');
+    } finally {
+      sharingYearRef.current = false;
+      setSharingYear(false);
     }
-
-    return { currentYear, booksRead, totalPages, avgPages, busiestMonthLabel };
-  }, [books]);
+  }
 
   const dueLoans = useMemo(
     () => books.filter((book) => isLoanDueSoon(book)).sort((a, b) => (a.loan?.dueAt ?? '').localeCompare(b.loan?.dueAt ?? '')),
@@ -519,6 +516,25 @@ export default function HomeFeed() {
                 <span className={s.yearStatValue}>{yearStats.busiestMonthLabel}</span>
                 <span className={s.yearStatLabel}>busiest month</span>
               </div>
+            )}
+          </div>
+          <div className={s.yearActions}>
+            <button
+              type="button"
+              className={s.yearShare}
+              onClick={() => { void shareYearCard(); }}
+              disabled={sharingYear}
+              aria-busy={sharingYear}
+              aria-describedby="year-share-hint"
+            >
+              {canShareYear ? <Share2 size={16} aria-hidden /> : <Download size={16} aria-hidden />}
+              {sharingYear ? 'Creating image…' : canShareYear ? 'Share image' : 'Download image'}
+            </button>
+            <p id="year-share-hint" className={s.yearShareHint}>
+              Uses the books on this device. Works offline.
+            </p>
+            {yearShareNote && (
+              <p className={s.yearShareNote} role="status">{yearShareNote}</p>
             )}
           </div>
         </section>
