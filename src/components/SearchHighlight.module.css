@@ -1,0 +1,46 @@
+.lines {
+  display: flex;
+  flex-direction: column;
+  gap: 0.2rem;
+  margin-top: 0.35rem;
+  min-width: 0;
+  max-width: 100%;
+}
+
+.line {
+  display: block;
+  font-size: 0.75rem;
+  line-height: 1.35;
+  font-weight: 500;
+  color: var(--text-muted);
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+.label {
+  font-weight: 700;
+  color: var(--text-main);
+  margin-right: 0.35rem;
+}
+
+.mark {
+  background: #fde047;
+  color: #1c1917;
+  border-radius: 0.15em;
+  padding: 0 0.12em;
+  font-weight: 700;
+}
+
+:global([data-theme='high-contrast']) .mark {
+  background: #ffeb3b;
+  color: #000;
+  outline: 1px solid #fff;
+}
+
+@media (forced-colors: active) {
+  .mark {
+    background: Highlight;
+    color: HighlightText;
+    outline: 1px solid Highlight;
+  }
+}

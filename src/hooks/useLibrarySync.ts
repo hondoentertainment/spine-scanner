@@ -6,6 +6,7 @@ import { mergeSync } from '../lib/syncBooks.ts';
 import { useAuthStore } from '../store/useAuthStore.ts';
 import { useBookStore } from '../store/useBookStore.ts';
 import { useSyncQueue } from '../store/useSyncQueue.ts';
+import { registerLibraryCloudRefresh, type CloudFlushResult } from './libraryCloudRefresh.ts';
 import { useOnlineStatus } from './useOnlineStatus.ts';
 
 /** First-sign-in merge, dirty tracking, and the cloud flush queue. */
@@ -93,8 +94,12 @@ export function useLibrarySync() {
     prevShelvesRef.current = shelves;
   }, [books, shelves, user, markDirty]);
 
-  const flushQueue = useCallback(async (): Promise<boolean> => {
-    if (!user || flushing) return false;
+  const flushQueue = useCallback(async (
+    options?: { toastOnFailure?: boolean },
+  ): Promise<CloudFlushResult> => {
+    if (!user) return { ok: false, reason: 'signed-out' };
+    if (flushing) return { ok: false, reason: 'busy' };
+    const toastOnFailure = options?.toastOnFailure !== false;
     setFlushing(true);
     try {
       addBreadcrumb('sync', 'Attempting queue flush', {
@@ -117,8 +122,9 @@ export function useLibrarySync() {
           books: merged.books.length,
           shelves: merged.shelves.length,
         });
-        return true;
+        return { ok: true };
       }
+      return { ok: false, reason: 'unreachable' };
     } catch (err) {
       console.error('[sync] Flush failed:', err);
       captureException(err, {
@@ -128,12 +134,17 @@ export function useLibrarySync() {
         localShelfCount: shelves.length,
       });
       markSyncFailed();
-      toast('Sync failed. Will retry when online.', 'error');
+      if (toastOnFailure) toast('Sync failed. Will retry when online.', 'error');
+      return { ok: false, reason: 'failed' };
     } finally {
       setFlushing(false);
     }
-    return false;
   }, [user, flushing, books, shelves, setBooks, setShelves, markSynced, markSyncFailed, setFlushing, toast, pendingChanges]);
+
+  useEffect(() => {
+    registerLibraryCloudRefresh(() => flushQueue({ toastOnFailure: false }));
+    return () => registerLibraryCloudRefresh(null);
+  }, [flushQueue]);
 
   useEffect(() => {
     if (!justReconnected) return;
@@ -141,8 +152,8 @@ export function useLibrarySync() {
     clearReconnected();
     const linkDecision = user?.id ? getCloudLinkDecision(user.id) : null;
     if (user && pendingChanges > 0 && !flushing && linkDecision !== 'later' && linkDecision !== 'offer') {
-      void flushQueue().then((ok) => {
-        if (ok && wasReconnect) toast('Back online – changes synced', 'success');
+      void flushQueue().then((result) => {
+        if (result.ok && wasReconnect) toast('Back online – changes synced', 'success');
       });
     }
   }, [justReconnected, user, pendingChanges, flushing, clearReconnected, flushQueue, toast]);

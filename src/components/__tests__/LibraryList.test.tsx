@@ -1,11 +1,14 @@
 import React from 'react';
 import { describe, it, expect, beforeEach, vi } from 'vitest';
-import { render, screen, fireEvent } from '@testing-library/react';
+import { render, screen, fireEvent, act } from '@testing-library/react';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import LibraryList from '../LibraryList';
 import { ToastProvider } from '../Toast';
+import { registerLibraryCloudRefresh } from '../../hooks/libraryCloudRefresh';
+import { useAuthStore } from '../../store/useAuthStore';
 import { useBookStore } from '../../store/useBookStore';
 import { useProfileStore } from '../../store/useProfileStore';
+import { useWantStore } from '../../store/useWantStore';
 import { DEFAULT_PREFERENCES } from '../../types';
 import type { BookEntry, Shelf } from '../../types';
 
@@ -70,6 +73,7 @@ function renderLibraryList(ui: React.ReactElement) {
 
 describe('LibraryList', () => {
   beforeEach(() => {
+    localStorage.removeItem('spine-recent-library-searches');
     useBookStore.setState({ books: [], shelves: [] });
     useProfileStore.setState({ preferences: { ...DEFAULT_PREFERENCES } });
   });
@@ -170,7 +174,7 @@ describe('LibraryList', () => {
     renderLibraryList(<LibraryList />);
 
     fireEvent.change(screen.getByLabelText('Search library'), { target: { value: 'Gatsby' } });
-    expect(screen.getAllByText('The Great Gatsby').length).toBeGreaterThan(0);
+    expect(screen.getAllByText((_, element) => element?.textContent === 'The Great Gatsby').length).toBeGreaterThan(0);
     expect(screen.queryByText('1984')).not.toBeInTheDocument();
     expect(screen.getByText('Search: Gatsby')).toBeInTheDocument();
 
@@ -178,6 +182,152 @@ describe('LibraryList', () => {
     expect(screen.getByLabelText('Search library')).toHaveValue('');
     expect(screen.getAllByText('1984').length).toBeGreaterThan(0);
     expect(screen.getAllByText('The Great Gatsby').length).toBeGreaterThan(0);
+  });
+
+  it('remembers a search and applies it again from the recent list', () => {
+    useBookStore.setState({
+      books: [
+        makeBook({ id: 'b1', title: '1984' }),
+        makeBook({ id: 'b2', isbn: '0743273567', title: 'The Great Gatsby', author: 'Fitzgerald' }),
+      ],
+    });
+    renderLibraryList(<LibraryList />);
+
+    const search = screen.getByLabelText('Search library');
+    fireEvent.change(search, { target: { value: 'Gatsby' } });
+    fireEvent.blur(search);
+    expect(screen.getByRole('list', { name: 'Recent searches' })).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: /Clear filters/i }));
+    expect(search).toHaveValue('');
+    fireEvent.click(screen.getByRole('button', { name: 'Gatsby' }));
+    expect(search).toHaveValue('Gatsby');
+    expect(screen.queryByText('1984')).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Clear recent' }));
+    expect(screen.queryByRole('list', { name: 'Recent searches' })).not.toBeInTheDocument();
+  });
+
+  it('does not show recent searches until a press below the search box finishes', async () => {
+    useBookStore.setState({ books: [makeBook()] });
+    const onStartScanning = vi.fn();
+    renderLibraryList(<LibraryList onStartScanning={onStartScanning} />);
+
+    const search = screen.getByLabelText('Search library');
+    fireEvent.change(search, { target: { value: 'Dune Messiah' } });
+    const scan = screen.getByRole('button', { name: 'Scan it' });
+    fireEvent.pointerDown(scan);
+    fireEvent.blur(search);
+    expect(screen.queryByRole('list', { name: 'Recent searches' })).not.toBeInTheDocument();
+
+    fireEvent.pointerUp(scan);
+    fireEvent.click(scan);
+    expect(onStartScanning).toHaveBeenCalledOnce();
+    expect(screen.queryByRole('list', { name: 'Recent searches' })).not.toBeInTheDocument();
+
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 0));
+    });
+    expect(screen.getByRole('list', { name: 'Recent searches' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Dune Messiah' })).toBeInTheDocument();
+  });
+
+  it('highlights a notes match and shows why that book matched', () => {
+    useBookStore.setState({
+      books: [
+        makeBook({
+          id: 'notes',
+          title: 'Kindred',
+          author: 'Octavia Butler',
+          isbn: '9780807083697',
+          notes: 'I keep coming back to the plantation chapters because the time travel makes the history feel present and unfinished for me.',
+        }),
+        makeBook({ id: 'other', title: 'Dune', isbn: '9780441172719' }),
+      ],
+    });
+    renderLibraryList(<LibraryList />);
+
+    fireEvent.change(screen.getByLabelText('Search library'), { target: { value: 'plantation' } });
+
+    expect(screen.queryByText('Dune')).not.toBeInTheDocument();
+    expect(screen.getByText('Kindred')).toBeInTheDocument();
+    expect(screen.getByText('Notes')).toBeInTheDocument();
+    expect(screen.getByText('plantation').tagName).toBe('MARK');
+  });
+
+  it('highlights a series name and a highlight in the list', () => {
+    useProfileStore.setState({
+      preferences: { ...DEFAULT_PREFERENCES, libraryViewMode: 'list' },
+    });
+    useBookStore.setState({
+      books: [
+        makeBook({
+          id: 'series',
+          title: 'Leviathan Wakes',
+          isbn: '9780316129084',
+          seriesName: 'The Expanse',
+          highlights: ['The chase runs the length of the docks and out into the dark.'],
+        }),
+      ],
+    });
+    renderLibraryList(<LibraryList />);
+
+    fireEvent.change(screen.getByLabelText('Search library'), { target: { value: 'expanse' } });
+    expect(screen.getByText('Series')).toBeInTheDocument();
+    expect(screen.getByText('Expanse').tagName).toBe('MARK');
+
+    fireEvent.change(screen.getByLabelText('Search library'), { target: { value: 'docks' } });
+    expect(screen.getByText('Highlight')).toBeInTheDocument();
+    expect(screen.getByText('docks').tagName).toBe('MARK');
+  });
+
+  it('offers scan and want-to-read when the search matches nothing', () => {
+    useWantStore.setState({ items: [], ownerId: null, listsByAccount: {} });
+    useBookStore.setState({ books: [makeBook()] });
+    render(
+      <MemoryRouter initialEntries={['/library']}>
+        <ToastProvider>
+          <Routes>
+            <Route path="/library" element={<LibraryList />} />
+            <Route path="/scan" element={<div>Scanner page</div>} />
+          </Routes>
+        </ToastProvider>
+      </MemoryRouter>,
+    );
+
+    fireEvent.change(screen.getByLabelText('Search library'), { target: { value: 'Dune Messiah' } });
+    expect(screen.getByRole('heading', { name: 'No books match those filters' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Scan it' })).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Add to want to read' }));
+    expect(useWantStore.getState().items.map((item) => item.title)).toEqual(['Dune Messiah']);
+    expect(useWantStore.getState().items[0].author).toBe('Unknown');
+    expect(useWantStore.getState().items[0].source).toBe('search');
+    expect(screen.getByText('Added Dune Messiah to your want-to-read list')).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Undo' }));
+    expect(useWantStore.getState().items).toHaveLength(0);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Scan it' }));
+    expect(screen.getByText('Scanner page')).toBeInTheDocument();
+  });
+
+  it('uses the library scan handler and refuses a title already on the shelf', () => {
+    useWantStore.setState({ items: [], ownerId: null, listsByAccount: {} });
+    useProfileStore.setState({
+      preferences: { ...DEFAULT_PREFERENCES, libraryStatusFilter: 'read' },
+    });
+    useBookStore.setState({ books: [makeBook({ title: '1984', status: 'to-read' })] });
+    const onStartScanning = vi.fn();
+    renderLibraryList(<LibraryList onStartScanning={onStartScanning} />);
+
+    fireEvent.change(screen.getByLabelText('Search library'), { target: { value: '1984' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Add to want to read' }));
+    expect(screen.getByText('1984 is already in your library.')).toBeInTheDocument();
+    expect(useWantStore.getState().items).toHaveLength(0);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Scan it' }));
+    expect(onStartScanning).toHaveBeenCalledOnce();
   });
 
   it('shows a reset state when filters remove all books', () => {
@@ -390,6 +540,71 @@ describe('LibraryList', () => {
     create.mockRestore();
     revoke.mockRestore();
     click.mockRestore();
+  });
+
+  it('pulls to sync the cloud when signed in, and reloads the device list when signed out', async () => {
+    const originalMatchMedia = window.matchMedia;
+    window.matchMedia = ((query: string) => ({
+      matches: query === '(pointer: coarse)',
+      media: query,
+      onchange: null,
+      addEventListener: () => {},
+      removeEventListener: () => {},
+      addListener: () => {},
+      removeListener: () => {},
+      dispatchEvent: () => false,
+    })) as unknown as typeof window.matchMedia;
+
+    const syncCloud = vi.fn(async () => ({ ok: true as const }));
+    const rehydrate = vi.spyOn(useBookStore.persist, 'rehydrate').mockResolvedValue(undefined);
+    registerLibraryCloudRefresh(syncCloud);
+    useAuthStore.setState({ user: { id: 'user-1' } as never });
+    useBookStore.setState({ books: [makeBook({ title: 'Kindred' })], shelves: [] });
+
+    const pull = async () => {
+      const start = new Event('touchstart', { bubbles: true, cancelable: true });
+      const move = new Event('touchmove', { bubbles: true, cancelable: true });
+      const end = new Event('touchend', { bubbles: true, cancelable: true });
+      for (const [event, y, type] of [[start, 30, 'start'], [move, 140, 'move'], [end, 140, 'end']] as const) {
+        Object.defineProperty(event, 'touches', {
+          value: type === 'end' ? [] : [{ clientX: 40, clientY: y, identifier: 0 }],
+        });
+      }
+      await act(async () => {
+        window.dispatchEvent(start);
+        window.dispatchEvent(move);
+        window.dispatchEvent(end);
+      });
+    };
+
+    try {
+      const view = renderLibraryList(<LibraryList />);
+      await pull();
+      expect(syncCloud).toHaveBeenCalledOnce();
+      expect(rehydrate).not.toHaveBeenCalled();
+      expect(await screen.findAllByText('Library synced')).not.toHaveLength(0);
+
+      syncCloud.mockClear();
+      useAuthStore.setState({ user: null });
+      view.rerender(
+        <MemoryRouter initialEntries={['/library']}>
+          <ToastProvider>
+            <Routes>
+              <Route path="/library" element={<LibraryList />} />
+            </Routes>
+          </ToastProvider>
+        </MemoryRouter>,
+      );
+      await pull();
+      expect(syncCloud).not.toHaveBeenCalled();
+      expect(rehydrate).toHaveBeenCalledOnce();
+      expect(await screen.findAllByText('Library reloaded')).not.toHaveLength(0);
+    } finally {
+      registerLibraryCloudRefresh(null);
+      useAuthStore.setState({ user: null });
+      rehydrate.mockRestore();
+      window.matchMedia = originalMatchMedia;
+    }
   });
 
   it('navigates to data management when import & export is clicked', () => {

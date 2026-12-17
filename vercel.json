@@ -3,6 +3,11 @@
   "framework": "vite",
   "buildCommand": "npm run build",
   "outputDirectory": "dist",
+  "functions": {
+    "api/share.ts": {
+      "includeFiles": "src/sharing/publicShare*.ts"
+    }
+  },
   "rewrites": [
     { "source": "/s/:slug", "destination": "/api/share?slug=:slug" },
     { "source": "/(.*)", "destination": "/index.html" }
