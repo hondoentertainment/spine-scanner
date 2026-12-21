@@ -20,7 +20,12 @@ export function blobFromDataUrl(dataUrl: string): Blob | null {
 /** Shrink a large capture. Returns null when the browser cannot draw it. */
 export async function shrinkPhotoBlob(blob: Blob, maxBytes = SCAN_QUEUE_LIMITS.maxPhotoBytes): Promise<Blob | null> {
   if (typeof document === 'undefined') return null;
-  const url = URL.createObjectURL(blob);
+  let url: string;
+  try {
+    url = URL.createObjectURL(blob);
+  } catch {
+    return null;
+  }
   try {
     const image = await new Promise<HTMLImageElement>((resolve, reject) => {
       const element = new Image();
