@@ -17,7 +17,7 @@ import { hapticSuccess, hapticFailure, hapticHoldSteady } from '../utils/haptics
 import DebugPanel from './DebugPanel.tsx';
 import s from './Scanner.module.css';
 import { uiContracts } from '../testing/uiContracts.ts';
-import { e2eHooksEnabled, readE2EShelfReview } from '../lib/e2eHooks.ts';
+import { e2eHooksEnabled, readE2EShelfPhoto, readE2EShelfReview } from '../lib/e2eHooks.ts';
 
 /* ================================================================
  *  Types & Constants
@@ -178,6 +178,7 @@ const Scanner: React.FC<ScannerProps> = ({
     const [lastScanMeta, setLastScanMeta] = useState<ScanResultMeta | null>(null);
     const [ocrElapsedSec, setOcrElapsedSec] = useState(0);
     const [shelfItems, setShelfItems] = useState<ShelfReviewItem[] | null>(null);
+    const [shelfPhotoUrl, setShelfPhotoUrl] = useState<string | null>(null);
     const previewActive = !shelfItems || shelfItems.length === 0;
     const {
         ready: cameraReady,
@@ -195,7 +196,10 @@ const Scanner: React.FC<ScannerProps> = ({
 
     useEffect(() => {
         const seeded = readE2EShelfReview(e2eHooksEnabled());
-        if (seeded && seeded.length > 0) setShelfItems(seeded);
+        if (seeded && seeded.length > 0) {
+            setShelfItems(seeded);
+            setShelfPhotoUrl(readE2EShelfPhoto(e2eHooksEnabled()));
+        }
     }, []);
     const processingRef = useRef(false);
     const submittingRef = useRef(false);
@@ -388,6 +392,7 @@ const Scanner: React.FC<ScannerProps> = ({
                 return;
             }
             hapticSuccess();
+            setShelfPhotoUrl(imageSrc);
             setShelfItems(items);
             setStatus(`Found ${items.length === 1 ? '1 book' : `${items.length} books`}. Keep, edit, or skip each one.`);
         } catch (err: unknown) {
@@ -771,14 +776,19 @@ const Scanner: React.FC<ScannerProps> = ({
         return (
             <ShelfScanReview
                 items={shelfItems}
+                photoUrl={shelfPhotoUrl ?? undefined}
                 onChange={setShelfItems}
                 onCancel={() => {
                     setShelfItems(null);
+                    setShelfPhotoUrl(null);
                     setStatus(SCAN_GUIDANCE.shelf.ready);
                 }}
                 onConfirm={(items) => {
                     const accepted = onShelfImport?.(items);
-                    if (accepted !== false) setShelfItems(null);
+                    if (accepted !== false) {
+                        setShelfItems(null);
+                        setShelfPhotoUrl(null);
+                    }
                 }}
             />
         );
