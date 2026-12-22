@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+### Reading stats and series shelf
+
+- **Reading stats.** A dedicated page charts the year as a calendar heatmap, monthly books and pages, page-length spread, and top authors and shelves. Empty shelves and books without finish dates get a short explanation instead of a blank chart.
+- **Series shelf.** Tagged series appear as cards, volumes ordered by number (including fractions such as 1.5). Each card shows how many books are read, marks the next unread volume, and opens that book's detail.
+
 ### Year in books image
 
 - **Share the year.** On Home, the year-in-books card can make a picture of the year: the book count, pages, busiest month, and a few covers. Phones that can share a file open the share sheet. Every other browser downloads the PNG.

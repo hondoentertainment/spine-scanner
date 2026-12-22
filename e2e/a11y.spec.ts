@@ -9,6 +9,8 @@ const ROUTES: Array<{ name: string; path: string }> = [
   { name: 'data', path: './data' },
   { name: 'profile', path: './profile' },
   { name: 'recommendations', path: './recommendations' },
+  { name: 'stats', path: './stats' },
+  { name: 'series', path: './series' },
 ];
 
 async function seedOnboarding(page: Page) {

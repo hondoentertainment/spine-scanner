@@ -3,6 +3,8 @@
     "version": "Unreleased",
     "date": "2026-08-04",
     "items": [
+      "Reading stats: year heatmap, monthly books and pages, page-length spread, and top authors and shelves",
+      "Series shelf: tagged series in volume order, with progress and the next unread book",
       "Shelf suggestions: books you don't own yet, each with a reason tied to your shelves, and one tap to add them to your to-read list",
       "Lending ledger: record who borrowed a book, when it is due, and when it came back. Filter the library to lent-out copies and see an overdue badge",
       "Physical shelf map: assign a room, case, and shelf, then filter the library by where a book lives",
