@@ -51,6 +51,7 @@ import { choiceStillValid, formatPhysicalLocation, hasPhysicalLocation, location
 import PhysicalShelfMap from './PhysicalShelfMap.tsx';
 import LibraryExportButtons from './LibraryExportButtons.tsx';
 import { HighlightedText, SearchMatchLines } from './SearchHighlight.tsx';
+import ReadNextFromShelf from './ReadNextFromShelf.tsx';
 import s from './LibraryList.module.css';
 
 type SortField = 'title' | 'author' | 'dateAdded' | 'pageCount';
@@ -961,6 +962,10 @@ export default function LibraryList({ onStartScanning, initialOpenIsbn, onOpenCo
             </button>
           )}
         </>
+      )}
+
+      {!emptyLibrary && filterChips.length === 0 && (mvp || librarySegment === 'foryou') && (
+        <ReadNextFromShelf />
       )}
 
       {librarySegment === 'foryou' && !emptyLibrary && filterChips.length === 0 && insights.recentlyAdded.length > 0 && (
