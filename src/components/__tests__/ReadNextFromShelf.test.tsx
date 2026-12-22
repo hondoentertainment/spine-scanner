@@ -149,6 +149,8 @@ describe('ReadNextFromShelf', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Quick read' }));
     expect(screen.getByRole('button', { name: 'Start reading: Short Novel' })).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Start reading: Doorstop' })).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Shuffle' }));
+    expect(screen.getByRole('button', { name: 'Start reading: Short Novel' })).toBeInTheDocument();
 
     fireEvent.click(screen.getByRole('button', { name: 'Next in series' }));
     expect(screen.getByTestId('read-next-filter-empty')).toHaveTextContent('No unread sequels');

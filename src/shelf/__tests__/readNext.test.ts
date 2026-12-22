@@ -334,6 +334,68 @@ describe('selectReadNext', () => {
     expect(picks[0]?.reason).toMatch(/waiting/i);
   });
 
+  it('shuffles within quick, series, and waiting filters when more matches exist than the pick limit', () => {
+    const manyQuick = Array.from({ length: 7 }, (_, index) => makeBook({
+      id: `q${index}`,
+      title: `Quick ${index}`,
+      pageCount: 100 + index,
+      dateAdded: `2026-0${(index % 8) + 1}-01T00:00:00.000Z`,
+    }));
+    const rankedQuick = selectReadNext({ books: manyQuick, filter: 'quick', now: NOW, limit: 5 });
+    const shuffledQuick = selectReadNext({
+      books: manyQuick,
+      filter: 'quick',
+      now: NOW,
+      limit: 5,
+      shuffle: true,
+      rng: createSeededRng(42),
+    });
+    expect(rankedQuick.map((pick) => pick.book.id)).toEqual(['q0', 'q1', 'q2', 'q3', 'q4']);
+    expect(shuffledQuick).toHaveLength(5);
+    expect(shuffledQuick.every((pick) => pick.kind === 'quick')).toBe(true);
+    expect(shuffledQuick.map((pick) => pick.book.id).join(',')).not.toBe(rankedQuick.map((pick) => pick.book.id).join(','));
+
+    const seriesBooks = [
+      makeBook({ id: 'a1', seriesName: 'Alpha', seriesIndex: 1, status: 'read' }),
+      makeBook({ id: 'a2', title: 'A2', seriesName: 'Alpha', seriesIndex: 2, status: 'to-read' }),
+      makeBook({ id: 'b1', seriesName: 'Bravo', seriesIndex: 1, status: 'read' }),
+      makeBook({ id: 'b2', title: 'B2', seriesName: 'Bravo', seriesIndex: 2, status: 'to-read' }),
+      makeBook({ id: 'c1', seriesName: 'Charlie', seriesIndex: 1, status: 'reading' }),
+      makeBook({ id: 'c2', title: 'C2', seriesName: 'Charlie', seriesIndex: 2, status: 'to-read' }),
+    ];
+    const rankedSeries = selectReadNext({ books: seriesBooks, filter: 'series', now: NOW, limit: 2 });
+    const shuffledSeries = selectReadNext({
+      books: seriesBooks,
+      filter: 'series',
+      now: NOW,
+      limit: 2,
+      shuffle: true,
+      rng: createSeededRng(7),
+    });
+    expect(rankedSeries.map((pick) => pick.book.id)).toEqual(['a2', 'b2']);
+    expect(shuffledSeries.every((pick) => pick.kind === 'series')).toBe(true);
+    expect(shuffledSeries.map((pick) => pick.book.id).join(',')).not.toBe(rankedSeries.map((pick) => pick.book.id).join(','));
+
+    const waitingBooks = Array.from({ length: 7 }, (_, index) => makeBook({
+      id: `w${index}`,
+      title: `Wait ${index}`,
+      pageCount: 300,
+      dateAdded: `2026-0${index + 1}-01T00:00:00.000Z`,
+    }));
+    const rankedWaiting = selectReadNext({ books: waitingBooks, filter: 'waiting', now: NOW, limit: 5 });
+    const shuffledWaiting = selectReadNext({
+      books: waitingBooks,
+      filter: 'waiting',
+      now: NOW,
+      limit: 5,
+      shuffle: true,
+      rng: createSeededRng(11),
+    });
+    expect(rankedWaiting.map((pick) => pick.book.id)).toEqual(['w0', 'w1', 'w2', 'w3', 'w4']);
+    expect(shuffledWaiting.every((pick) => pick.kind === 'waiting')).toBe(true);
+    expect(shuffledWaiting.map((pick) => pick.book.id).join(',')).not.toBe(rankedWaiting.map((pick) => pick.book.id).join(','));
+  });
+
   it('returns a stable surprise set for the same seed and a different set after shuffle', () => {
     const first = selectReadNext({
       books: library,

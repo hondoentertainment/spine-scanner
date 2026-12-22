@@ -406,14 +406,23 @@ export function selectReadNext(options: SelectReadNextOptions): ReadNextPick[] {
     .filter((entry): entry is { book: BookEntry; match: { score: number; reason: string } } => entry.match != null)
     .sort((a, b) => b.match.score - a.match.score || compareDateAddedAsc(a.book, b.book));
 
+  const takeFiltered = (
+    pool: BookEntry[],
+    reasonFor: (book: BookEntry) => string,
+    kind: ReadNextKind,
+  ): ReadNextPick[] => {
+    const ordered = shuffle && pool.length > 1 ? shuffleInPlace(pool, rng) : pool;
+    return ordered.slice(0, limit).map((book) => ({ book, reason: reasonFor(book), kind }));
+  };
+
   if (filter === 'quick') {
-    return quick.slice(0, limit).map((book) => ({ book, reason: quickReason(book), kind: 'quick' as const }));
+    return takeFiltered(quick, quickReason, 'quick');
   }
   if (filter === 'series') {
-    return seriesNext.slice(0, limit).map((book) => ({ book, reason: seriesReason(book), kind: 'series' as const }));
+    return takeFiltered(seriesNext, seriesReason, 'series');
   }
   if (filter === 'waiting') {
-    return waiting.slice(0, limit).map((book) => ({ book, reason: waitingReason(book, now), kind: 'waiting' as const }));
+    return takeFiltered(waiting, (book) => waitingReason(book, now), 'waiting');
   }
   if (filter === 'surprise') {
     const surpriseRng = shuffle ? rng : createSeededRng(unread.length * 17 + 3);
