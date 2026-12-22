@@ -21,10 +21,10 @@ const makeBook = (overrides: Partial<BookEntry> = {}): BookEntry => ({
   ...overrides,
 });
 
-function renderPicker() {
+function renderPicker(onOpenBook?: (book: BookEntry) => void) {
   return render(
     <ToastProvider>
-      <ReadNextFromShelf />
+      <ReadNextFromShelf onOpenBook={onOpenBook} />
     </ToastProvider>,
   );
 }
@@ -94,6 +94,16 @@ describe('ReadNextFromShelf', () => {
     expect(useBookStore.getState().books.find((book) => book.id === 'quick')?.status).toBe('reading');
     expect(screen.getAllByText('Started reading Short Novel.').length).toBeGreaterThan(0);
     expect(screen.queryByRole('button', { name: 'Start reading: Short Novel' })).not.toBeInTheDocument();
+  });
+
+  it('opens a pick when the title is activated', () => {
+    const opened: string[] = [];
+    useBookStore.setState({
+      books: [makeBook({ id: 'quick', title: 'Short Novel', pageCount: 140 })],
+    });
+    renderPicker((book) => opened.push(book.id));
+    fireEvent.click(screen.getByRole('button', { name: 'Short Novel' }));
+    expect(opened).toEqual(['quick']);
   });
 
   it('uses reading-session pace in the backlog estimate', () => {

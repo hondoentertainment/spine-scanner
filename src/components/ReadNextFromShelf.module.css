@@ -173,6 +173,18 @@
   font-size: 1rem;
 }
 
+.titleBtn {
+  display: block;
+  width: 100%;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  text-align: left;
+  cursor: pointer;
+  min-height: 44px;
+}
+
 .author,
 .meta {
   font-size: 0.85rem;

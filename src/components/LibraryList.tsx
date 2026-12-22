@@ -965,11 +965,11 @@ export default function LibraryList({ onStartScanning, initialOpenIsbn, onOpenCo
       )}
 
       {!emptyLibrary && filterChips.length === 0 && (mvp || librarySegment === 'foryou') && (
-        <ReadNextFromShelf />
+        <ReadNextFromShelf onOpenBook={setSelectedBook} />
       )}
 
       {librarySegment === 'foryou' && !emptyLibrary && filterChips.length === 0 && insights.recentlyAdded.length > 0 && (
-        <div className={s.recentSection}>
+        <div className={s.recentSection} aria-label="Recently added">
           <div className={s.recentHeader}>
             <span className={s.sectionLabel}>
               <Clock size={14} />

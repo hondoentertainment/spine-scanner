@@ -11,6 +11,7 @@ import {
   selectReadNext,
   type ReadNextFilter,
 } from '../shelf/readNext.ts';
+import type { BookEntry } from '../types.ts';
 import { useToast } from './Toast.tsx';
 import s from './ReadNextFromShelf.module.css';
 
@@ -35,7 +36,11 @@ function emptyFilterCopy(filter: ReadNextFilter): string {
   return 'No unread books match this filter.';
 }
 
-export default function ReadNextFromShelf() {
+export default function ReadNextFromShelf({
+  onOpenBook,
+}: {
+  onOpenBook?: (book: BookEntry) => void;
+}) {
   const books = useBookStore((state) => state.books);
   const shelves = useBookStore((state) => state.shelves);
   const updateBookStatus = useBookStore((state) => state.updateBookStatus);
@@ -170,7 +175,17 @@ export default function ReadNextFromShelf() {
                   />
                   <div className={s.body}>
                     <p className={s.reason}>{pick.reason}</p>
-                    <h3 className={s.bookTitle}>{pick.book.title}</h3>
+                    {onOpenBook ? (
+                      <button
+                        type="button"
+                        className={s.titleBtn}
+                        onClick={() => onOpenBook(pick.book)}
+                      >
+                        <h3 className={s.bookTitle}>{pick.book.title}</h3>
+                      </button>
+                    ) : (
+                      <h3 className={s.bookTitle}>{pick.book.title}</h3>
+                    )}
                     <p className={s.author}>{pick.book.author}</p>
                     <p className={s.meta}>
                       {pick.book.pageCount > 0 ? `${pick.book.pageCount} pages` : 'Page count unknown'}

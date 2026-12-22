@@ -457,7 +457,7 @@ export default function HomeFeed() {
           <span className={s.statLabel}>Done</span>
         </div>
       </section>
-      <ReadNextFromShelf />
+      <ReadNextFromShelf onOpenBook={(book) => navigate(`/library?isbn=${encodeURIComponent(book.isbn)}`)} />
       {books.some(countsTowardShelf) && (
         <section className={`glass ${s.discover}`} aria-label="Recommended for your shelves">
           <div className={s.discoverTop}>
