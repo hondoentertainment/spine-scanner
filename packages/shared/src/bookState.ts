@@ -92,14 +92,15 @@ export function normalizeBookEntry(book: BookEntry): BookEntry {
   };
 
   // Keep omitted keys omitted so a cloud copy can fill series, highlights,
-  // and rating that this device never stored. An explicit empty list still wins.
+  // and rating that this device never stored. A present empty value is an
+  // explicit clear and must survive JSON persist and the next merge.
   if (Array.isArray(book.highlights)) next.highlights = rawHighlights;
   else delete next.highlights;
-  if (seriesNameRaw) next.seriesName = seriesNameRaw;
+  if ('seriesName' in book) next.seriesName = seriesNameRaw;
   else delete next.seriesName;
-  if (seriesIndexRaw !== undefined) next.seriesIndex = seriesIndexRaw;
+  if ('seriesIndex' in book) next.seriesIndex = seriesIndexRaw ?? null;
   else delete next.seriesIndex;
-  if (rating != null) next.rating = rating;
+  if ('rating' in book) next.rating = rating ?? null;
   else delete next.rating;
 
   return next;

@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { nextBookRating, parseBookRating } from '../../../packages/shared/src/rating.ts';
 import { normalizeBookEntry } from '../../../packages/shared/src/bookState.ts';
+import { mergeBooksLists } from '../../../packages/shared/src/libraryMerge.ts';
 import type { BookEntry } from '../../types.ts';
 
 const book = (overrides: Partial<BookEntry> = {}): BookEntry => ({
@@ -44,7 +45,28 @@ describe('nextBookRating', () => {
 describe('normalizeBookEntry rating', () => {
   it('keeps a valid rating and drops an invalid one', () => {
     expect(normalizeBookEntry(book({ rating: 4 })).rating).toBe(4);
-    expect(normalizeBookEntry(book({ rating: 4.5 })).rating).toBeUndefined();
+    expect(normalizeBookEntry(book({ rating: 4.5 })).rating).toBeNull();
     expect(normalizeBookEntry(book()).rating).toBeUndefined();
+  });
+
+  it('keeps an explicit clear so a later cloud merge cannot restore the old rating or series', () => {
+    const local = normalizeBookEntry(book({
+      rating: undefined,
+      seriesName: '',
+      seriesIndex: undefined,
+    }));
+    expect(local.rating).toBeNull();
+    expect(local.seriesName).toBe('');
+    expect(local.seriesIndex).toBeNull();
+
+    const remote = book({
+      rating: 5,
+      seriesName: 'The Expanse',
+      seriesIndex: 2,
+    });
+    const merged = mergeBooksLists([local], [remote])[0];
+    expect(merged.rating).toBeNull();
+    expect(merged.seriesName).toBe('');
+    expect(merged.seriesIndex).toBeNull();
   });
 });

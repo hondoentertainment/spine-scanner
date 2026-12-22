@@ -14,6 +14,10 @@ export function mergeBookCopies(local: BookEntry, remote: BookEntry): BookEntry 
   if (!('seriesIndex' in local) && remote.seriesIndex != null) merged.seriesIndex = remote.seriesIndex;
   if (!('highlights' in local) && remote.highlights) merged.highlights = remote.highlights;
   if (!('rating' in local) && remote.rating != null) merged.rating = remote.rating;
+  // An explicit clear is stored as '' or null so JSON persist keeps the key.
+  if ('seriesName' in local && !local.seriesName?.trim()) merged.seriesName = '';
+  if ('seriesIndex' in local && local.seriesIndex == null) merged.seriesIndex = null;
+  if ('rating' in local && local.rating == null) merged.rating = null;
   return merged;
 }
 

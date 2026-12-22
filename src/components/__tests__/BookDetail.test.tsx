@@ -341,7 +341,7 @@ describe('BookDetail', () => {
       expect(useBookStore.getState().books[0].rating).toBe(5);
 
       fireEvent.click(screen.getByRole('radio', { name: 'Clear 5 star rating' }));
-      expect(useBookStore.getState().books[0].rating).toBeUndefined();
+      expect(useBookStore.getState().books[0].rating).toBeNull();
     });
 
     it('removes book and calls onClose when confirmed', async () => {

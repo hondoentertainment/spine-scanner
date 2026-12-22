@@ -20,15 +20,19 @@ export interface BookEntry {
   lastProgressAt?: string | null;
   /** Optional series / collection label (e.g. "The Expanse"). */
   seriesName?: string;
-  /** Volume number within the series, when known. */
-  seriesIndex?: number;
+  /**
+   * Volume number within the series, when known.
+   * `null` means this device cleared the volume. An omitted key means it was never stored.
+   */
+  seriesIndex?: number | null;
   /** Short quotes or reading notes kept as separate lines. */
   highlights?: string[];
   /**
    * Whole-star rating from 1 to 5.
-   * Omitted or undefined when the book is unrated. Older rows have no rating.
+   * `null` means this device cleared the rating. An omitted key means it was never stored.
+   * Older cloud rows have no rating.
    */
-  rating?: number;
+  rating?: number | null;
   /** Which provider supplied this book's metadata (Phase 26). */
   metadataSource?: MetadataSource;
   /** Fields that Google Books and Open Library disagreed on at lookup time. */

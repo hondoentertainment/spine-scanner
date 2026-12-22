@@ -244,6 +244,7 @@ export default function LibraryList({ onStartScanning, initialOpenIsbn, onOpenCo
     setLentOnly(false);
     setMinPages('');
     setMaxPages('');
+    setMinRating(null);
     setLocationRoom(null);
     setLocationCase(null);
     setLocationShelf(null);

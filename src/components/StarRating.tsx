@@ -4,7 +4,7 @@ import { MAX_BOOK_RATING, nextBookRating, parseBookRating } from '../../packages
 import styles from './StarRating.module.css';
 
 interface StarRatingProps {
-  value?: number;
+  value?: number | null;
   onChange?: (rating: number | undefined) => void;
   readOnly?: boolean;
   /** Accessible name for the control or the read-only display. */

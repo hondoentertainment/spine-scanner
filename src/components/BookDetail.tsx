@@ -199,8 +199,8 @@ const BookDetail: React.FC<BookDetailProps> = ({ book, onClose }) => {
       pageCount: nextPageCount,
       coverImg: nextCover,
       amazonLink: generateAmazonLink(draft.isbn.trim() || book.isbn),
-      seriesName: draft.seriesName.trim() || undefined,
-      seriesIndex: parsedIdx !== undefined && Number.isFinite(parsedIdx) ? parsedIdx : undefined,
+      seriesName: draft.seriesName.trim(),
+      seriesIndex: parsedIdx !== undefined && Number.isFinite(parsedIdx) ? parsedIdx : null,
       locationRoom: draft.locationRoom.trim(),
       locationCase: draft.locationCase.trim(),
       locationShelf: draft.locationShelf.trim(),
@@ -735,7 +735,7 @@ const BookDetail: React.FC<BookDetailProps> = ({ book, onClose }) => {
           <StarRating
             value={liveRating}
             label={`Rating for ${book.title}`}
-            onChange={(rating) => updateBook(book.id, { rating })}
+            onChange={(rating) => updateBook(book.id, { rating: rating ?? null })}
           />
         </div>
 
