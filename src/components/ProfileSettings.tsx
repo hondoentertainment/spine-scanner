@@ -14,7 +14,7 @@ import { INSTALLED_PWA_HINT, isInstalledPwa } from '../lib/googleAuth.ts';
 import { useOnlineStatus } from '../hooks/useOnlineStatus.ts';
 import GoogleSignInButton from './GoogleSignInButton.tsx';
 import {
-  X, User, Sun, Moon, Monitor, Contrast, LayoutGrid, List, ArrowUpDown, Columns2,
+  X, User, Sun, Moon, Monitor, Contrast, LayoutGrid, List, ArrowUpDown, Columns2, Library,
   CheckCircle, Layers, BarChart3, Tag, BookOpen, Clock3, Bookmark, Flame, ScanLine,
   Database, Share2, Target, Download, Eraser, ScrollText, Bug, ShieldCheck, Trash2, LogOut, Upload,
 } from 'lucide-react';
@@ -56,6 +56,7 @@ const viewOptions: { value: ProfilePreferences['libraryViewMode']; label: string
   { value: 'grid', label: 'Grid', icon: <LayoutGrid size={16} /> },
   { value: 'masonry', label: 'Covers', icon: <Columns2 size={16} /> },
   { value: 'list', label: 'List', icon: <List size={16} /> },
+  { value: 'bookshelf', label: 'Bookshelf', icon: <Library size={16} /> },
 ];
 
 const statusOptions: { value: ProfilePreferences['libraryStatusFilter']; label: string }[] = [

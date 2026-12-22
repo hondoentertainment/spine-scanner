@@ -74,6 +74,7 @@ function renderLibraryList(ui: React.ReactElement) {
 describe('LibraryList', () => {
   beforeEach(() => {
     localStorage.removeItem('spine-recent-library-searches');
+    localStorage.removeItem('spine-scanner-bookshelf-group');
     useBookStore.setState({ books: [], shelves: [] });
     useProfileStore.setState({ preferences: { ...DEFAULT_PREFERENCES } });
   });
@@ -507,7 +508,71 @@ describe('LibraryList', () => {
     expect(screen.getByRole('button', { name: 'Show grid view' })).toHaveTextContent('Grid');
     expect(screen.getByRole('button', { name: 'Show cover columns view' })).toHaveTextContent('Covers');
     expect(screen.getByRole('button', { name: 'Show list view' })).toHaveTextContent('List');
+    expect(screen.getByRole('button', { name: 'Show bookshelf view' })).toHaveTextContent('Bookshelf');
     expect(screen.getByRole('button', { name: 'Show grid view' })).toHaveAttribute('title', 'Grid');
+  });
+
+  it('switches to the bookshelf view and opens a book from a spine', () => {
+    useBookStore.setState({
+      books: [makeBook({ id: 'dune', title: 'Dune', author: 'Frank Herbert', status: 'reading' })],
+    });
+    renderLibraryList(<LibraryList />);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Show bookshelf view' }));
+    expect(useProfileStore.getState().preferences.libraryViewMode).toBe('bookshelf');
+    const stored = JSON.parse(localStorage.getItem('spine-scanner-preferences') ?? '{}') as {
+      state?: { preferences?: { libraryViewMode?: string } };
+    };
+    expect(stored.state?.preferences?.libraryViewMode).toBe('bookshelf');
+    expect(screen.getByTestId('visual-bookshelf')).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Open Dune by Frank Herbert, Reading' }));
+    expect(screen.getByRole('dialog', { name: /Details for Dune/ })).toBeInTheDocument();
+  });
+
+  it('groups the bookshelf by location and series while keeping search results', () => {
+    useBookStore.setState({
+      books: [
+        makeBook({
+          id: 'study',
+          title: 'Dune',
+          author: 'Frank Herbert',
+          locationRoom: 'Study',
+          locationShelf: '2',
+          seriesName: 'Dune Chronicles',
+          seriesIndex: 1,
+        }),
+        makeBook({
+          id: 'kitchen',
+          title: 'Kindred',
+          author: 'Octavia Butler',
+          locationRoom: 'Kitchen',
+        }),
+      ],
+    });
+    renderLibraryList(<LibraryList />);
+    fireEvent.click(screen.getByRole('button', { name: 'Show bookshelf view' }));
+
+    expect(screen.getByRole('heading', { name: 'Study · Shelf 2' })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'Kitchen' })).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Series' }));
+    expect(screen.getByRole('heading', { name: 'Dune Chronicles' })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'No series' })).toBeInTheDocument();
+
+    fireEvent.change(screen.getByLabelText('Search library'), { target: { value: 'Kindred' } });
+    expect(screen.queryByRole('heading', { name: 'Dune Chronicles' })).not.toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'No series' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /Open Kindred/ })).toBeInTheDocument();
+  });
+
+  it('shows the empty filter state from the bookshelf view', () => {
+    useBookStore.setState({ books: [makeBook({ title: 'Dune' })] });
+    renderLibraryList(<LibraryList />);
+    fireEvent.click(screen.getByRole('button', { name: 'Show bookshelf view' }));
+    fireEvent.change(screen.getByLabelText('Search library'), { target: { value: 'no-such-title' } });
+    expect(screen.getByText('No books match those filters')).toBeInTheDocument();
+    expect(screen.queryByTestId('visual-bookshelf')).not.toBeInTheDocument();
   });
 
   it('downloads a Spine Scanner CSV and a Goodreads CSV beside import', async () => {

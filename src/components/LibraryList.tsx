@@ -11,6 +11,7 @@ import {
   Filter,
   Inbox,
   LayoutGrid,
+  Library,
   LibraryBig,
   List,
   Columns2,
@@ -51,11 +52,12 @@ import { choiceStillValid, formatPhysicalLocation, hasPhysicalLocation, location
 import PhysicalShelfMap from './PhysicalShelfMap.tsx';
 import LibraryExportButtons from './LibraryExportButtons.tsx';
 import { HighlightedText, SearchMatchLines } from './SearchHighlight.tsx';
+import VisualBookshelf from './VisualBookshelf.tsx';
 import s from './LibraryList.module.css';
 
 type SortField = 'title' | 'author' | 'dateAdded' | 'pageCount';
 type StatusFilter = BookEntry['status'] | 'all';
-type ViewMode = 'grid' | 'list' | 'masonry';
+type ViewMode = 'grid' | 'list' | 'masonry' | 'bookshelf';
 type LibrarySegment = 'foryou' | 'shelves' | 'all';
 
 interface LibraryListProps {
@@ -1504,6 +1506,16 @@ export default function LibraryList({ onStartScanning, initialOpenIsbn, onOpenCo
                 <List size={16} aria-hidden />
                 <span>List</span>
               </button>
+              <button
+                type="button"
+                className={`${s.viewBtn} ${viewMode === 'bookshelf' ? s.viewBtnActive : ''}`}
+                onClick={() => setViewMode('bookshelf')}
+                aria-label="Show bookshelf view"
+                title="Bookshelf"
+              >
+                <Library size={16} aria-hidden />
+                <span>Bookshelf</span>
+              </button>
             </div>
           </div>
         </>
@@ -1692,6 +1704,16 @@ export default function LibraryList({ onStartScanning, initialOpenIsbn, onOpenCo
             })}
           </div>
         </div>
+      )}
+
+      {librarySegment !== 'shelves' && !emptyLibrary && !emptyFilteredResults && viewMode === 'bookshelf' && (
+        <VisualBookshelf
+          books={filteredAndSorted}
+          shelves={shelves}
+          selectionMode={selectionMode}
+          selectedIds={selectedIds}
+          onActivateBookId={openBookById}
+        />
       )}
 
       {librarySegment !== 'shelves' && !emptyLibrary && !emptyFilteredResults && viewMode === 'list' && (
