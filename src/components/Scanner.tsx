@@ -179,7 +179,7 @@ const Scanner: React.FC<ScannerProps> = ({
     const [ocrElapsedSec, setOcrElapsedSec] = useState(0);
     const [shelfItems, setShelfItems] = useState<ShelfReviewItem[] | null>(null);
     const [shelfPhotoUrl, setShelfPhotoUrl] = useState<string | null>(null);
-    const previewActive = !shelfItems || shelfItems.length === 0;
+    const previewActive = shelfItems === null;
     const {
         ready: cameraReady,
         error: cameraError,
@@ -772,7 +772,7 @@ const Scanner: React.FC<ScannerProps> = ({
     const photoCaptureLabel = shelfMode ? 'Take shelf photo' : 'Take photo of ISBN';
     const galleryLabel = shelfMode ? 'Upload shelf photo' : 'Add from photo';
 
-    if (shelfItems && shelfItems.length > 0) {
+    if (shelfItems) {
         return (
             <ShelfScanReview
                 items={shelfItems}

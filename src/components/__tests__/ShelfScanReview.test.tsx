@@ -466,7 +466,29 @@ describe('ShelfScanReview photo overlay', () => {
     loadShelfPhoto();
 
     fireEvent.click(screen.getByRole('button', { name: 'Add missed spine' }));
-    expect(screen.getByText('Tap the photo where the missed book is.')).toBeInTheDocument();
+    const fromButton = onChange.mock.calls.at(-1)?.[0] as ShelfReviewItem[];
+    expect(fromButton).toHaveLength(3);
+    expect(fromButton[2]).toMatchObject({
+      id: 'missed-1',
+      detectionMethod: 'manual',
+      decision: 'accept',
+      needsReview: true,
+    });
+    expect(fromButton[2].box?.width).toBeGreaterThan(0);
+
+    view.rerender(
+      <ShelfScanReview
+        items={fromButton}
+        photoUrl={PHOTO}
+        onChange={onChange}
+        onConfirm={vi.fn()}
+        onCancel={vi.fn()}
+      />,
+    );
+    loadShelfPhoto();
+    expect(screen.getByTestId('shelf-review-missed-1')).toBeInTheDocument();
+    expect(screen.getByLabelText('Title')).toHaveValue('');
+    expect(screen.getByTestId('shelf-box-missed-1')).toBeInTheDocument();
 
     const stage = screen.getByTestId('shelf-photo-stage');
     const photo = screen.getByAltText('Captured bookshelf');
@@ -482,19 +504,17 @@ describe('ShelfScanReview photo overlay', () => {
       toJSON: () => ({}),
     });
     fireEvent.click(stage, { clientX: 250, clientY: 40 });
-    const added = onChange.mock.calls.at(-1)?.[0] as ShelfReviewItem[];
-    expect(added).toHaveLength(3);
-    expect(added[2]).toMatchObject({
-      id: 'missed-1',
-      detectionMethod: 'manual',
-      decision: 'accept',
-      needsReview: true,
-    });
-    expect(added[2].box?.width).toBeGreaterThan(0);
+    const fromTap = onChange.mock.calls.at(-1)?.[0] as ShelfReviewItem[];
+    expect(fromTap).toHaveLength(4);
+    expect(fromTap[3].id).toBe('missed-2');
+    expect(fromTap[3].box?.width).toBeGreaterThan(0);
+  });
 
-    view.rerender(
+  it('keeps the review open after the last detection is removed', () => {
+    const onChange = vi.fn();
+    const view = render(
       <ShelfScanReview
-        items={added}
+        items={[boxedItems[0]]}
         photoUrl={PHOTO}
         onChange={onChange}
         onConfirm={vi.fn()}
@@ -502,8 +522,21 @@ describe('ShelfScanReview photo overlay', () => {
       />,
     );
     loadShelfPhoto();
-    expect(screen.getByTestId('shelf-review-missed-1')).toBeInTheDocument();
-    expect(screen.getByLabelText('Title')).toHaveValue('');
-    expect(screen.getByTestId('shelf-box-missed-1')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Remove Kindred' }));
+    expect(onChange.mock.calls.at(-1)?.[0]).toEqual([]);
+
+    view.rerender(
+      <ShelfScanReview
+        items={[]}
+        photoUrl={PHOTO}
+        onChange={onChange}
+        onConfirm={vi.fn()}
+        onCancel={vi.fn()}
+      />,
+    );
+    expect(screen.getByRole('heading', { name: 'Check these books' })).toBeInTheDocument();
+    expect(screen.getByText(/No books left from this photo/)).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Add missed spine' })).toBeInTheDocument();
+    expect(screen.getByTestId('shelf-import-btn')).toBeDisabled();
   });
 });

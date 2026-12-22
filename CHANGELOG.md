@@ -5,7 +5,7 @@
 ### Shelf photo review
 
 - **See the spines on the photo.** After a whole-shelf scan, the captured picture shows numbered boxes for each detected book. Tap a box to open that row, or tap a row to highlight its box. Edit the title, author, shelf, and status, or remove a false detection, without leaving the review screen.
-- **Add a missed spine.** Tap an empty spot on the photo, or use Add missed spine, to place a book the scan skipped. Scans without box geometry still review as a list.
+- **Add a missed spine.** Tap an empty spot on the photo, or use Add missed spine, to place a book the scan skipped. The button works from the keyboard and does not require a tap on the photo. Removing the last detection keeps the review open so a missed book can still be added. Scans without box geometry still review as a list.
 
 ### Year in books image
 

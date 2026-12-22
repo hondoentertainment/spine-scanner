@@ -82,7 +82,6 @@ const ShelfScanReview: React.FC<ShelfScanReviewProps> = ({
   const [searchNote, setSearchNote] = useState('');
   const [noteForId, setNoteForId] = useState<string | null>(null);
   const [photoSize, setPhotoSize] = useState<PhotoSize | null>(null);
-  const [placingMissed, setPlacingMissed] = useState(false);
   const [liveNote, setLiveNote] = useState('');
   const kept = items.filter((item) => item.decision === 'accept').length;
   const skipped = items.length - kept;
@@ -141,7 +140,6 @@ const ShelfScanReview: React.FC<ShelfScanReviewProps> = ({
   const addMissedSpine = (box?: ShelfReviewItem['box']) => {
     const item = createMissedSpineItem(items, box);
     onChange([...items, item]);
-    setPlacingMissed(false);
     setSelectedId(item.id);
     setEditingId(item.id);
     setBarcodeId(null);
@@ -154,12 +152,12 @@ const ShelfScanReview: React.FC<ShelfScanReviewProps> = ({
   };
 
   const startAddMissed = () => {
-    if (!hasPhoto) {
-      addMissedSpine();
+    if (hasPhoto && photoSize) {
+      const neighbors = items.flatMap((item) => (isUsableBox(item.box, photoSize) ? [item.box] : []));
+      addMissedSpine(boxAroundTap(photoSize.width / 2, photoSize.height / 2, photoSize, neighbors));
       return;
     }
-    setPlacingMissed(true);
-    setLiveNote('Tap the photo where the missed book is.');
+    addMissedSpine();
   };
 
   const placeMissedFromPhoto = (event: React.MouseEvent<HTMLDivElement>) => {
@@ -222,8 +220,9 @@ const ShelfScanReview: React.FC<ShelfScanReviewProps> = ({
           Check these books
         </h2>
         <p className={s.lead}>
-          {items.length === 1 ? '1 book' : `${items.length} books`} from this photo.
-          Keep the ones you want. Nothing is saved until you add them.
+          {items.length === 0
+            ? 'No books left from this photo. Add a missed spine, or scan another photo.'
+            : `${items.length === 1 ? '1 book' : `${items.length} books`} from this photo. Keep the ones you want. Nothing is saved until you add them.`}
         </p>
         <p className={s.tally} role="status">
           {kept} kept · {skipped} skipped
@@ -236,7 +235,7 @@ const ShelfScanReview: React.FC<ShelfScanReviewProps> = ({
             <div className={s.photoBlock}>
               <div
                 ref={photoFrameRef}
-                className={`${s.photoFrame} ${placingMissed ? s.photoFramePlacing : ''}`}
+                className={s.photoFrame}
                 data-testid="shelf-photo-stage"
                 onClick={onPhotoPointer}
               >
@@ -307,7 +306,6 @@ const ShelfScanReview: React.FC<ShelfScanReviewProps> = ({
           <button
             type="button"
             className={s.addMissed}
-            aria-pressed={placingMissed}
             onClick={startAddMissed}
           >
             <Plus size={18} aria-hidden />
