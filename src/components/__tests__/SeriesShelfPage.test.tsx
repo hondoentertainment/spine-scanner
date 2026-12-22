@@ -66,8 +66,8 @@ describe('SeriesShelfPage', () => {
     expect(screen.getByText('Next up: Messiah')).toBeInTheDocument();
     const next = screen.getByRole('button', { name: /Messiah, book 2, next unread/ });
     fireEvent.click(next);
-    expect(navigate).toHaveBeenCalledWith('/library?isbn=222');
+    expect(navigate).toHaveBeenCalledWith('/library?id=2');
     fireEvent.click(screen.getByRole('button', { name: /Prelude, book 0.5/ }));
-    expect(navigate).toHaveBeenCalledWith('/library?isbn=333');
+    expect(navigate).toHaveBeenCalledWith('/library?id=n');
   });
 });

@@ -172,12 +172,14 @@ vi.mock('../components/LibraryList.tsx', () => ({
   default: function MockLibraryList(props: {
     onStartScanning?: () => void;
     initialOpenIsbn?: string | null;
+    initialOpenId?: string | null;
     onOpenComplete?: () => void;
     initialSeriesFilter?: string | null;
   }) {
     return (
       <div data-testid="mock-library">
         <span>open-isbn:{props.initialOpenIsbn ?? ''}</span>
+        <span>open-id:{props.initialOpenId ?? ''}</span>
         <span>series:{props.initialSeriesFilter ?? ''}</span>
         <button type="button" onClick={props.onStartScanning}>start-scanning</button>
         <button type="button" onClick={props.onOpenComplete}>finish-open</button>
@@ -913,6 +915,14 @@ describe('App', () => {
     expect(screen.getByText('series:Discworld')).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'finish-open' }));
     expect(screen.getByText('open-isbn:')).toBeInTheDocument();
+    expect(screen.getByText('series:Discworld')).toBeInTheDocument();
+  });
+
+  it('opens a library copy by id and clears that deep link', async () => {
+    renderApp('/library?id=copy-b&series=Discworld');
+    expect(await screen.findByText('open-id:copy-b')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'finish-open' }));
+    expect(screen.getByText('open-id:')).toBeInTheDocument();
     expect(screen.getByText('series:Discworld')).toBeInTheDocument();
   });
 

@@ -21,8 +21,8 @@ export default function SeriesShelfPage() {
   const books = useBookStore((state) => state.books);
   const groups = useMemo(() => groupSeriesShelf(books), [books]);
 
-  const openBook = (isbn: string) => {
-    navigate(`/library?isbn=${encodeURIComponent(isbn)}`);
+  const openBook = (bookId: string) => {
+    navigate(`/library?id=${encodeURIComponent(bookId)}`);
   };
 
   if (groups.length === 0) {
@@ -109,7 +109,7 @@ export default function SeriesShelfPage() {
                         <button
                           type="button"
                           className={`${s.bookBtn} ${isNext ? s.bookNext : ''}`}
-                          onClick={() => openBook(book.isbn)}
+                          onClick={() => openBook(book.id)}
                           aria-label={`${book.title}${indexLabel ? `, book ${indexLabel}` : ''}${isNext ? ', next unread' : ''}`}
                         >
                           <img
