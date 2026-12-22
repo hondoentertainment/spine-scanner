@@ -55,6 +55,10 @@ describe('upsertUserBook', () => {
       ...book,
       loan: { borrowerName: 'Ada', lentAt: '2026-10-01T00:00:00.000Z', dueAt: null },
       locationRoom: 'Study',
+      seriesName: 'The Expanse',
+      seriesIndex: 2,
+      highlights: ['Doors and corners'],
+      rating: 5,
     })).resolves.toBeNull();
 
     const first = (upsert.mock.calls[0] as [Array<Record<string, unknown>>])[0][0];
@@ -70,7 +74,41 @@ describe('upsertUserBook', () => {
     expect(third.loan_ledger).toBeUndefined();
     expect(third.loan?.borrowerName).toBe('Ada');
     expect(third.location_room).toBe('Study');
+    expect(third.series_name).toBe('The Expanse');
+    expect(third.rating).toBe(5);
     expect(third.title).toBe('Test Book');
+  });
+
+  it('retries without series, highlights, and rating when migration 011 is missing', async () => {
+    const upsert = vi.fn()
+      .mockResolvedValueOnce({
+        error: {
+          code: 'PGRST204',
+          message: "Could not find the 'highlights' column of 'books' in the schema cache",
+        },
+      })
+      .mockResolvedValueOnce({ error: null });
+    const client = {
+      from: vi.fn(() => ({ upsert })),
+    } as unknown as SupabaseClient;
+
+    await expect(upsertUserBook(client, 'user-1', {
+      ...book,
+      seriesName: 'Earthsea',
+      highlights: ['Only in silence the word'],
+      rating: 5,
+    })).resolves.toBeNull();
+
+    const first = (upsert.mock.calls[0] as [Array<Record<string, unknown>>])[0][0];
+    const second = (upsert.mock.calls[1] as [Array<Record<string, unknown>>])[0][0];
+    expect(first.series_name).toBe('Earthsea');
+    expect(first.highlights).toEqual(['Only in silence the word']);
+    expect(first.rating).toBe(5);
+    expect(second.series_name).toBeUndefined();
+    expect(second.series_index).toBeUndefined();
+    expect(second.highlights).toBeUndefined();
+    expect(second.rating).toBeUndefined();
+    expect(second.title).toBe('Test Book');
   });
 
   it('returns the provider error message', async () => {

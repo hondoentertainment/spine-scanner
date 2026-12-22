@@ -15,6 +15,7 @@ import { getReadingProgressPercent } from '../utils/bookState.ts';
 import { formatLocaleDate } from '../utils/formatDate.ts';
 import { formatLentSince, formatLoanDue, isLoanOverdue, isOnLoan, returnedLoans } from '../utils/loans.ts';
 import { formatPhysicalLocation } from '../utils/physicalLocation.ts';
+import StarRating from './StarRating.tsx';
 import {
   X, ExternalLink, BookOpen, CheckCircle, Clock, XCircle,
   Pencil, Save, Tag, Trash2, Share2, RefreshCw, AlertTriangle, MapPin
@@ -91,6 +92,8 @@ const BookDetail: React.FC<BookDetailProps> = ({ book, onClose }) => {
     locationShelf: book.locationShelf ?? '',
   });
 
+  const storedBook = useBookStore((state) => state.books.find((entry) => entry.id === book.id));
+  const liveRating = storedBook ? storedBook.rating : book.rating;
   const bookShelfIds = book.shelfIds || [];
   const bookShelves = shelves.filter((s) => bookShelfIds.includes(s.id));
   const availableShelves = shelves.filter((s) => !bookShelfIds.includes(s.id));
@@ -726,6 +729,15 @@ const BookDetail: React.FC<BookDetailProps> = ({ book, onClose }) => {
             )}
           </div>
         )}
+
+        <div className={styles.ratingRow}>
+          <span className={styles.label}>Your rating</span>
+          <StarRating
+            value={liveRating}
+            label={`Rating for ${book.title}`}
+            onChange={(rating) => updateBook(book.id, { rating })}
+          />
+        </div>
 
         {/* Notes */}
         <textarea

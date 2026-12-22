@@ -24,6 +24,11 @@ export interface BookEntry {
   seriesIndex?: number;
   /** Short quotes or reading notes kept as separate lines. */
   highlights?: string[];
+  /**
+   * Whole-star rating from 1 to 5.
+   * Omitted or undefined when the book is unrated. Older rows have no rating.
+   */
+  rating?: number;
   /** Which provider supplied this book's metadata (Phase 26). */
   metadataSource?: MetadataSource;
   /** Fields that Google Books and Open Library disagreed on at lookup time. */
@@ -210,7 +215,7 @@ export const SHELF_COLORS = [
 /** User profile preferences stored per-profile (local or cloud). */
 export interface ProfilePreferences {
   theme: 'light' | 'dark' | 'system' | 'high-contrast';
-  librarySortBy: 'title' | 'author' | 'dateAdded' | 'pageCount';
+  librarySortBy: 'title' | 'author' | 'dateAdded' | 'pageCount' | 'rating';
   librarySortAsc: boolean;
   libraryViewMode: 'grid' | 'list' | 'masonry';
   libraryStatusFilter: 'all' | 'to-read' | 'reading' | 'read' | 'dnf';
