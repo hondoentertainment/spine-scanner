@@ -211,22 +211,26 @@ export function renderPublicShareDocument(options: {
     h1 { font-size: clamp(1.8rem, 4vw, 2.4rem); letter-spacing: -0.03em; margin: 0 0 0.5rem; }
     .intro, .empty { color: #94a3b8; line-height: 1.5; }
     .toolbar { display: flex; gap: 0.5rem; margin: 1.25rem 0 0; }
-    .toolbar button, .save { min-height: 44px; padding: 0.55rem 0.9rem; border-radius: 999px; border: 1px solid rgba(148, 163, 184, 0.35); background: rgba(15, 23, 42, 0.8); color: #f8fafc; font: inherit; font-weight: 700; cursor: pointer; }
+    .toolbar button, .save { min-height: 44px; padding: 0.55rem 0.9rem; border-radius: 12px; border: 1px solid rgba(148, 163, 184, 0.35); background: rgba(15, 23, 42, 0.8); color: #f8fafc; font: inherit; font-weight: 700; cursor: pointer; }
+    .toolbar button { border-radius: 999px; }
     .toolbar button[aria-pressed="true"] { background: #6366f1; border-color: transparent; }
-    ul.books { list-style: none; padding: 0; margin: 1.25rem 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(9.5rem, 1fr)); gap: 1rem; }
+    ul.books { list-style: none; padding: 0; margin: 1.25rem 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(10.5rem, 1fr)); gap: 1rem; }
     [data-view="list"] ul.books { display: flex; flex-direction: column; }
     li.card { display: flex; flex-direction: column; gap: 0.75rem; padding: 0.75rem; border: 1px solid rgba(148, 163, 184, 0.25); border-radius: 16px; background: rgba(15, 23, 42, 0.65); }
     [data-view="list"] li.card { flex-direction: row; align-items: center; }
     img, .fallback { width: 100%; aspect-ratio: 2 / 3; object-fit: cover; border-radius: 12px; background: #1e293b; }
     [data-view="list"] img, [data-view="list"] .fallback { width: 72px; height: 108px; aspect-ratio: auto; flex: none; }
-    .fallback { display: flex; flex-direction: column; justify-content: flex-end; gap: 0.25rem; padding: 0.7rem; box-sizing: border-box; background: linear-gradient(180deg, #312e81, #1e293b); }
-    .fallback strong, .fallback em { display: block; font-style: normal; line-height: 1.25; }
+    .fallback { display: flex; flex-direction: column; justify-content: flex-end; gap: 0.25rem; padding: 0.7rem; box-sizing: border-box; overflow: hidden; background: linear-gradient(180deg, #312e81, #1e293b); }
+    .fallback strong, .fallback em { display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; font-style: normal; line-height: 1.25; }
     .fallback em { color: #cbd5e1; font-size: 0.85rem; }
+    [data-view="list"] .fallback { padding: 0.35rem; }
+    [data-view="list"] .fallback strong, [data-view="list"] .fallback em { display: none; }
     h2 { font-size: 1.05rem; margin: 0 0 0.25rem; }
     p { margin: 0; }
     li p { color: #cbd5e1; }
     .meta { display: flex; flex-direction: column; gap: 0.55rem; min-width: 0; }
-    .save { align-self: flex-start; background: #6366f1; border-color: transparent; }
+    .save { align-self: stretch; background: #6366f1; border-color: transparent; text-align: center; line-height: 1.2; }
+    [data-view="list"] .save { align-self: flex-start; }
     .save:disabled { opacity: 0.8; cursor: default; }
     .cta, .library { display: inline-flex; min-height: 44px; align-items: center; margin-top: 0.5rem; margin-right: 0.6rem; padding: 0.75rem 1rem; border-radius: 999px; background: #6366f1; color: white; font-weight: 700; text-decoration: none; }
     .library { background: transparent; border: 1px solid rgba(148, 163, 184, 0.35); }

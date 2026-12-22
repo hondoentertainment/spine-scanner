@@ -46,6 +46,27 @@ function clip(value: string, max: number): string {
   return `${trimmed.slice(0, Math.max(0, max - 1)).trimEnd()}…`;
 }
 
+function wrapLines(value: string, max: number, maxLines: number): string[] {
+  const words = value.trim().split(/\s+/).filter(Boolean);
+  const lines: string[] = [];
+  let current = '';
+  for (const word of words) {
+    const next = current ? `${current} ${word}` : word;
+    if (next.length <= max) {
+      current = next;
+      continue;
+    }
+    if (current) lines.push(current);
+    current = word.length > max ? clip(word, max) : word;
+    if (lines.length >= maxLines) return lines.slice(0, maxLines);
+  }
+  if (current && lines.length < maxLines) lines.push(clip(current, max));
+  if (lines.length === maxLines && words.join(' ').length > lines.join(' ').length) {
+    lines[maxLines - 1] = clip(lines[maxLines - 1] ?? '', max);
+  }
+  return lines;
+}
+
 function tileColor(title: string): string {
   let hash = 0;
   for (let index = 0; index < title.length; index += 1) {
@@ -130,20 +151,30 @@ export async function loadShareOgCovers(
   })));
 }
 
-function fallbackTile(book: PublicBook, x: number, y: number, w: number, h: number): string {
+function fallbackTile(book: PublicBook, x: number, y: number, w: number, h: number, clipId: string): string {
   const fill = tileColor(book.title);
-  const title = escapeXml(clip(book.title, 28));
-  const author = escapeXml(clip(book.author, 26));
+  const titleLines = wrapLines(book.title, Math.max(10, Math.floor((w - 40) / 9)), 3);
+  const authorLines = wrapLines(book.author, Math.max(10, Math.floor((w - 40) / 8)), 2);
+  const titleStart = y + h - 28 - (titleLines.length + authorLines.length) * 18;
+  const titles = titleLines.map((line, index) => (
+    `<text x="${x + 28}" y="${titleStart + index * 20}" fill="#f8fafc" font-family="${FONT}" font-size="16" font-weight="700">${escapeXml(line)}</text>`
+  )).join('');
+  const authors = authorLines.map((line, index) => (
+    `<text x="${x + 28}" y="${titleStart + titleLines.length * 20 + 8 + index * 16}" fill="#cbd5e1" font-family="${FONT}" font-size="13">${escapeXml(line)}</text>`
+  )).join('');
   return [
+    `<clipPath id="${clipId}"><rect x="${x}" y="${y}" width="${w}" height="${h}" rx="16"/></clipPath>`,
+    `<g clip-path="url(#${clipId})">`,
     `<rect x="${x}" y="${y}" width="${w}" height="${h}" rx="16" fill="${fill}"/>`,
     `<rect x="${x}" y="${y}" width="14" height="${h}" rx="7" fill="#c084fc" fill-opacity="0.45"/>`,
-    `<text x="${x + 28}" y="${y + h / 2 - 8}" fill="#f8fafc" font-family="${FONT}" font-size="18" font-weight="700">${title}</text>`,
-    `<text x="${x + 28}" y="${y + h / 2 + 18}" fill="#cbd5e1" font-family="${FONT}" font-size="14">${author}</text>`,
+    titles,
+    authors,
+    `</g>`,
   ].join('');
 }
 
 function coverTile(cover: ShareOgCover, x: number, y: number, w: number, h: number, clipId: string): string {
-  if (!cover.dataUri) return fallbackTile(cover.book, x, y, w, h);
+  if (!cover.dataUri) return fallbackTile(cover.book, x, y, w, h, `${clipId}-fallback`);
   const title = escapeXml(clip(cover.book.title, 18));
   return [
     `<clipPath id="${clipId}"><rect x="${x}" y="${y}" width="${w}" height="${h}" rx="16"/></clipPath>`,
@@ -168,6 +199,14 @@ function collageSlots(count: number): Array<{ x: number; y: number; w: number; h
       { x: 575, y: 150, w: 190, h: 285 },
       { x: 780, y: 118, w: 210, h: 315 },
       { x: 1005, y: 150, w: 150, h: 225 },
+    ];
+  }
+  if (count === 4) {
+    return [
+      { x: 640, y: 78, w: 230, h: 230 },
+      { x: 890, y: 78, w: 230, h: 230 },
+      { x: 640, y: 326, w: 230, h: 230 },
+      { x: 890, y: 326, w: 230, h: 230 },
     ];
   }
   const columns = 3;

@@ -221,8 +221,15 @@
   margin: 0 0 1rem;
   padding: 0;
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(9.5rem, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(10.5rem, 1fr));
   gap: 0.9rem;
+}
+
+.gridCard .primary {
+  width: 100%;
+  border-radius: 12px;
+  line-height: 1.2;
+  text-align: center;
 }
 
 .gridCard {
@@ -249,6 +256,7 @@
   gap: 0.25rem;
   padding: 0.7rem;
   box-sizing: border-box;
+  overflow: hidden;
   background: linear-gradient(180deg, #312e81, #1e293b);
   color: #f8fafc;
 }
@@ -264,9 +272,21 @@
 .gridFallback strong,
 .fallbackCover em,
 .gridFallback em {
-  display: block;
+  display: -webkit-box;
+  -webkit-line-clamp: 3;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
   font-style: normal;
   line-height: 1.25;
+}
+
+.fallbackCover {
+  padding: 0.35rem;
+}
+
+.fallbackCover strong,
+.fallbackCover em {
+  display: none;
 }
 
 .fallbackCover em,
