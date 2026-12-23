@@ -24,6 +24,10 @@
 - **Stays on the device.** The picture is drawn from the library already stored here. A cover from another site is used only when that site allows it; otherwise the card shows the usual placeholder or leaves the cover out. Nothing is uploaded.
 - **Share tap.** The picture is drawn when the card appears, so Share can open in that tap. If the phone still needs another tap, the card says so instead of downloading the file.
 
+### Visual bookshelf
+
+- **Stand the library on shelves.** Library view can switch to Bookshelf, beside Grid, Covers, and List. Books appear as standing spines on wooden shelves, with cloth colors from the title and author, heights and widths from page count, and a reading-status stripe. Tap a spine to open the book. Group by shelf or location, by series, or as one run of shelves. Search and filters still apply. The chosen layout is saved with the other library preferences.
+
 ### Backup reminder
 
 - **A quiet note to export.** Home, and the Export tab of Import & Export, remind you when the library has 10 or more books and the last JSON or CSV backup was 30 days ago — or there has never been one. Export JSON downloads a full backup in one tap. Remind me later hides the note for 30 days. JSON (including Download my data), Spine Scanner CSV, and Goodreads CSV count as a backup. The note stays off the public share page and the welcome tour.

@@ -212,7 +212,7 @@ export interface ProfilePreferences {
   theme: 'light' | 'dark' | 'system' | 'high-contrast';
   librarySortBy: 'title' | 'author' | 'dateAdded' | 'pageCount';
   librarySortAsc: boolean;
-  libraryViewMode: 'grid' | 'list' | 'masonry';
+  libraryViewMode: 'grid' | 'list' | 'masonry' | 'bookshelf';
   libraryStatusFilter: 'all' | 'to-read' | 'reading' | 'read' | 'dnf';
   batchModeDefault: boolean;
   showStatsDefault: boolean;
