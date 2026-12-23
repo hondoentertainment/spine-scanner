@@ -1,7 +1,7 @@
 // Vercel compiles this function to JavaScript and does not rewrite specifiers.
 // Node ESM resolves these `.js` paths to the compiled modules. A `.ts` suffix
 // 500s in production with ERR_MODULE_NOT_FOUND.
-import { parsePublicShare } from '../src/sharing/publicShare.js';
+import { isShareSlug, parsePublicShare, shareOgImageUrl } from '../src/sharing/publicShare.js';
 import { renderPublicShareDocument } from '../src/sharing/publicShareHtml.js';
 
 type ShareRequest = {
@@ -58,11 +58,14 @@ export default async function handler(req: ShareRequest, res: ShareResponse) {
   } catch {
     payload = { found: false };
   }
+  const result = parsePublicShare(payload);
   const html = renderPublicShareDocument({
-    result: parsePublicShare(payload),
+    result,
     pageUrl,
     appUrl: `${origin}/`,
     fallbackImage: `${origin}/social-preview.svg`,
+    previewImage: result.found && isShareSlug(slug) ? shareOgImageUrl(slug, origin) : undefined,
+    libraryUrl: `${origin}/want`,
   });
   res.setHeader('Content-Type', 'text/html; charset=utf-8');
   res.setHeader('Cache-Control', 'no-store');

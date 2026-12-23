@@ -8,7 +8,9 @@
  *
  * This script emits that `.js` graph into a temp directory (no `.ts` files
  * left behind) and calls the handler. A found payload and an unknown slug
- * both have to return the share HTML.
+ * both have to return the share HTML. The cover-collage OG function is
+ * compiled the same way and has to return SVG, including when a cover fetch
+ * fails.
  */
 import { accessSync, readFileSync } from 'node:fs';
 import { mkdtemp, mkdir, rm, writeFile } from 'node:fs/promises';
@@ -22,6 +24,7 @@ const ts = require('typescript');
 
 const root = path.resolve(import.meta.dirname, '..');
 const entrySource = path.join(root, 'api', 'share.ts');
+const ogEntrySource = path.join(root, 'api', 'share-og.ts');
 const SPECIFIER = /from\s+['"](\.[^'"]+)['"]/g;
 
 function fail(message) {
@@ -110,6 +113,34 @@ async function invoke(handler, slug) {
   return { statusCode, body, headers };
 }
 
+async function compileGraph(entry, directory) {
+  const graph = [...collectGraph(entry)];
+  for (const sourceFile of graph) {
+    const destination = outputPath(directory, sourceFile);
+    await mkdir(path.dirname(destination), { recursive: true });
+    await writeFile(destination, emitJavaScript(sourceFile));
+  }
+  return graph;
+}
+
+async function loadHandler(directory, relativeJs, graphLength) {
+  try {
+    const handlerModule = await import(pathToFileURL(path.join(directory, relativeJs)).href);
+    const handler = handlerModule.default;
+    if (typeof handler !== 'function') {
+      throw new Error(`${relativeJs} did not export a default function`);
+    }
+    return handler;
+  } catch (error) {
+    const detail = error instanceof Error ? error.message : String(error);
+    throw new Error(
+      `${relativeJs} failed to load as Vercel Node ESM (${graphLength} compiled files).\n`
+      + 'Imports in this graph must use the emitted .js extension. A .ts specifier is left unchanged and the compiled file is not on disk.\n'
+      + detail,
+    );
+  }
+}
+
 function assertShareHtml(result, label) {
   if (result.statusCode !== 200) {
     throw new Error(`${label}: expected status 200, got ${result.statusCode}`);
@@ -126,30 +157,11 @@ function assertShareHtml(result, label) {
 
 const directory = await mkdtemp(path.join(tmpdir(), 'share-function-'));
 try {
-  const graph = [...collectGraph(entrySource)];
   await writeFile(path.join(directory, 'package.json'), '{"type":"module"}\n');
-  for (const sourceFile of graph) {
-    const destination = outputPath(directory, sourceFile);
-    await mkdir(path.dirname(destination), { recursive: true });
-    await writeFile(destination, emitJavaScript(sourceFile));
-  }
-
-  let handlerModule;
-  try {
-    handlerModule = await import(pathToFileURL(path.join(directory, 'api', 'share.js')).href);
-  } catch (error) {
-    const detail = error instanceof Error ? error.message : String(error);
-    throw new Error(
-      `The share function failed to load as Vercel Node ESM (${graph.length} compiled files).\n`
-      + 'Imports in this graph must use the emitted .js extension. A .ts specifier is left unchanged and the compiled file is not on disk.\n'
-      + detail,
-    );
-  }
-
-  const handler = handlerModule.default;
-  if (typeof handler !== 'function') {
-    throw new Error('api/share.js did not export a default function');
-  }
+  const graph = await compileGraph(entrySource, directory);
+  const ogGraph = await compileGraph(ogEntrySource, directory);
+  const handler = await loadHandler(directory, path.join('api', 'share.js'), graph.length);
+  const ogHandler = await loadHandler(directory, path.join('api', 'share-og.js'), ogGraph.length);
 
   const originalFetch = globalThis.fetch;
   const fetches = [];
@@ -158,8 +170,17 @@ try {
   process.env.VITE_SUPABASE_ANON_KEY = 'share-check-anon-key';
   process.env.VITE_SITE_URL = 'https://preview.example';
 
+  const coverPng = Buffer.from(
+    'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==',
+    'base64',
+  );
+  let coverMode = 'ok';
   globalThis.fetch = async (url, init) => {
     fetches.push({ url: String(url), body: init?.body });
+    if (String(url).includes('covers.example')) {
+      if (coverMode === 'fail') throw new Error('cover timeout');
+      return new Response(coverPng, { status: 200, headers: { 'content-type': 'image/png' } });
+    }
     if (rpcStatus !== 200) return new Response('missing', { status: rpcStatus });
     return new Response(JSON.stringify({
       found: true,
@@ -199,8 +220,15 @@ try {
     if (!found.body.includes('Sci-Fi · Spine Scanner')) {
       throw new Error('found slug: missing the share title');
     }
-    if (!found.body.includes('property="og:image" content="https://covers.example/dune.jpg"')) {
-      throw new Error('found slug: missing the cover preview');
+    const collage = `https://preview.example/api/share-og?slug=${slug}`;
+    if (!found.body.includes(`property="og:image" content="${collage}"`)) {
+      throw new Error('found slug: missing the cover-collage preview');
+    }
+    if (!found.body.includes(`name="twitter:image" content="${collage}"`)) {
+      throw new Error('found slug: missing the twitter collage preview');
+    }
+    if (!found.body.includes('Save to Want to Read') || !found.body.includes('Cover grid')) {
+      throw new Error('found slug: missing the cover grid or save action');
     }
     if (!found.body.includes('Dune') || !found.body.includes('Frank Herbert')) {
       throw new Error('found slug: missing the public book');
@@ -227,11 +255,43 @@ try {
     if (missing.body.includes('Dune')) {
       throw new Error('missing slug: rendered a book after the RPC failed');
     }
+
+    rpcStatus = 200;
+    const ogUnknown = await invoke(ogHandler, 'test');
+    if (ogUnknown.statusCode !== 200 || !ogUnknown.headers['content-type']?.includes('image/svg+xml')) {
+      throw new Error('og unknown slug: expected an SVG fallback');
+    }
+    if (!ogUnknown.body.includes('no longer available')) {
+      throw new Error('og unknown slug: missing the fallback copy');
+    }
+
+    const ogFound = await invoke(ogHandler, slug);
+    if (ogFound.statusCode !== 200 || !ogFound.headers['content-type']?.includes('image/svg+xml')) {
+      throw new Error('og found slug: expected SVG');
+    }
+    if (!ogFound.body.includes('Sci-Fi') || !ogFound.body.includes('Dune')) {
+      throw new Error('og found slug: missing the shelf title or book');
+    }
+    if (!ogFound.body.includes('data:image/png;base64,')) {
+      throw new Error('og found slug: missing the embedded cover');
+    }
+
+    coverMode = 'fail';
+    const ogFallback = await invoke(ogHandler, slug);
+    if (ogFallback.statusCode !== 200 || !ogFallback.body.includes('<svg')) {
+      throw new Error('og cover failure: expected a fallback SVG');
+    }
+    if (!ogFallback.body.includes('Dune') || !ogFallback.body.includes('Frank Herbert')) {
+      throw new Error('og cover failure: missing the title and author fallback tile');
+    }
+    if (ogFallback.body.includes('data:image/png;base64,')) {
+      throw new Error('og cover failure: embedded a cover that failed to fetch');
+    }
   } finally {
     globalThis.fetch = originalFetch;
   }
 
-  console.log(`share function loaded ${graph.length} compiled modules and served found and not-found HTML`);
+  console.log(`share function loaded ${graph.length + ogGraph.length} compiled modules and served found and not-found HTML`);
 } catch (error) {
   fail(error instanceof Error ? error.stack ?? error.message : String(error));
 } finally {

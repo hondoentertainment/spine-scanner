@@ -1,8 +1,10 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { render, screen, waitFor } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import PublicSharePage from '../PublicSharePage';
 import { fetchPublicShare } from '../../sharing/shareClient';
+import { useBookStore } from '../../store/useBookStore';
+import { useWantStore } from '../../store/useWantStore';
 
 vi.mock('../../sharing/shareClient', () => ({
   fetchPublicShare: vi.fn(),
@@ -16,6 +18,7 @@ function renderShare(slug = 'a'.repeat(32)) {
       <Routes>
         <Route path="/s/:slug" element={<PublicSharePage />} />
         <Route path="/home" element={<div>Home</div>} />
+        <Route path="/want" element={<div>Want to Read list</div>} />
       </Routes>
     </MemoryRouter>,
   );
@@ -24,6 +27,9 @@ function renderShare(slug = 'a'.repeat(32)) {
 describe('PublicSharePage', () => {
   beforeEach(() => {
     fetchShare.mockReset();
+    localStorage.clear();
+    useBookStore.setState({ books: [], shelves: [] });
+    useWantStore.setState({ items: [], ownerId: null, listsByAccount: {} });
   });
 
   it('shows covers, titles, and authors, and invites the viewer to try the app', async () => {
@@ -48,6 +54,73 @@ describe('PublicSharePage', () => {
       expect(document.head.querySelector('meta[property="og:title"]')?.getAttribute('content')).toContain('Sci-Fi');
       expect(document.head.querySelector('meta[property="og:description"]')?.getAttribute('content')).toContain('Dune');
     });
+  });
+
+  it('shows a cover grid with a title fallback and can switch to the list', async () => {
+    fetchShare.mockResolvedValue({
+      found: true,
+      kind: 'shelf',
+      title: 'Sci-Fi',
+      books: [
+        { title: 'Dune', author: 'Frank Herbert', coverImg: 'https://covers.example/dune.jpg' },
+        { title: 'Hyperion', author: 'Dan Simmons', coverImg: '' },
+      ],
+    });
+    renderShare();
+    expect(await screen.findByRole('list', { name: 'Shared books' })).toHaveAttribute('data-view', 'grid');
+    expect(screen.getByRole('button', { name: 'Cover grid' })).toHaveAttribute('aria-pressed', 'true');
+    expect(screen.getByText('Hyperion', { selector: 'strong' })).toBeInTheDocument();
+    expect(screen.getByText('Dan Simmons', { selector: 'em' })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'List' }));
+    expect(screen.getByRole('list', { name: 'Shared books' })).toHaveAttribute('data-view', 'list');
+  });
+
+  it('saves a shared book to want to read once and then links to that list', async () => {
+    fetchShare.mockResolvedValue({
+      found: true,
+      kind: 'shelf',
+      title: 'Sci-Fi',
+      books: [{
+        title: 'Dune',
+        author: 'Frank Herbert',
+        coverImg: 'https://covers.example/dune.jpg',
+      }],
+    });
+    renderShare();
+    const save = await screen.findByRole('button', { name: 'Save to Want to Read' });
+    fireEvent.click(save);
+    expect(useWantStore.getState().items.map((item) => item.title)).toEqual(['Dune']);
+    expect(screen.getByRole('button', { name: 'Saved ✓' })).toBeDisabled();
+    fireEvent.click(screen.getByRole('button', { name: 'Saved ✓' }));
+    expect(useWantStore.getState().items).toHaveLength(1);
+    expect(screen.getByRole('link', { name: 'Open Want to Read' })).toHaveAttribute('href', '/want');
+  });
+
+  it('marks a book already on the want list as saved without adding it again', async () => {
+    useWantStore.setState({
+      items: [{
+        id: 'wanted-dune',
+        isbn: '',
+        title: 'Dune',
+        author: 'Frank Herbert',
+        coverImg: '',
+        pageCount: 0,
+        seriesName: '',
+        source: 'search',
+        addedAt: '2026-01-01T00:00:00.000Z',
+      }],
+      ownerId: null,
+      listsByAccount: {},
+    });
+    fetchShare.mockResolvedValue({
+      found: true,
+      kind: 'shelf',
+      title: 'Sci-Fi',
+      books: [{ title: 'Dune', author: 'Frank Herbert', coverImg: '' }],
+    });
+    renderShare();
+    expect(await screen.findByRole('button', { name: 'Saved ✓' })).toBeDisabled();
+    expect(useWantStore.getState().items).toHaveLength(1);
   });
 
   it('tells a logged-out viewer when the link was revoked', async () => {
