@@ -3,6 +3,7 @@ import {
   applyLiveRecognition,
   isReadyToAutoAdd,
   LiveAddGuard,
+  pickNextLiveOcrTrack,
   readLiveRecognition,
   recognitionKey,
   titleAuthorExists,
@@ -76,6 +77,26 @@ describe('live auto conversion', () => {
     expect(guard.has(key)).toBe(true);
     guard.retain([]);
     expect(guard.has(key)).toBe(false);
+  });
+
+  it('does not let an unreadable spine monopolize OCR', () => {
+    const unread = { ...seedTrack(), trackId: 'live-unread', detectConfidence: 0.7, lastOcrAt: 0, stableReads: 0 };
+    const failed = {
+      ...seedTrack(),
+      trackId: 'live-failed',
+      detectConfidence: 0.95,
+      lastOcrAt: 50,
+      stableReads: 0,
+    };
+    const once = {
+      ...seedTrack(),
+      trackId: 'live-once',
+      detectConfidence: 0.8,
+      lastOcrAt: 40,
+      stableReads: 1,
+    };
+    expect(pickNextLiveOcrTrack([failed, once, unread])?.trackId).toBe('live-unread');
+    expect(pickNextLiveOcrTrack([failed, once])?.trackId).toBe('live-once');
   });
 
   it('respects an existing library title when the live read has no ISBN', () => {

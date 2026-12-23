@@ -18,6 +18,7 @@ const track = (patch: Partial<LiveSpineTrack> = {}): LiveSpineTrack => ({
   stableReads: 2,
   added: false,
   skippedDuplicate: false,
+  lastOcrAt: 0,
   ...patch,
 });
 

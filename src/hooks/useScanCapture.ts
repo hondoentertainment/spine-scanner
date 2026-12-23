@@ -135,13 +135,13 @@ export function useScanCapture(online: boolean) {
       return { status: 'added', book };
     };
 
-    if (validIsbn && (!online || !isOnline())) {
+    const queueLiveIsbn = async (alreadyFailed: boolean): Promise<LiveAutoAddResult> => {
       const photo = await photoBlobForQueue(request.previewUrl).catch(() => undefined);
       const queued = await queueCapturedScan({
         isbn: validIsbn,
         source: 'ocr',
         photo,
-        alreadyFailed: false,
+        alreadyFailed,
       });
       if (queued.status === 'full') {
         toast('Offline queue is full. Discard a failed scan, or connect and try again.', 'error');
@@ -153,6 +153,10 @@ export function useScanCapture(online: boolean) {
       }
       toast('Saved on this device. We\'ll add it when you\'re back online.', 'info');
       return { status: 'queued' };
+    };
+
+    if (validIsbn && (!online || !isOnline())) {
+      return queueLiveIsbn(false);
     }
 
     if (validIsbn) {
@@ -179,16 +183,12 @@ export function useScanCapture(online: boolean) {
             metadataSource: metadata.source,
           });
         }
+        if (takeLookupMiss() === 'network' || !isOnline()) {
+          return queueLiveIsbn(true);
+        }
       } catch (err) {
         if (isConnectivityError(err) || !isOnline()) {
-          const photo = await photoBlobForQueue(request.previewUrl).catch(() => undefined);
-          const queued = await queueCapturedScan({
-            isbn: validIsbn,
-            source: 'ocr',
-            photo,
-            alreadyFailed: true,
-          });
-          return queued.status === 'queued' ? { status: 'queued' } : { status: 'skipped' };
+          return queueLiveIsbn(true);
         }
       }
     }
@@ -264,7 +264,7 @@ export function useScanCapture(online: boolean) {
       reviewReason: 'Live spine had no confirmed ISBN. Add details when you can.',
       metadataSource: 'manual',
     });
-  }, [addBook, batchMode, lookupByIsbn, online, toast, track, user]);
+  }, [addBook, batchMode, lookupByIsbn, online, takeLookupMiss, toast, track, user]);
 
   const handleUndoLiveAdd = useCallback((bookId: string) => {
     const book = useBookStore.getState().books.find((entry) => entry.id === bookId);

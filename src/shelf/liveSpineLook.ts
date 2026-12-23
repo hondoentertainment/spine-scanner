@@ -30,6 +30,8 @@ export interface LiveSpineTrack {
   stableReads: number;
   added: boolean;
   skippedDuplicate: boolean;
+  /** Timestamp of the last live OCR attempt. 0 means this spine has not been read yet. */
+  lastOcrAt: number;
 }
 
 export interface CoverMappedBox {
@@ -126,6 +128,7 @@ const emptyTrack = (trackId: string, region: SpineRegion): LiveSpineTrack => ({
   stableReads: 0,
   added: false,
   skippedDuplicate: false,
+  lastOcrAt: 0,
 });
 
 /**

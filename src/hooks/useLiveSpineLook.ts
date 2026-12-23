@@ -6,6 +6,7 @@ import {
   applyLiveRecognition,
   isReadyToAutoAdd,
   LiveAddGuard,
+  pickNextLiveOcrTrack,
   readLiveRecognition,
   recognitionKey,
 } from '../shelf/liveAutoAdd.ts';
@@ -122,9 +123,7 @@ export function useLiveSpineLook({
       if (cancelled || hidden() || pausedRef.current || ocrBusyRef.current) return;
       const video = videoRef.current;
       if (!video || video.readyState < 2) return;
-      const candidate = tracksRef.current
-        .filter((track) => track.misses === 0 && track.hits >= 2 && !track.added)
-        .sort((a, b) => a.stableReads - b.stableReads || b.detectConfidence - a.detectConfidence)[0];
+      const candidate = pickNextLiveOcrTrack(tracksRef.current);
       if (!candidate) return;
       const crop = cropVideoSpineToDataUrl(video, candidate.box);
       if (!crop) return;
@@ -139,8 +138,11 @@ export function useLiveSpineLook({
         );
         if (cancelled || hidden()) return;
         const recognition = readLiveRecognition(ocr.text ?? '', ocr.confidence);
+        const attemptedAt = Date.now();
         const updated = tracksRef.current.map((track) => (
-          track.trackId === candidate.trackId ? applyLiveRecognition(track, recognition) : track
+          track.trackId === candidate.trackId
+            ? { ...applyLiveRecognition(track, recognition), lastOcrAt: attemptedAt }
+            : track
         ));
         publish(updated);
 

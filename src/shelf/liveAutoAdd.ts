@@ -80,6 +80,20 @@ export function isReadyToAutoAdd(track: LiveSpineTrack): boolean {
   return isConfidentLiveRead(track);
 }
 
+/**
+ * Pick the next spine to read. Unread tracks go first, then the one whose last
+ * attempt is oldest, so an unreadable spine cannot monopolize OCR.
+ */
+export function pickNextLiveOcrTrack(tracks: LiveSpineTrack[]): LiveSpineTrack | undefined {
+  return tracks
+    .filter((track) => track.misses === 0 && track.hits >= 2 && !track.added)
+    .sort((a, b) => (
+      a.lastOcrAt - b.lastOcrAt
+      || a.stableReads - b.stableReads
+      || b.detectConfidence - a.detectConfidence
+    ))[0];
+}
+
 export function liveTitleLabel(track: LiveSpineTrack): string {
   const title = track.title.trim();
   if (!title || normalizeLiveTitle(title) === UNKNOWN_TITLE) return '';
