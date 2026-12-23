@@ -15,7 +15,7 @@ test.describe('Library metadata flows', () => {
     await page.goto('./library');
     await dismissOnboardingIfPresent(page);
 
-    await page.getByRole('button', { name: /Conflict Title/ }).first().click();
+    await page.getByRole('button', { name: /Conflict Title/ }).filter({ hasNotText: 'Start reading' }).first().click();
     const dialog = page.getByRole('dialog', { name: /Details for Conflict Title/i });
     await expect(dialog).toBeVisible();
     await expect(dialog.getByText(/via Google Books/i)).toBeVisible();
@@ -29,7 +29,7 @@ test.describe('Library metadata flows', () => {
     await page.goto('./library');
     await dismissOnboardingIfPresent(page);
 
-    await page.getByRole('button', { name: /Refresh Me/ }).first().click();
+    await page.getByRole('button', { name: /Refresh Me/ }).filter({ hasNotText: 'Start reading' }).first().click();
     await page.getByRole('button', { name: /refresh metadata from provider/i }).click();
     await expect(page.getByText(/Metadata refreshed from Google Books/i)).toBeVisible({ timeout: 20_000 });
     await expect(page.getByRole('dialog', { name: /Details for Refreshed Title/i })).toBeVisible();

@@ -15,5 +15,6 @@ describe('share function on the Vercel Node runtime', () => {
     expect(result.error, output).toBeUndefined();
     expect(result.status, output).toBe(0);
     expect(result.stdout).toContain('served found and not-found HTML');
+    expect(result.stdout).toContain('compiled modules');
   });
 });
