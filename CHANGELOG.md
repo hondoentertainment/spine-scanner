@@ -12,44 +12,24 @@
 - **Reading stats.** A dedicated page charts the year as a calendar heatmap, monthly books and pages, page-length spread, and top authors and shelves. Empty shelves and books without finish dates get a short explanation instead of a blank chart.
 - **Series shelf.** Tagged series appear as cards, volumes ordered by number (including fractions such as 1.5). Each card shows how many books are read, marks the next unread volume, and opens that book's detail.
 
-### Visual bookshelf
-
-- **Stand the library on shelves.** Library view can switch to Bookshelf, beside Grid, Covers, and List. Books appear as standing spines on wooden shelves, with cloth colors from the title and author, heights and widths from page count, and a reading-status stripe. Tap a spine to open the book. Group by shelf or location, by series, or as one run of shelves. Search and filters still apply. The chosen layout is saved with the other library preferences.
-
-### Star ratings and cloud sync
-
-- **Series, highlights, and ratings sync.** Cloud libraries now keep `series_name`, `series_index`, `highlights`, and a 1–5 `rating`. Older rows with those columns empty still load. Until `supabase/migrations/011_sync_series_highlights_rating.sql` is applied, a save leaves those columns off the write and keeps the values on the device.
-- **Star ratings.** Book details have a 1–5 star control. Tap a star to rate, and tap the same star again to clear. Cards and the list view show the rating when one is set. The library can sort by rating and filter to books rated at least N stars.
-
-### Shelf photo review
-
-- **See the spines on the photo.** After a whole-shelf scan, the captured picture shows numbered boxes for each detected book. Tap a box to open that row, or tap a row to highlight its box. Edit the title, author, shelf, and status, or remove a false detection, without leaving the review screen.
-- **Add a missed spine.** Tap an empty spot on the photo, or use Add missed spine, to place a book the scan skipped. The button works from the keyboard and does not require a tap on the photo. Removing the last detection keeps the review open so a missed book can still be added. Scans without box geometry still review as a list.
-
-### Reading persona
-
-- **A portrait of the reader.** Home shows a reading persona drawn from the books on this device, such as The Curious Humanist. Subject tags come from the same lookups the shelf suggestions already cache. An empty shelf shows The Open Shelf. A shelf of one or two books still gets a card, with a note that the portrait will sharpen.
-- **Share the persona.** The card can make a picture of the persona, in the same share-or-download flow as Year in Books. Phones that can share a file open the share sheet. Every other browser downloads the PNG. Nothing is uploaded.
-
-### Hide books from shared links
-
-- **Hide from shared links.** Each library book and want-to-read title has a switch that keeps it off public share pages. The public read omits those books on the server, including link previews. Existing links keep working if the database update is not applied yet. If a book is marked hidden before that update, the public link is turned off rather than left showing the hidden title.
-- **Database.** `supabase/migrations/013_hide_books_from_share.sql` adds the hide flag and updates the public share read. It is not applied to production from this change.
-
-### Book covers
-
-- **Cloth placeholders.** A book without cover art shows a cloth-bound board with its title and author, instead of one generic icon. The same board appears in the library, on Home, in book details, and on Want to Read.
-- **A photo of your copy.** On a book's details you can photograph the cover or upload a picture of the copy you own. The photo is shrunk and kept with the library on this device. If you are signed in, it syncs with the rest of the book record. Catalog refreshes leave a cover you chose alone.
-
 ### Year in books image
 
 - **Share the year.** On Home, the year-in-books card can make a picture of the year: the book count, pages, busiest month, and a few covers. Phones that can share a file open the share sheet. Every other browser downloads the PNG.
 - **Stays on the device.** The picture is drawn from the library already stored here. A cover from another site is used only when that site allows it; otherwise the card shows the usual placeholder or leaves the cover out. Nothing is uploaded.
 - **Share tap.** The picture is drawn when the card appears, so Share can open in that tap. If the phone still needs another tap, the card says so instead of downloading the file.
 
+### Visual bookshelf
+
+- **Stand the library on shelves.** Library view can switch to Bookshelf, beside Grid, Covers, and List. Books appear as standing spines on wooden shelves, with cloth colors from the title and author, heights and widths from page count, and a reading-status stripe. Tap a spine to open the book. Group by shelf or location, by series, or as one run of shelves. Search and filters still apply. The chosen layout is saved with the other library preferences.
+
 ### Backup reminder
 
 - **A quiet note to export.** Home, and the Export tab of Import & Export, remind you when the library has 10 or more books and the last JSON or CSV backup was 30 days ago — or there has never been one. Export JSON downloads a full backup in one tap. Remind me later hides the note for 30 days. JSON (including Download my data), Spine Scanner CSV, and Goodreads CSV count as a backup. The note stays off the public share page and the welcome tour.
+
+### Star ratings and cloud sync
+
+- **Series, highlights, and ratings sync.** Cloud libraries now keep `series_name`, `series_index`, `highlights`, and a 1–5 `rating`. Older rows with those columns empty still load. Until `supabase/migrations/011_sync_series_highlights_rating.sql` is applied, a save leaves those columns off the write and keeps the values on the device.
+- **Star ratings.** Book details have a 1–5 star control. Tap a star to rate, and tap the same star again to clear. Cards and the list view show the rating when one is set. The library can sort by rating and filter to books rated at least N stars.
 
 ### Library search
 
@@ -58,9 +38,19 @@
 - **Nothing matched.** Scan it opens the scanner. Add to want to read saves the search text on the want-to-read list.
 - **Recent searches.** A search of at least two letters is kept after you leave the box or press Enter. The recent row appears after that tap finishes, so it does not move Scan it or Add to want to read. Tap a recent search to run it again, or clear the list.
 
+### Shelf photo review
+
+- **See the spines on the photo.** After a whole-shelf scan, the captured picture shows numbered boxes for each detected book. Tap a box to open that row, or tap a row to highlight its box. Edit the title, author, shelf, and status, or remove a false detection, without leaving the review screen.
+- **Add a missed spine.** Tap an empty spot on the photo, or use Add missed spine, to place a book the scan skipped. The button works from the keyboard and does not require a tap on the photo. Removing the last detection keeps the review open so a missed book can still be added. Scans without box geometry still review as a list.
+
 ### Library pull to refresh
 
 - **Pull down on a phone.** At the top of the library, a downward pull shows a refresh indicator. Signed in, that runs the same cloud sync as the header. Signed out, it reloads the books saved on this device and says whether that worked. A mouse or a desktop pointer does nothing, and scrolling the list is left alone.
+
+### Reading persona
+
+- **A portrait of the reader.** Home shows a reading persona drawn from the books on this device, such as The Curious Humanist. Subject tags come from the same lookups the shelf suggestions already cache. An empty shelf shows The Open Shelf. A shelf of one or two books still gets a card, with a note that the portrait will sharpen.
+- **Share the persona.** The card can make a picture of the persona, in the same share-or-download flow as Year in Books. Phones that can share a file open the share sheet. Every other browser downloads the PNG. Nothing is uploaded.
 
 ### Want to read and public share links
 
@@ -69,11 +59,21 @@
 - **Opening a share link.** Visitors and link previews get that page instead of an error. The shared page shows a cover grid, with a list view if you want it, and a title-and-author cover when a book has no image. Save to Want to Read copies a title into your own list once, then shows Saved.
 - **Database.** `supabase/migrations/010_want_to_read_and_share_links.sql` adds the tables, owner-only writes, and the public read function. It has to be applied before cloud links work. The app keeps the list on the device until then.
 
+### Hide books from shared links
+
+- **Hide from shared links.** Each library book and want-to-read title has a switch that keeps it off public share pages. The public read omits those books on the server, including link previews. Existing links keep working if the database update is not applied yet. If a book is marked hidden before that update, the public link is turned off rather than left showing the hidden title.
+- **Database.** `supabase/migrations/013_hide_books_from_share.sql` adds the hide flag and updates the public share read. It is not applied to production from this change.
+
 ### Offline scan queue
 
 - **A scan in a bookstore still lands.** When the lookup cannot reach the network, the ISBN and the captured photo stay on the device. They are added automatically when the connection returns, including after the app was closed.
 - **Retries.** A failed sync waits, then tries again with a longer pause. After several failures it stays in the list so you can retry or discard it.
 - **No second copy.** Syncing the queue skips a book that is already on the shelf, and a second scan of the same ISBN does not create another waiting row.
+
+### Book covers
+
+- **Cloth placeholders.** A book without cover art shows a cloth-bound board with its title and author, instead of one generic icon. The same board appears in the library, on Home, in book details, and on Want to Read.
+- **A photo of your copy.** On a book's details you can photograph the cover or upload a picture of the copy you own. The photo is shrunk and kept with the library on this device. If you are signed in, it syncs with the rest of the book record. Catalog refreshes leave a cover you chose alone.
 
 ### Scan without a camera
 
