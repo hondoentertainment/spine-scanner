@@ -27,17 +27,19 @@ describe('series index helpers', () => {
     expect(formatSeriesIndex(2)).toBe('2');
     expect(formatSeriesIndex(1.5)).toBe('1.5');
     expect(formatSeriesIndex(undefined)).toBeNull();
+    expect(formatSeriesIndex(null)).toBeNull();
     expect(formatSeriesIndex(Number.NaN)).toBeNull();
   });
 
   it('sorts numbered volumes first, including fractions, then unnumbered titles', () => {
     const books = [
       makeBook({ id: 'c', title: 'Companion', seriesIndex: undefined }),
+      makeBook({ id: 'cleared', title: 'Cleared', seriesIndex: null }),
       makeBook({ id: 'b', title: 'Second', seriesIndex: 2 }),
       makeBook({ id: 'n', title: 'Novella', seriesIndex: 1.5 }),
       makeBook({ id: 'a', title: 'First', seriesIndex: 1 }),
     ];
-    expect([...books].sort(compareSeriesBooks).map((book) => book.id)).toEqual(['a', 'n', 'b', 'c']);
+    expect([...books].sort(compareSeriesBooks).map((book) => book.id)).toEqual(['a', 'n', 'b', 'cleared', 'c']);
   });
 });
 

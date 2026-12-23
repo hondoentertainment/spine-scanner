@@ -19,11 +19,11 @@ function seriesNameOf(book: BookEntry): string {
   return book.seriesName?.trim() ?? '';
 }
 
-function finiteIndex(value: number | undefined): number | null {
+function finiteIndex(value: number | null | undefined): number | null {
   return typeof value === 'number' && Number.isFinite(value) ? value : null;
 }
 
-export function formatSeriesIndex(value: number | undefined): string | null {
+export function formatSeriesIndex(value: number | null | undefined): string | null {
   const index = finiteIndex(value);
   if (index == null) return null;
   return Number.isInteger(index) ? String(index) : String(index);
