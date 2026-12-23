@@ -21,7 +21,7 @@ A progressive web app for digitizing and managing your personal book library. Sc
 - **Edit Book Metadata** -- Fix incorrect titles, authors, page counts, and cover images inline. The **Refresh metadata** action re-queries APIs but never overwrites fields you've manually edited. **Recover missing covers** re-fetches artwork for books without a cover and updates only the cover field.
 - **Accessibility & Theming** -- Light, dark, system, and high-contrast (WCAG AAA) themes; full reduced-motion support; skip link, focus traps, and screen-reader announcements throughout.
 - **Onboarding & Support** -- A four-step welcome tour for new users, an in-app "What's new" changelog, and a one-click diagnostics bundle download for support requests.
-- **Privacy Controls** -- Client-side analytics are opt-in (off by default), and a "Delete all my data" action wipes cloud rows, local storage, and signs you out.
+- **Privacy Controls** -- Client-side analytics are opt-in (off by default). "Delete all my data" wipes cloud rows, local storage, and signs you out. A signed-in user can also delete their own account from Profile after confirming.
 
 ## Tech Stack
 

@@ -7,6 +7,8 @@ const files = [
   'supabase/tests/rls_bootstrap.sql',
   'supabase/migrations/010_want_to_read_and_share_links.sql',
   'supabase/tests/010_share_rls.sql',
+  'supabase/migrations/012_delete_own_account.sql',
+  'supabase/tests/012_delete_own_account.sql',
 ];
 
 function run(command, args) {
@@ -27,3 +29,4 @@ if (databaseUrl) {
 }
 
 console.log('Share link RLS checks passed.');
+console.log('Account deletion authorization checks passed.');

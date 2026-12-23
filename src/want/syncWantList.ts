@@ -146,6 +146,11 @@ export function pauseWantSync(): void {
   dirtyUsers.clear();
 }
 
+/** Resume want-list sync after a deletion attempt that did not remove the account. */
+export function resumeWantSync(): void {
+  paused = false;
+}
+
 /** Resolves when the current replacement, if any, has finished. */
 export function wantSyncIdle(): Promise<void> {
   return drainPromise;

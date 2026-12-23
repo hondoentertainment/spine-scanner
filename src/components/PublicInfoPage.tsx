@@ -174,7 +174,8 @@ export default function PublicInfoPage({ page, supportEmail, diagnostics, onClos
             </p>
             <p>
               You can delete all your data — local and cloud — at any time from
-              Profile → Privacy. Deletion is permanent and cannot be undone.
+              Profile. A signed-in user can also delete their own account from
+              Profile after confirming. Deletion is permanent and cannot be undone.
             </p>
           </article>
           <article className={styles.card}>
@@ -222,8 +223,9 @@ export default function PublicInfoPage({ page, supportEmail, diagnostics, onClos
           <article className={styles.card}>
             <h3>Account removal &amp; questions</h3>
             <p>
-              Closing the site or clearing local storage does not automatically delete a signed-in account or cloud-stored data. Use the contact below if you need help
-              removing an account after you have saved any exports you want to keep, or for other questions about these terms.
+              Closing the site or clearing local storage does not automatically delete a signed-in account or cloud-stored data. A signed-in user can delete their own
+              account from Profile after confirming. That removes the account and its cloud library. Save any exports you want to keep first. Use the contact below if
+              you need help or have other questions about these terms.
             </p>
             <SupportContact supportEmail={supportEmail} />
           </article>

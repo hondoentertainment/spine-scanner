@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+### Account deletion
+
+- **Delete your account in the app.** A signed-in user can remove their own account and its cloud library from Profile after confirming. The server deletes only the signed-in user. After a successful deletion, this device clears that account’s local copy and signs out. If the server cannot delete the account, the app stays signed in and does not report success.
+- **Database.** `supabase/migrations/012_delete_own_account.sql` adds the self-only deletion function. Until it is applied, Profile keeps the rest of the app working and says the account was not deleted.
+
 ### Year in books image
 
 - **Share the year.** On Home, the year-in-books card can make a picture of the year: the book count, pages, busiest month, and a few covers. Phones that can share a file open the share sheet. Every other browser downloads the PNG.
