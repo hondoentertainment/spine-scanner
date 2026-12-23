@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { BookOpen, Library, ScanLine, Sparkles, Clock, Target, Cloud, Inbox, BarChart3, Download, Share2 } from 'lucide-react';
+import { BookOpen, Library, ScanLine, Sparkles, Clock, Target, Cloud, Inbox, BarChart3, Download, Share2, CalendarDays } from 'lucide-react';
 import { useBookStore } from '../store/useBookStore.ts';
 import { useProfileStore } from '../store/useProfileStore.ts';
 import { useAuthStore } from '../store/useAuthStore.ts';
@@ -269,6 +269,10 @@ export default function HomeFeed() {
             <button type="button" className={`glass ${s.secondary}`} onClick={() => navigate('/data#catalog-import')}>
               Import from Goodreads or StoryGraph
             </button>
+            <button type="button" className={`glass ${s.secondary}`} onClick={() => navigate('/calendar')}>
+              <CalendarDays size={18} aria-hidden />
+              Reading calendar
+            </button>
           </div>
         </section>
         <ReadingPersonaCard books={books} shelves={shelves} />
@@ -457,6 +461,17 @@ export default function HomeFeed() {
           </button>
         </div>
       )}
+      <section className={`glass ${s.discover}`} aria-label="Reading calendar">
+        <div className={s.discoverTop}>
+          <div className={s.discoverBody}>
+            <strong>Reading calendar</strong>
+            <span>See sessions and finished books on a month view, then step through earlier months.</span>
+          </div>
+          <button type="button" className={s.discoverBtn} onClick={() => navigate('/calendar')}>
+            Open calendar
+          </button>
+        </div>
+      </section>
       <section className={`glass ${s.stats}`} aria-label="Library snapshot">
         <div className={s.stat}>
           <span className={s.statValue}>{insights.totalBooks}</span>

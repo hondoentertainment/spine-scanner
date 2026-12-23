@@ -31,6 +31,7 @@ describe('public page routing helpers', () => {
     expect(getDocumentTitle('/series', null)).toMatch(/Series shelf/);
     expect(getDocumentTitle('/scan', null)).toBe('SpineScanner');
     expect(getDocumentTitle('/recommendations', null)).toMatch(/Recommended/);
+    expect(getDocumentTitle('/calendar', null)).toMatch(/Calendar/);
     expect(getDocumentTitle('/data', null)).toMatch(/Data/);
     expect(getDocumentTitle('/profile', null)).toMatch(/Profile/);
     expect(getDocumentTitle('/home', null)).toMatch(/Home/);
@@ -42,6 +43,7 @@ describe('public page routing helpers', () => {
     expect(getBrandingSubtitle('/stats', null)).toMatch(/Heatmap/);
     expect(getBrandingSubtitle('/series', null)).toMatch(/Series you own/);
     expect(getBrandingSubtitle('/recommendations', null)).toMatch(/shelves/);
+    expect(getBrandingSubtitle('/calendar', null)).toMatch(/sessions/);
     expect(getBrandingSubtitle('/data', null)).toMatch(/back up/);
     expect(getBrandingSubtitle('/profile', null)).toMatch(/preferences/);
     expect(getBrandingSubtitle('/somewhere-else', null)).toMatch(/ISBN/);

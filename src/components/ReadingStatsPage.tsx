@@ -89,6 +89,10 @@ export default function ReadingStatsPage() {
               <Library size={18} aria-hidden />
               Open library
             </button>
+            <button type="button" className={`glass ${s.secondary}`} onClick={() => navigate('/calendar')}>
+              <CalendarDays size={18} aria-hidden />
+              Open calendar
+            </button>
           </div>
         </header>
         <section className={`glass ${s.empty}`} aria-label="No reading stats yet">
@@ -122,6 +126,10 @@ export default function ReadingStatsPage() {
               ))}
             </select>
           </label>
+          <button type="button" className={`glass ${s.secondary}`} onClick={() => navigate('/calendar')}>
+            <CalendarDays size={16} aria-hidden />
+            Open calendar
+          </button>
         </div>
       </header>
 

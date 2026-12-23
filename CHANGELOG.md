@@ -97,6 +97,10 @@
 - **Spine Scanner CSV.** Library and Profile, next to Import from Goodreads or StoryGraph, download every book. The file includes the room, case, and shelf, loan status, the date each book was added, which fields were edited by hand, and the named shelves those books belong to. The same file imports back with those fields intact, including the shelves and the locks that keep a metadata refresh from overwriting a correction.
 - **Goodreads CSV.** The download uses Goodreads columns, exclusive shelves, and `YYYY/MM/DD` dates, with a UTF-8 mark so Excel keeps accents and other scripts. Goodreads and StoryGraph can import it, and so can Spine Scanner. Commas, quotes, and line breaks stay inside the field they belong to.
 
+### Reading calendar
+
+- **A month view in the app.** Home and Profile open a calendar of reading sessions and finished books. Each day shows how many sessions you logged and which books you finished. Previous and next move between months. The existing `.ics` export is unchanged.
+
 ### ISBN barcode fallback
 
 - **Wrong spine match.** On a low-confidence shelf match, or while you are editing any match, Scan ISBN barcode opens the camera on the back-cover barcode. A valid ISBN replaces that row with the book from the same lookup a scan already uses.
