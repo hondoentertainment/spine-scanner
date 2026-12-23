@@ -34,6 +34,11 @@ describe('findBooksMissingCovers', () => {
     expect(findBooksMissingCovers(books)).toHaveLength(0);
   });
 
+  it('excludes books whose cover is a photo of the owner\'s copy', () => {
+    const books = [makeBook({ coverImg: 'data:image/jpeg;base64,abc' })];
+    expect(findBooksMissingCovers(books)).toHaveLength(0);
+  });
+
   it('excludes photo-only books', () => {
     const books = [
       makeBook({ isbn: 'photo-abc', coverImg: '' }),

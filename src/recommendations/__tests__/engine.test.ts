@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { BookEntry } from '../../types.ts';
-import { clearRecommendationCache, writeRecommendationCache } from '../cache.ts';
-import { loadRecommendations } from '../engine.ts';
+import { clearRecommendationCache, writeCachedSubjects, writeRecommendationCache } from '../cache.ts';
+import { loadLibrarySubjects, loadRecommendations, peekLibrarySubjects } from '../engine.ts';
 import { libraryFingerprint } from '../rank.ts';
 import type { BookRecommendation } from '../types.ts';
 
@@ -436,6 +436,48 @@ describe('loadRecommendations', () => {
       llmEnv: { VITE_RECOMMENDATIONS_LLM: 'true', VITE_RECOMMENDATIONS_LLM_ENDPOINT: 'http://evil.example/recommendations' },
     });
     expect(fetchImpl.mock.calls.some((call) => String(call[0]).includes('evil.example'))).toBe(false);
+  });
+});
+
+describe('library subject tags', () => {
+  afterEach(() => {
+    clearRecommendationCache();
+    vi.unstubAllGlobals();
+  });
+
+  it('peeks cached subjects without using the network', () => {
+    writeCachedSubjects('9780441172719', ['science fiction', 'space opera'], 5_000);
+    expect(peekLibrarySubjects(shelf, 5_000)).toEqual({
+      dune: ['science fiction', 'space opera'],
+    });
+  });
+
+  it('does not look up subjects for an empty library', async () => {
+    const fetchImpl = vi.fn();
+    await expect(loadLibrarySubjects([], { fetchImpl, online: true })).resolves.toEqual({});
+    expect(fetchImpl).not.toHaveBeenCalled();
+  });
+
+  it('returns cached subjects offline and skips the lookup', async () => {
+    writeCachedSubjects('9780441172719', ['science fiction'], 5_000);
+    const fetchImpl = vi.fn();
+    const subjects = await loadLibrarySubjects(shelf, { fetchImpl, now: 5_000, online: false });
+    expect(fetchImpl).not.toHaveBeenCalled();
+    expect(subjects.dune).toEqual(['science fiction']);
+  });
+
+  it('fills missing tags through the same ISBN lookup as recommendations', async () => {
+    const fetchImpl = vi.fn(async (input: RequestInfo | URL) => {
+      const url = String(input);
+      if (url.includes('9780441172719')) {
+        return jsonResponse({ docs: [{ subject: ['Science fiction', 'Space opera'], key: '/works/OL1W' }] });
+      }
+      return jsonResponse({ docs: [{ subject: ['Science fiction'], key: '/works/OL2W' }] });
+    });
+    const subjects = await loadLibrarySubjects(shelf, { fetchImpl, now: 9_000, online: true });
+    expect(fetchImpl).toHaveBeenCalled();
+    expect(subjects.dune?.some((subject) => subject.includes('science fiction'))).toBe(true);
+    expect(peekLibrarySubjects(shelf, 9_000).dune?.length).toBeGreaterThan(0);
   });
 });
 

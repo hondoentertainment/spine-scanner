@@ -14,7 +14,7 @@ import { INSTALLED_PWA_HINT, isInstalledPwa } from '../lib/googleAuth.ts';
 import { useOnlineStatus } from '../hooks/useOnlineStatus.ts';
 import GoogleSignInButton from './GoogleSignInButton.tsx';
 import {
-  X, User, Sun, Moon, Monitor, Contrast, LayoutGrid, List, ArrowUpDown, Columns2,
+  X, User, Sun, Moon, Monitor, Contrast, LayoutGrid, List, ArrowUpDown, Columns2, Library,
   CheckCircle, Layers, BarChart3, Tag, BookOpen, Clock3, Bookmark, Flame, ScanLine,
   Database, Share2, Target, Download, Eraser, ScrollText, Bug, ShieldCheck, Trash2, LogOut, Upload,
 } from 'lucide-react';
@@ -29,6 +29,7 @@ import { downloadDiagnosticsBundle } from '../utils/supportDiagnostics.ts';
 import { readClientAppMeta } from '../lib/appRelease.ts';
 import { useToast } from './Toast.tsx';
 import ChangelogModal from './ChangelogModal.tsx';
+import BookCover from './BookCover.tsx';
 import s from './ProfileSettings.module.css';
 
 const { release: appRelease, environment: appEnvironment } = readClientAppMeta();
@@ -50,12 +51,14 @@ const sortOptions: { value: ProfilePreferences['librarySortBy']; label: string }
   { value: 'title', label: 'Title' },
   { value: 'author', label: 'Author' },
   { value: 'pageCount', label: 'Pages' },
+  { value: 'rating', label: 'Rating' },
 ];
 
 const viewOptions: { value: ProfilePreferences['libraryViewMode']; label: string; icon: React.ReactNode }[] = [
   { value: 'grid', label: 'Grid', icon: <LayoutGrid size={16} /> },
   { value: 'masonry', label: 'Covers', icon: <Columns2 size={16} /> },
   { value: 'list', label: 'List', icon: <List size={16} /> },
+  { value: 'bookshelf', label: 'Bookshelf', icon: <Library size={16} /> },
 ];
 
 const statusOptions: { value: ProfilePreferences['libraryStatusFilter']; label: string }[] = [
@@ -287,6 +290,26 @@ const ProfileSettings: React.FC<ProfileSettingsProps> = ({ onClose, inline = fal
       <div className={s.letterboxdPanel}>
         <div className={s.panelHeader}>
           <div>
+            <h3 className={s.panelTitle}>Reading stats and series</h3>
+            <p className={s.panelSubtitle}>Year heatmap, monthly totals, and every tagged series.</p>
+          </div>
+          <div className={s.panelIcon}>
+            <BarChart3 size={16} />
+          </div>
+        </div>
+        <div className={s.profileBadges}>
+          <button type="button" className={s.profileBadge} onClick={() => navigate('/stats')}>
+            Open reading stats
+          </button>
+          <button type="button" className={s.profileBadge} onClick={() => navigate('/series')}>
+            Open series shelf
+          </button>
+        </div>
+      </div>
+
+      <div className={s.letterboxdPanel}>
+        <div className={s.panelHeader}>
+          <div>
             <h3 id="reading-activity" className={s.panelTitle}>Reading activity</h3>
             <p className={s.panelSubtitle}>Newest first. Long histories load a page at a time.</p>
           </div>
@@ -372,13 +395,13 @@ const ProfileSettings: React.FC<ProfileSettingsProps> = ({ onClose, inline = fal
             {summary.recentBooks.map((book) => (
               <article key={book.id} className={s.recentCard}>
                 <div className={s.recentCover}>
-                  {book.coverImg ? (
-                    <img src={book.coverImg} alt="" />
-                  ) : (
-                    <div className={s.recentFallback}>
-                      {book.title.slice(0, 1).toUpperCase()}
-                    </div>
-                  )}
+                  <BookCover
+                    coverImg={book.coverImg}
+                    title={book.title}
+                    author={book.author}
+                    alt=""
+                    className={s.recentCoverArt}
+                  />
                 </div>
                 <div className={s.recentInfo}>
                   <div className={s.recentTitle}>{book.title}</div>

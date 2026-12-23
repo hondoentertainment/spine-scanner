@@ -8,12 +8,14 @@ import { useSyncQueue } from '../store/useSyncQueue.ts';
 import { loadRecommendations, peekRecommendations } from '../recommendations/engine.ts';
 import { countsTowardShelf } from '../recommendations/rank.ts';
 import type { BookRecommendation } from '../recommendations/types.ts';
-import { getBookCoverSrc, getLibraryInsights } from '../utils/bookPresentation.ts';
+import { getLibraryInsights } from '../utils/bookPresentation.ts';
+import BookCover from './BookCover.tsx';
 import { formatLocaleDate } from '../utils/formatDate.ts';
 import { formatRelativeTime } from '../utils/formatRelativeTime.ts';
 import { pluralize } from '../utils/plural.ts';
 import BackupReminder from './BackupReminder.tsx';
 import ReadNextFromShelf from './ReadNextFromShelf.tsx';
+import ReadingPersonaCard from './ReadingPersonaCard.tsx';
 import { formatLoanDue, isLoanDueSoon, isLoanOverdue, isOnLoan } from '../utils/loans.ts';
 import { getYearInBooksStats, type YearInBooksStats } from '../sharing/yearInBooks.ts';
 import {
@@ -269,6 +271,7 @@ export default function HomeFeed() {
             </button>
           </div>
         </section>
+        <ReadingPersonaCard books={books} shelves={shelves} />
       </div>
     );
   }
@@ -292,6 +295,13 @@ export default function HomeFeed() {
           <button type="button" className={`glass ${s.secondary}`} onClick={() => navigate('/library')}>
             <Library size={18} aria-hidden />
             Open library
+          </button>
+          <button type="button" className={`glass ${s.secondary}`} onClick={() => navigate('/stats')}>
+            <BarChart3 size={18} aria-hidden />
+            Reading stats
+          </button>
+          <button type="button" className={`glass ${s.secondary}`} onClick={() => navigate('/series')}>
+            Series shelf
           </button>
         </div>
       </header>
@@ -336,8 +346,10 @@ export default function HomeFeed() {
                   className={`glass ${s.feedCard}`}
                   onClick={() => navigate(`/library?isbn=${encodeURIComponent(book.isbn)}`)}
                 >
-                  <img
-                    src={getBookCoverSrc(book.coverImg)}
+                  <BookCover
+                    coverImg={book.coverImg}
+                    title={book.title}
+                    author={book.author}
                     alt=""
                     className={s.feedCover}
                     loading="lazy"
@@ -376,8 +388,10 @@ export default function HomeFeed() {
                 onClick={() => navigate(`/library?isbn=${encodeURIComponent(book.isbn)}`)}
               >
                 <span className={s.storyImgWrap}>
-                  <img
-                    src={getBookCoverSrc(book.coverImg)}
+                  <BookCover
+                    coverImg={book.coverImg}
+                    title={book.title}
+                    author={book.author}
                     alt=""
                     className={s.storyImg}
                     loading="lazy"
@@ -478,7 +492,7 @@ export default function HomeFeed() {
                     className={`glass ${s.suggestionCard}`}
                     onClick={() => navigate('/recommendations')}
                   >
-                    <img src={getBookCoverSrc(suggestion.coverImg)} alt="" className={s.suggestionCover} loading="lazy" decoding="async" />
+                    <BookCover coverImg={suggestion.coverImg} title={suggestion.title} author={suggestion.author} alt="" className={s.suggestionCover} loading="lazy" decoding="async" />
                     <div>
                       <span className={s.suggestionReason}>{suggestion.reason}</span>
                       <span className={s.suggestionTitle}>{suggestion.title}</span>
@@ -555,12 +569,13 @@ export default function HomeFeed() {
           <button
             type="button"
             className={s.goalLink}
-            onClick={() => navigate(`/library?series=${encodeURIComponent(topSeries.name)}`)}
+            onClick={() => navigate(`/series?name=${encodeURIComponent(topSeries.name)}`)}
           >
             View series
           </button>
         </section>
       )}
+      <ReadingPersonaCard books={books} shelves={shelves} />
       {yearStats.booksRead > 0 && (
         <section className={`glass ${s.yearStats}`} aria-label="Your reading year">
           <div className={s.sectionHead}>
@@ -606,6 +621,9 @@ export default function HomeFeed() {
               <p className={s.yearShareNote} role="status">{yearShareNote}</p>
             )}
           </div>
+          <button type="button" className={s.goalLink} onClick={() => navigate('/stats')}>
+            See reading stats
+          </button>
         </section>
       )}
     </div>

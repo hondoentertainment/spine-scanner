@@ -255,6 +255,7 @@ export function createLibraryStore(options: CreateLibraryStoreOptions = {}) {
               highlights: [...(merged.highlights || []), ...(other.highlights || [])],
               seriesName: merged.seriesName?.trim() || other.seriesName?.trim() || undefined,
               seriesIndex: merged.seriesIndex ?? other.seriesIndex,
+              rating: merged.rating ?? other.rating,
               amazonLink: merged.amazonLink?.trim() ? merged.amazonLink : other.amazonLink,
               locationRoom: normalizePhysicalLocation(merged).locationRoom || normalizePhysicalLocation(other).locationRoom,
               locationCase: normalizePhysicalLocation(merged).locationCase || normalizePhysicalLocation(other).locationCase,

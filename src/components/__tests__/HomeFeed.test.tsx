@@ -45,6 +45,21 @@ vi.mock('../../recommendations/engine.ts', async () => {
     loadRecommendations: vi.fn(async (books: BookEntry[]) => (
       actual.peekRecommendations(books) ?? { recommendations: [], origin: 'empty' as const, notice: '' }
     )),
+    loadLibrarySubjects: vi.fn(async (books: BookEntry[]) => actual.peekLibrarySubjects(books)),
+  };
+});
+
+vi.mock('../../sharing/readingPersonaImage.ts', async () => {
+  const actual = await vi.importActual<typeof import('../../sharing/readingPersonaImage.ts')>('../../sharing/readingPersonaImage.ts');
+  return {
+    ...actual,
+    renderReadingPersonaPng: vi.fn(async () => ({
+      blob: new Blob(['png'], { type: 'image/png' }),
+      width: 1080,
+      height: 1350,
+      coversDrawn: 0,
+      coversOmitted: 0,
+    })),
   };
 });
 vi.mock('react-router-dom', async () => {
@@ -106,6 +121,8 @@ describe('HomeFeed', () => {
     renderFeed();
     expect(screen.getByRole('heading', { name: 'Home' })).toBeInTheDocument();
     expect(screen.getByText('Your shelf is empty.')).toBeInTheDocument();
+    expect(screen.getByRole('region', { name: 'Your reading persona' })).toBeInTheDocument();
+    expect(screen.getByText('The Open Shelf')).toBeInTheDocument();
     expect(screen.queryByText(/No books yet/)).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: /Start scanning/ }));
     expect(navigate).toHaveBeenCalledWith('/scan');
@@ -273,7 +290,7 @@ describe('HomeFeed', () => {
     expect(screen.getByLabelText('Continue a series')).toBeInTheDocument();
     expect(screen.getByLabelText('Continue a series')).toHaveTextContent('The Expanse');
     fireEvent.click(screen.getByRole('button', { name: /View series/ }));
-    expect(navigate).toHaveBeenCalledWith(`/library?series=${encodeURIComponent('The Expanse')}`);
+    expect(navigate).toHaveBeenCalledWith(`/series?name=${encodeURIComponent('The Expanse')}`);
   });
 
   it('renders year-in-books stats including a singular busiest month', () => {
@@ -297,8 +314,9 @@ describe('HomeFeed', () => {
       ],
     });
     renderFeed();
-    expect(screen.getByLabelText('Your reading year')).toBeInTheDocument();
-    expect(screen.getByText('books finished')).toBeInTheDocument();
+    const yearCard = screen.getByLabelText('Your reading year');
+    expect(yearCard).toBeInTheDocument();
+    expect(yearCard).toHaveTextContent('books finished');
     expect(screen.getByText(/January \(2 books\)/)).toBeInTheDocument();
   });
 
@@ -491,6 +509,7 @@ describe('HomeFeed', () => {
     expect(screen.queryByLabelText('Reading streak')).not.toBeInTheDocument();
     expect(screen.queryByLabelText('Continue a series')).not.toBeInTheDocument();
     expect(screen.queryByLabelText('Your reading year')).not.toBeInTheDocument();
+    expect(screen.getByRole('region', { name: 'Your reading persona' })).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /download image|share image/i })).not.toBeInTheDocument();
   });
 

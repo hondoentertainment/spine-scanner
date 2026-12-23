@@ -2,6 +2,7 @@ import type { SupabaseClient } from '@supabase/supabase-js';
 import type { BookEntry, LoanLedgerEntry, MetadataSource, Shelf, UserEditedFields } from './types';
 import { lendingFields } from './loans';
 import { cleanLocation } from './physicalLocation';
+import { parseBookRating } from './rating';
 
 /** Row shape in the Supabase `books` table */
 interface BookRow {
@@ -31,6 +32,11 @@ interface BookRow {
   location_room?: string | null;
   location_case?: string | null;
   location_shelf?: string | null;
+  series_name?: string | null;
+  series_index?: number | string | null;
+  highlights?: unknown;
+  rating?: number | string | null;
+  hide_from_share?: boolean | null;
   updated_at: string;
 }
 
@@ -69,6 +75,26 @@ function withLendingDefaults(book: BookEntry): BookEntry {
   return { ...book, ...lendingFields(book) };
 }
 
+function readSeriesName(value: unknown): string | undefined {
+  if (typeof value !== 'string') return undefined;
+  const trimmed = value.trim();
+  return trimmed || undefined;
+}
+
+function readSeriesIndex(value: unknown): number | undefined {
+  if (value == null || value === '') return undefined;
+  const numeric = typeof value === 'number' ? value : typeof value === 'string' ? Number(value) : NaN;
+  return Number.isFinite(numeric) ? numeric : undefined;
+}
+
+function readHighlights(value: unknown): string[] {
+  if (!Array.isArray(value)) return [];
+  return value
+    .filter((entry): entry is string => typeof entry === 'string')
+    .map((entry) => entry.trim())
+    .filter(Boolean);
+}
+
 export function toBookEntry(row: BookRow): BookEntry {
   return withLendingDefaults({
     id: row.id,
@@ -98,6 +124,11 @@ export function toBookEntry(row: BookRow): BookEntry {
     locationRoom: cleanLocation(row.location_room),
     locationCase: cleanLocation(row.location_case),
     locationShelf: cleanLocation(row.location_shelf),
+    seriesName: readSeriesName(row.series_name),
+    seriesIndex: readSeriesIndex(row.series_index),
+    highlights: readHighlights(row.highlights),
+    rating: parseBookRating(row.rating),
+    ...(row.hide_from_share ? { hideFromShare: true } : {}),
   });
 }
 
@@ -130,6 +161,11 @@ export function toBookRow(book: BookEntry, userId: string): Omit<BookRow, 'updat
     location_room: cleanLocation(book.locationRoom),
     location_case: cleanLocation(book.locationCase),
     location_shelf: cleanLocation(book.locationShelf),
+    series_name: readSeriesName(book.seriesName) ?? null,
+    series_index: readSeriesIndex(book.seriesIndex) ?? null,
+    highlights: readHighlights(book.highlights),
+    rating: parseBookRating(book.rating) ?? null,
+    hide_from_share: book.hideFromShare === true,
   };
 }
 
@@ -152,6 +188,8 @@ const OPTIONAL_BOOK_COLUMN_GROUPS = [
   ['loan'],
   ['loan_ledger'],
   ['location_room', 'location_case', 'location_shelf'],
+  ['series_name', 'series_index', 'highlights', 'rating'],
+  ['hide_from_share'],
 ] as const;
 
 function schemaErrorMessage(error: unknown): { message: string; schemaMiss: boolean } {
@@ -213,6 +251,21 @@ function warnForMissingColumns(missing: readonly string[]): void {
       '[sync] books.location_room/location_case/location_shelf are missing. Synced without physical location. Run supabase/migrations/007_books_physical_location.sql or 009_books_app_columns.sql.',
     );
   }
+  if (missing.includes('series_name') || missing.includes('rating') || missing.includes('highlights')) {
+    console.warn(
+      '[sync] books.series_name/series_index/highlights/rating are missing. Synced without series, highlights, or rating. Run supabase/migrations/011_sync_series_highlights_rating.sql.',
+    );
+  }
+  if (missing.includes('hide_from_share')) {
+    console.warn(
+      '[sync] books.hide_from_share is missing. Synced books that are not hidden from share links. Run supabase/migrations/013_hide_books_from_share.sql.',
+    );
+  }
+}
+
+/** True when a write still has a book the owner hid from public share links. */
+export function rowsHideBooksFromShare(rows: Array<{ hide_from_share?: boolean | null }>): boolean {
+  return rows.some((row) => row.hide_from_share === true);
 }
 
 /** Columns to omit when the database has not been migrated yet. A named column strips its whole group. */
@@ -250,6 +303,9 @@ export async function upsertBookRows(
     if (!error) return;
     const missing = missingOptionalBookColumns(error).filter((column) => !stripped.has(column));
     if (missing.length === 0) throw error;
+    // Dropping hide_from_share would publish a book the owner marked hidden.
+    // Fail the write so the caller can revoke the public link instead.
+    if (missing.includes('hide_from_share') && rowsHideBooksFromShare(rows)) throw error;
     for (const column of missing) stripped.add(column);
     payload = rows.map((row) => omitBookColumns(row, [...stripped]));
     warnForMissingColumns(missing);

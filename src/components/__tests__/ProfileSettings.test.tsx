@@ -379,6 +379,14 @@ describe('ProfileSettings', () => {
     expect(readBackupReminder().snoozedUntil).toBeNull();
   });
 
+  it('opens reading stats and the series shelf from the reader profile', () => {
+    renderProfile();
+    fireEvent.click(screen.getByRole('button', { name: 'Open reading stats' }));
+    expect(navigate).toHaveBeenCalledWith('/stats');
+    fireEvent.click(screen.getByRole('button', { name: 'Open series shelf' }));
+    expect(navigate).toHaveBeenCalledWith('/series');
+  });
+
   it('navigates to import/export and downloads account + diagnostics files', async () => {
     renderProfile();
     fireEvent.click(screen.getByRole('button', { name: /Import & export/ }));

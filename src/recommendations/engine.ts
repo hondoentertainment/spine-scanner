@@ -348,3 +348,64 @@ export async function loadRecommendations(
     );
   }
 }
+
+export interface LibrarySubjectOptions {
+  fetchImpl?: typeof fetch;
+  now?: number;
+  online?: boolean;
+}
+
+function subjectsFromCache(books: BookEntry[], now: number): Record<string, string[]> {
+  const subjectsById: Record<string, string[]> = {};
+  for (const book of books) {
+    if (!countsTowardShelf(book) || book.isPhotoOnly) continue;
+    const isbn = canonicalIsbn(book.isbn);
+    if (!isbn) continue;
+    const cached = readCachedSubjects(isbn, now);
+    if (cached) subjectsById[book.id] = cached;
+  }
+  return subjectsById;
+}
+
+/**
+ * Subject tags already saved for this shelf. Safe to call while Home is painting —
+ * it does not use the network.
+ */
+export function peekLibrarySubjects(books: BookEntry[], now = Date.now()): Record<string, string[]> {
+  return subjectsFromCache(books, now);
+}
+
+/**
+ * Subject tags for the shelf, using the same ISBN cache and lookup as recommendations.
+ * Offline, or a failed lookup, keeps whatever was already saved. Does not throw.
+ */
+export async function loadLibrarySubjects(
+  books: BookEntry[],
+  options: LibrarySubjectOptions = {},
+): Promise<Record<string, string[]>> {
+  const now = options.now ?? Date.now();
+  const online = options.online ?? isOnline();
+  const fetchImpl = options.fetchImpl ?? fetch;
+  const subjectsById = subjectsFromCache(books, now);
+  if (!online || !books.some(countsTowardShelf)) return subjectsById;
+
+  const missing = booksForSubjectLookup(books).filter((book) => {
+    const isbn = canonicalIsbn(book.isbn);
+    return Boolean(isbn) && subjectsById[book.id] == null;
+  });
+  if (missing.length === 0) return subjectsById;
+
+  const tasks = missing.map((book) => async () => {
+    const isbn = canonicalIsbn(book.isbn);
+    if (!isbn) return;
+    try {
+      const outcome = await lookupOwnedEdition(isbn, fetchImpl);
+      if (outcome.ok) writeCachedSubjects(isbn, outcome.value.subjects, now, outcome.value.workKey);
+      subjectsById[book.id] = outcome.value.subjects;
+    } catch {
+      /* keep the rest of the shelf */
+    }
+  });
+  await mapPool(tasks, 3);
+  return subjectsById;
+}

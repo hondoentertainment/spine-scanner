@@ -192,6 +192,11 @@ try {
         author: 'Frank Herbert',
         coverImg: 'https://covers.example/dune.jpg',
         notes: 'PRIVATE_NOTE',
+      }, {
+        title: 'Hidden Shelf Title',
+        author: 'Private Author',
+        coverImg: 'https://covers.example/hidden.jpg',
+        hideFromShare: true,
       }],
     }), { status: 200, headers: { 'content-type': 'application/json' } });
   };
@@ -230,6 +235,9 @@ try {
     }
     if (found.body.includes('PRIVATE_NOTE') || found.body.includes('secret-user')) {
       throw new Error('found slug: private fields were rendered');
+    }
+    if (found.body.includes('Hidden Shelf Title') || found.body.includes('Private Author')) {
+      throw new Error('found slug: a book hidden from shared links was rendered');
     }
     if (fetches.length !== 1 || !fetches[0].url.endsWith('/rest/v1/rpc/get_public_share')) {
       throw new Error(`found slug: expected one get_public_share call, got ${fetches.map((call) => call.url).join(', ')}`);

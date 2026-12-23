@@ -278,6 +278,7 @@
   object-fit: cover;
   border-radius: 0.5rem;
   flex-shrink: 0;
+  display: block;
 }
 
 .recentMeta {
@@ -494,6 +495,7 @@
 
 .viewToggle {
   display: flex;
+  flex-wrap: wrap;
   gap: 0.35rem;
   margin-left: auto;
 }
@@ -627,6 +629,7 @@
   border-radius: 0.35rem;
   object-fit: cover;
   flex-shrink: 0;
+  display: block;
 }
 
 .listInfo {
