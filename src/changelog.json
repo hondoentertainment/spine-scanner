@@ -3,6 +3,7 @@
     "version": "Unreleased",
     "date": "2026-08-04",
     "items": [
+      "Reading persona card: a shareable portrait of the reader drawn from the books on this device",
       "Shelf suggestions: books you don't own yet, each with a reason tied to your shelves, and one tap to add them to your to-read list",
       "Lending ledger: record who borrowed a book, when it is due, and when it came back. Filter the library to lent-out copies and see an overdue badge",
       "Physical shelf map: assign a room, case, and shelf, then filter the library by where a book lives",

@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+### Reading persona
+
+- **A portrait of the reader.** Home shows a reading persona drawn from the books on this device, such as The Curious Humanist. Subject tags come from the same lookups the shelf suggestions already cache. An empty shelf shows The Open Shelf. A shelf of one or two books still gets a card, with a note that the portrait will sharpen.
+- **Share the persona.** The card can make a picture of the persona, in the same share-or-download flow as Year in Books. Phones that can share a file open the share sheet. Every other browser downloads the PNG. Nothing is uploaded.
+
 ### Year in books image
 
 - **Share the year.** On Home, the year-in-books card can make a picture of the year: the book count, pages, busiest month, and a few covers. Phones that can share a file open the share sheet. Every other browser downloads the PNG.
