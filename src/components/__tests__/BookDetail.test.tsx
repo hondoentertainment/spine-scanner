@@ -15,6 +15,14 @@ vi.mock('../../utils/coverPhoto.ts', async () => {
   };
 });
 
+vi.mock('../../utils/coverPhoto.ts', async () => {
+  const actual = await vi.importActual<typeof import('../../utils/coverPhoto.ts')>('../../utils/coverPhoto.ts');
+  return {
+    ...actual,
+    coverPhotoFromFile: vi.fn(async () => 'data:image/jpeg;base64,owncopy'),
+  };
+});
+
 /* ================================================================
  *  Helpers
  * ================================================================ */
