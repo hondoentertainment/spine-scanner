@@ -1,0 +1,355 @@
+.wrap {
+  display: flex;
+  flex-direction: column;
+  gap: 1.1rem;
+  margin-top: 0.5rem;
+  padding-bottom: 1rem;
+}
+
+.hero {
+  padding: 1.35rem 1.25rem;
+  background:
+    radial-gradient(circle at 18% 20%, rgba(56, 189, 248, 0.16), transparent 42%),
+    radial-gradient(circle at 82% 70%, rgba(99, 102, 241, 0.18), transparent 40%),
+    var(--glass-bg);
+}
+
+.eyebrow {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  font-size: 0.72rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.14em;
+  color: var(--accent-blue);
+  margin-bottom: 0.5rem;
+}
+
+.title {
+  font-size: clamp(1.75rem, 4vw, 2.35rem);
+  font-weight: 800;
+  letter-spacing: -0.03em;
+  line-height: 1.05;
+  margin: 0 0 0.5rem;
+}
+
+.lede {
+  margin: 0;
+  color: var(--text-muted);
+  line-height: 1.5;
+  max-width: 58ch;
+}
+
+.calendarCard,
+.detailCard {
+  padding: 1rem 0.9rem 1.1rem;
+}
+
+.monthBar {
+  display: grid;
+  grid-template-columns: 44px minmax(0, 1fr) 44px;
+  align-items: center;
+  gap: 0.5rem;
+  margin-bottom: 0.75rem;
+}
+
+.monthCopy {
+  text-align: center;
+  min-width: 0;
+}
+
+.monthTitle {
+  margin: 0;
+  font-size: 1.15rem;
+  font-weight: 800;
+  letter-spacing: -0.02em;
+}
+
+.monthMeta {
+  margin: 0.25rem 0 0;
+  color: var(--text-muted);
+  font-size: 0.78rem;
+  line-height: 1.4;
+}
+
+.navBtn,
+.todayBtn {
+  min-height: 44px;
+  min-width: 44px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: var(--radius-md);
+  color: var(--text-main);
+  background: rgba(255, 255, 255, 0.06);
+  border: 1px solid var(--glass-border);
+  touch-action: manipulation;
+}
+
+.todayBtn {
+  width: 100%;
+  margin: 0 0 0.75rem;
+  font-size: 0.85rem;
+  font-weight: 700;
+}
+
+.weekdays,
+.grid {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: 0.3rem;
+}
+
+.weekday {
+  text-align: center;
+  font-size: 0.68rem;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--text-muted);
+  padding: 0.2rem 0 0.4rem;
+}
+
+.day {
+  min-height: 3.35rem;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 0.2rem;
+  padding: 0.3rem 0.15rem 0.35rem;
+  border-radius: 0.7rem;
+  border: 1px solid transparent;
+  background: rgba(255, 255, 255, 0.04);
+  color: var(--text-main);
+  touch-action: manipulation;
+}
+
+.dayOutside {
+  opacity: 0.42;
+}
+
+.dayToday {
+  border-color: var(--accent-blue);
+}
+
+.daySelected {
+  background: rgba(99, 102, 241, 0.18);
+  border-color: var(--primary);
+}
+
+.dayNumber {
+  font-size: 0.82rem;
+  font-weight: 700;
+  line-height: 1.2;
+}
+
+.marks {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 0.15rem;
+  min-height: 1rem;
+}
+
+.sessionMark,
+.finishedMark,
+.legendSwatch {
+  min-width: 1rem;
+  height: 1rem;
+  padding: 0 0.22rem;
+  border-radius: 999px;
+  font-size: 0.62rem;
+  font-weight: 800;
+  line-height: 1rem;
+  text-align: center;
+}
+
+.sessionMark {
+  color: #082f49;
+  background: var(--accent-blue);
+}
+
+.finishedMark {
+  color: #1e1b4b;
+  background: #a5b4fc;
+}
+
+.legend {
+  list-style: none;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.85rem;
+  margin: 0.85rem 0 0;
+  padding: 0;
+  color: var(--text-muted);
+  font-size: 0.78rem;
+}
+
+.legend li {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+}
+
+.legendSwatch {
+  min-width: 0.7rem;
+  width: 0.7rem;
+  height: 0.7rem;
+  padding: 0;
+}
+
+.detailHead {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  margin-bottom: 0.75rem;
+}
+
+.detailTitle {
+  margin: 0;
+  font-size: 1.05rem;
+  font-weight: 800;
+}
+
+.todayPill {
+  font-size: 0.7rem;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--accent-blue);
+  border: 1px solid var(--glass-border);
+  border-radius: 999px;
+  padding: 0.2rem 0.55rem;
+}
+
+.emptyDay {
+  margin: 0;
+  color: var(--text-muted);
+  line-height: 1.5;
+}
+
+.detailLists {
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+}
+
+.listTitle {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  margin: 0 0 0.55rem;
+  font-size: 0.82rem;
+  font-weight: 700;
+  color: var(--text-muted);
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+}
+
+.eventList {
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  margin: 0;
+  padding: 0;
+}
+
+.eventBtn {
+  width: 100%;
+  min-height: 44px;
+  display: flex;
+  align-items: center;
+  gap: 0.7rem;
+  padding: 0.45rem 0.55rem;
+  border-radius: var(--radius-md);
+  border: 1px solid var(--glass-border);
+  background: rgba(255, 255, 255, 0.04);
+  color: inherit;
+  text-align: left;
+  touch-action: manipulation;
+}
+
+.eventBtn:disabled {
+  opacity: 0.7;
+  cursor: default;
+}
+
+.eventCover {
+  width: 2.1rem;
+  height: 3.1rem;
+  object-fit: cover;
+  border-radius: 0.3rem;
+  flex: 0 0 auto;
+  background: rgba(255, 255, 255, 0.08);
+}
+
+.eventBody {
+  display: flex;
+  flex-direction: column;
+  gap: 0.15rem;
+  min-width: 0;
+}
+
+.eventTitle {
+  font-weight: 700;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.eventMeta {
+  color: var(--text-muted);
+  font-size: 0.8rem;
+}
+
+@media (min-width: 760px) {
+  .calendarCard,
+  .detailCard {
+    padding: 1.2rem 1.15rem 1.25rem;
+  }
+
+  .day {
+    min-height: 4.4rem;
+    padding: 0.45rem 0.25rem 0.5rem;
+  }
+
+  .dayNumber {
+    font-size: 0.92rem;
+  }
+}
+
+[data-theme="light"] .day {
+  background: rgba(15, 23, 42, 0.04);
+}
+
+[data-theme="light"] .daySelected {
+  background: rgba(99, 102, 241, 0.12);
+}
+
+[data-theme="light"] .navBtn,
+[data-theme="light"] .todayBtn,
+[data-theme="light"] .eventBtn {
+  background: rgba(15, 23, 42, 0.04);
+}
+
+[data-theme="light"] .sessionMark {
+  color: #ffffff;
+}
+
+[data-theme="high-contrast"] .day,
+[data-theme="high-contrast"] .navBtn,
+[data-theme="high-contrast"] .todayBtn,
+[data-theme="high-contrast"] .eventBtn {
+  background: #000000;
+  border-color: #ffffff;
+}
+
+[data-theme="high-contrast"] .sessionMark,
+[data-theme="high-contrast"] .finishedMark {
+  color: #000000;
+  background: #ffeb3b;
+}

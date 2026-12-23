@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useRef } from 'react';
+import LoanReminderPanel from './LoanReminderPanel.tsx';
 import { useBookStore } from '../store/useBookStore.ts';
 import { useReadingSessionStore } from '../store/useReadingSessionStore.ts';
 import { useToast } from './Toast.tsx';
@@ -6,13 +7,12 @@ import type { BookEntry } from '../types.ts';
 import { Trash2, ExternalLink, BookOpen, CheckCircle, Clock, XCircle, Pencil, X, Save, Tag, Share2, Square, Play, MapPin } from 'lucide-react';
 import { generateAmazonLink } from '../utils/amazonLink.ts';
 import { shareBook } from '../utils/shareBook.ts';
-import { getBookCoverSrc } from '../utils/bookPresentation.ts';
+import BookCover from './BookCover.tsx';
 import { getReadingProgressPercent } from '../utils/bookState.ts';
 import { formatPhysicalLocation } from '../utils/physicalLocation.ts';
 import { HighlightedText, SearchMatchLines } from './SearchHighlight.tsx';
 import { formatLentSince, isOnLoan, loanBadgeText } from '../utils/loans.ts';
 import StarRating from './StarRating.tsx';
-import LoanReminderPanel from './LoanReminderPanel.tsx';
 import s from './BookCard.module.css';
 
 export interface BookCardProps {
@@ -301,8 +301,10 @@ const BookCardInner: React.FC<BookCardProps> = ({ book, searchQuery = '', onClic
         <div className={`book-card glass ${s.card}`}>
             <button type="button" className={s.openBtn} onClick={openCard}>
             <span className={s.cardInner}>
-                <img
-                    src={getBookCoverSrc(book.coverImg)}
+                <BookCover
+                    coverImg={book.coverImg}
+                    title={book.title}
+                    author={book.author}
                     alt=""
                     className={s.coverImg}
                     loading="lazy"

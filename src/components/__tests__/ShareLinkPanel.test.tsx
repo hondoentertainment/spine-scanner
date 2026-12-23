@@ -3,6 +3,7 @@ import { fireEvent, render, screen } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import ShareLinkPanel from '../ShareLinkPanel';
 import { useAuthStore } from '../../store/useAuthStore';
+import { useBookStore } from '../../store/useBookStore';
 import {
   createShareLink,
   fetchActiveShare,
@@ -15,6 +16,8 @@ vi.mock('../../sharing/shareClient', () => ({
   fetchActiveShare: vi.fn(async () => null),
   createShareLink: vi.fn(),
   revokeShareLink: vi.fn(),
+  refreshPublishedShareBooks: vi.fn(async () => undefined),
+  revokeAllActiveShares: vi.fn(async () => undefined),
   ShareRequestError: class ShareRequestError extends Error {
     constructor(message: string) {
       super(message);
@@ -37,6 +40,7 @@ describe('ShareLinkPanel', () => {
     create.mockReset();
     revoke.mockReset();
     useAuthStore.setState({ user: null });
+    useBookStore.setState({ books: [], shelves: [] });
   });
 
   it('asks a signed-out reader to sign in', () => {
@@ -77,5 +81,37 @@ describe('ShareLinkPanel', () => {
     expect(revoke).toHaveBeenCalledWith('ada', 'a'.repeat(32));
     expect(screen.queryByLabelText('Share link')).not.toBeInTheDocument();
     vi.unstubAllGlobals();
+  });
+
+  it('lets the owner hide a book from the share panel', async () => {
+    useAuthStore.setState({ user: { id: 'ada' } as never });
+    const dune = {
+      id: 'dune',
+      isbn: '9780441172719',
+      title: 'Dune',
+      author: 'Frank Herbert',
+      pageCount: 412,
+      amazonLink: '',
+      coverImg: '',
+      status: 'read' as const,
+      notes: '',
+      dateAdded: '2026-01-01T00:00:00.000Z',
+      shelfIds: ['sf'],
+    };
+    useBookStore.setState({ books: [dune], shelves: [{ id: 'sf', name: 'Sci-Fi', color: '#6366f1' }] });
+    render(
+      <MemoryRouter>
+        <ShareLinkPanel
+          target="shelf"
+          title="Sci-Fi"
+          shelfId="sf"
+          ownedBooks={[dune]}
+          books={[{ title: 'Dune', author: 'Frank Herbert', coverImg: '' }]}
+        />
+      </MemoryRouter>,
+    );
+    fireEvent.click(await screen.findByRole('switch', { name: 'Hide Dune from shared links' }));
+    expect(useBookStore.getState().books[0]?.hideFromShare).toBe(true);
+    expect(await screen.findByText(/Dune is hidden from shared links/)).toBeInTheDocument();
   });
 });

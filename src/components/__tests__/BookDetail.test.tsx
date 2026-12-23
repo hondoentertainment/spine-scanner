@@ -1,11 +1,19 @@
 import React from 'react';
 import { describe, it, expect, beforeEach, vi } from 'vitest';
-import { render, screen, fireEvent, act } from '@testing-library/react';
+import { render, screen, fireEvent, act, waitFor } from '@testing-library/react';
 import BookDetail from '../BookDetail';
 import { ToastProvider } from '../Toast';
 import { useBookStore } from '../../store/useBookStore';
 import type { BookEntry, Shelf } from '../../types';
 import { formatLocaleDate } from '../../utils/formatDate';
+
+vi.mock('../../utils/coverPhoto.ts', async () => {
+  const actual = await vi.importActual<typeof import('../../utils/coverPhoto.ts')>('../../utils/coverPhoto.ts');
+  return {
+    ...actual,
+    coverPhotoFromFile: vi.fn(async () => 'data:image/jpeg;base64,owncopy'),
+  };
+});
 
 /* ================================================================
  *  Helpers
@@ -78,6 +86,17 @@ describe('BookDetail', () => {
   });
 
   describe('display', () => {
+    it('toggles hide from shared links', () => {
+      const book = makeBook();
+      useBookStore.setState({ books: [book] });
+      renderWithToast(<BookDetail book={book} onClose={vi.fn()} />);
+      const toggle = screen.getByRole('switch', { name: 'Hide 1984 from shared links' });
+      expect(toggle).toHaveAttribute('aria-checked', 'false');
+      fireEvent.click(toggle);
+      expect(useBookStore.getState().books[0]?.hideFromShare).toBe(true);
+      expect(screen.getByRole('switch', { name: 'Hide 1984 from shared links' })).toHaveAttribute('aria-checked', 'true');
+    });
+
     it('shows book title and author', () => {
       const book = makeBook();
       useBookStore.setState({ books: [book] });
@@ -85,6 +104,18 @@ describe('BookDetail', () => {
 
       expect(screen.getByText('1984')).toBeInTheDocument();
       expect(screen.getByText('George Orwell')).toBeInTheDocument();
+    });
+
+    it('shows a cloth placeholder when the book has no cover image', () => {
+      const book = makeBook({ coverImg: '' });
+      useBookStore.setState({ books: [book] });
+      renderWithToast(<BookDetail book={book} onClose={vi.fn()} />);
+
+      const placeholder = screen.getByRole('img', { name: '1984' });
+      expect(placeholder).toHaveAttribute('data-cloth-cover', 'true');
+      const svg = decodeURIComponent(placeholder.getAttribute('src') ?? '');
+      expect(svg).toContain('1984');
+      expect(svg).toContain('George Orwell');
     });
 
     it('shows ISBN and page count', () => {
@@ -225,6 +256,31 @@ describe('BookDetail', () => {
 
       expect(useBookStore.getState().books[0].title).toBe('1984');
       expect(screen.getByText('1984')).toBeInTheDocument();
+    });
+
+    it('saves a photographed cover on the book and keeps it after remount', async () => {
+      const book = makeBook({ coverImg: '' });
+      useBookStore.setState({ books: [book] });
+      const { unmount } = renderWithToast(<BookDetail book={book} onClose={vi.fn()} />);
+
+      const file = new File(['cover-bytes'], 'copy.jpg', { type: 'image/jpeg' });
+      const input = screen.getByLabelText("Upload a photo of this book's cover");
+      await act(async () => {
+        fireEvent.change(input, { target: { files: [file] } });
+      });
+
+      await waitFor(() => {
+        expect(useBookStore.getState().books[0].coverImg).toBe('data:image/jpeg;base64,owncopy');
+      });
+      expect(useBookStore.getState().books[0].userEditedFields?.coverImg).toBe(true);
+
+      const stored = localStorage.getItem('spine-scanner-storage');
+      expect(stored).toContain('data:image/jpeg;base64,owncopy');
+
+      unmount();
+      const saved = useBookStore.getState().books[0];
+      renderWithToast(<BookDetail book={saved} onClose={vi.fn()} />);
+      expect(screen.getByRole('img', { name: '1984' })).toHaveAttribute('src', 'data:image/jpeg;base64,owncopy');
     });
 
     it('saves on Enter key', () => {

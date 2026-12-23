@@ -23,8 +23,20 @@ describe('bookPresentation', () => {
     expect(getBookCoverSrc(undefined)).toBe(FALLBACK_COVER_DATA_URL);
   });
 
+  it('prints the title and author on the fallback cover when they are known', () => {
+    const src = getBookCoverSrc('', 'Kindred', 'Octavia E. Butler');
+    const svg = decodeURIComponent(src);
+    expect(src).not.toBe(FALLBACK_COVER_DATA_URL);
+    expect(svg).toContain('Kindred');
+    expect(svg).toContain('Octavia');
+  });
+
   it('keeps a real cover url when present', () => {
     expect(getBookCoverSrc('https://example.com/cover.jpg')).toBe('https://example.com/cover.jpg');
+  });
+
+  it('keeps a photographed cover data URL', () => {
+    expect(getBookCoverSrc('data:image/jpeg;base64,abc', 'Kindred', 'Octavia E. Butler')).toBe('data:image/jpeg;base64,abc');
   });
 
   it('summarizes reading progress and recent books', () => {

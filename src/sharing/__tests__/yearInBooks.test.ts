@@ -106,6 +106,7 @@ describe('getYearInBooksStats', () => {
       book({ id: 'd', coverImg: '' }),
     ]);
     expect(srcs).toHaveLength(3);
-    expect(srcs.every((src) => src === FALLBACK_COVER_DATA_URL)).toBe(true);
+    expect(srcs.every((src) => src.startsWith('data:image/svg+xml'))).toBe(true);
+    expect(decodeURIComponent(srcs[0])).toContain('1984');
   });
 });

@@ -8,8 +8,11 @@ import { useBookLookup } from '../hooks/useBookLookup.ts';
 import type { BookEntry, UserEditedFields } from '../types.ts';
 import { METADATA_SOURCE_LABEL } from '../types.ts';
 import { generateAmazonLink } from '../utils/amazonLink.ts';
-import { getBookCoverSrc } from '../utils/bookPresentation.ts';
+import BookCover from './BookCover.tsx';
+import CoverPhotoControls from './CoverPhotoControls.tsx';
 import { shareBook } from '../utils/shareBook.ts';
+import HideFromShareSwitch from './HideFromShareSwitch.tsx';
+import { applyShareHideChange } from '../sharing/shareHide.ts';
 import { isBookPhotoOnly } from '../utils/libraryUtils.ts';
 import { getReadingProgressPercent } from '../utils/bookState.ts';
 import { formatLocaleDate } from '../utils/formatDate.ts';
@@ -98,6 +101,7 @@ const BookDetail: React.FC<BookDetailProps> = ({ book, onClose }) => {
   const bookShelfIds = book.shelfIds || [];
   const bookShelves = shelves.filter((s) => bookShelfIds.includes(s.id));
   const availableShelves = shelves.filter((s) => !bookShelfIds.includes(s.id));
+  const liveBook = storedBook ?? book;
   const progressPercent = getReadingProgressPercent(book);
   const progressValue = book.pagesFinished || 0;
 
@@ -238,6 +242,26 @@ const BookDetail: React.FC<BookDetailProps> = ({ book, onClose }) => {
     }
   };
 
+  const persistCoverPhoto = (coverImg: string) => {
+    updateBook(book.id, {
+      coverImg,
+      userEditedFields: { ...(book.userEditedFields ?? {}), coverImg: true },
+    });
+    setDraft((current) => ({ ...current, coverImg }));
+    toast('Cover photo saved on this device', 'success');
+  };
+
+  const clearOwnCoverPhoto = () => {
+    const edited = { ...(book.userEditedFields ?? {}) };
+    delete edited.coverImg;
+    updateBook(book.id, {
+      coverImg: '',
+      userEditedFields: edited,
+    });
+    setDraft((current) => ({ ...current, coverImg: '' }));
+    toast('Cover photo removed', 'info');
+  };
+
   const handleCancel = () => setEditing(false);
 
   const handleRemove = async () => {
@@ -290,8 +314,10 @@ const BookDetail: React.FC<BookDetailProps> = ({ book, onClose }) => {
         <div ref={scrollBodyRef} className={styles.scrollBody}>
           {editing ? (
             <div className={styles.editTop}>
-              <img
-                src={getBookCoverSrc(book.coverImg)}
+              <BookCover
+                coverImg={draft.coverImg || book.coverImg}
+                title={draft.title || book.title}
+                author={draft.author || book.author}
                 alt=""
                 className={styles.coverSmall}
               />
@@ -380,11 +406,17 @@ const BookDetail: React.FC<BookDetailProps> = ({ book, onClose }) => {
                     placeholder="2"
                   />
                 </fieldset>
+                <CoverPhotoControls
+                  coverImg={draft.coverImg || book.coverImg}
+                  onCoverPhoto={persistCoverPhoto}
+                  onClearOwnPhoto={clearOwnCoverPhoto}
+                  onError={(message) => toast(message, 'error')}
+                />
                 <label className={styles.label}>Cover URL</label>
                 <input
                   className={styles.input}
                   type="url"
-                  value={draft.coverImg}
+                  value={draft.coverImg.startsWith('data:') ? '' : draft.coverImg}
                   onChange={(e) => setDraft({ ...draft, coverImg: e.target.value })}
                   placeholder="https://..."
                 />
@@ -424,10 +456,18 @@ const BookDetail: React.FC<BookDetailProps> = ({ book, onClose }) => {
                 </p>
               )}
               <div className={styles.coverHero}>
-                <img
-                  src={getBookCoverSrc(book.coverImg)}
+                <BookCover
+                  coverImg={book.coverImg}
+                  title={book.title}
+                  author={book.author}
                   alt={book.title}
                   className={styles.coverHeroImg}
+                />
+                <CoverPhotoControls
+                  coverImg={book.coverImg}
+                  onCoverPhoto={persistCoverPhoto}
+                  onClearOwnPhoto={clearOwnCoverPhoto}
+                  onError={(message) => toast(message, 'error')}
                 />
               </div>
               <div className={styles.metaBelow}>
@@ -469,6 +509,17 @@ const BookDetail: React.FC<BookDetailProps> = ({ book, onClose }) => {
                     {progressValue} of {book.pageCount} pages ({progressPercent}%)
                   </p>
                 )}
+                <div className={styles.hideShare}>
+                  <HideFromShareSwitch
+                    title={liveBook.title}
+                    hidden={liveBook.hideFromShare === true}
+                    onChange={(hidden) => {
+                      void applyShareHideChange({ hidden, ownedBook: liveBook }).then((result) => {
+                        if (result.message) toast(result.message, result.revoked ? 'warning' : 'error');
+                      });
+                    }}
+                  />
+                </div>
                 <div className={styles.linkRow}>
                   {generateAmazonLink(book.isbn) && (
                     <a

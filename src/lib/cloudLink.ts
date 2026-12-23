@@ -19,6 +19,18 @@ export function setCloudLinkDecision(userId: string, decision: CloudLinkDecision
   }
 }
 
+/** Drop the stored merge choice for one account after that account is deleted. */
+export function clearCloudLinkDecision(userId: string): void {
+  const all = readAll();
+  if (!(userId in all)) return;
+  delete all[userId];
+  try {
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(all));
+  } catch {
+    // Private mode can reject writes.
+  }
+}
+
 /**
  * First sign-in with books already on the device should ask before merging.
  * `later` keeps the device copy and skips the automatic push.

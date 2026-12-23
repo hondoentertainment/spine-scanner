@@ -14,10 +14,15 @@ import { readBackupReminder } from '../../utils/backupReminder';
 import type { BookEntry } from '../../types';
 
 const supabaseConfig = vi.hoisted(() => ({ configured: false }));
+const deleteOwnAccount = vi.hoisted(() => vi.fn());
 
 vi.mock('../../lib/supabase.ts', () => ({
   supabase: null,
   isSupabaseConfigured: () => supabaseConfig.configured,
+}));
+
+vi.mock('../../lib/deleteOwnAccount.ts', () => ({
+  deleteOwnAccount: (...args: unknown[]) => deleteOwnAccount(...args),
 }));
 
 const navigate = vi.fn();
@@ -62,6 +67,8 @@ describe('ProfileSettings', () => {
   beforeEach(() => {
     navigate.mockReset();
     supabaseConfig.configured = false;
+    deleteOwnAccount.mockReset();
+    deleteOwnAccount.mockResolvedValue({ ok: true });
     localStorage.clear();
     useBookStore.setState({ books: [], shelves: [] });
     useAuthStore.setState({
@@ -382,6 +389,8 @@ describe('ProfileSettings', () => {
 
   it('navigates to import/export and downloads account + diagnostics files', async () => {
     renderProfile();
+    fireEvent.click(screen.getByRole('button', { name: /Open reading calendar/ }));
+    expect(navigate).toHaveBeenCalledWith('/calendar');
     fireEvent.click(screen.getByRole('button', { name: /Import & export/ }));
     expect(navigate).toHaveBeenCalledWith('/data');
     fireEvent.click(screen.getByRole('button', { name: 'Import from Goodreads or StoryGraph' }));
@@ -402,6 +411,103 @@ describe('ProfileSettings', () => {
     fireEvent.click(screen.getByRole('button', { name: /Delete all my data/ }));
     fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
     expect(screen.queryByText('All data deleted')).not.toBeInTheDocument();
+  });
+
+  it('hides account deletion until a user is signed in', () => {
+    renderProfile();
+    expect(screen.queryByRole('button', { name: 'Delete account' })).not.toBeInTheDocument();
+    expect(screen.getByText(/Clear all local data removes books/)).toBeInTheDocument();
+  });
+
+  it('requires confirmation before deleting the signed-in account', async () => {
+    const signOut = vi.fn();
+    useAuthStore.setState({
+      user: { id: 'u1', email: 'reader@example.com' } as never,
+      signOut,
+    });
+    useBookStore.setState({ books: [makeBook()], shelves: [] });
+    renderProfile();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Delete account' }));
+    expect(screen.getByRole('heading', { name: 'Delete this account?' })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+    expect(deleteOwnAccount).not.toHaveBeenCalled();
+    expect(signOut).not.toHaveBeenCalled();
+    expect(useBookStore.getState().books).toHaveLength(1);
+  });
+
+  it('deletes the signed-in account only after confirmation, then clears local data and signs out', async () => {
+    const signOut = vi.fn().mockResolvedValue(undefined);
+    const reload = vi.fn();
+    vi.stubGlobal('location', { ...window.location, reload });
+    useAuthStore.setState({
+      user: { id: 'u1', email: 'reader@example.com' } as never,
+      signOut,
+    });
+    useBookStore.setState({
+      books: [makeBook()],
+      shelves: [],
+      ownerId: 'u1',
+      librariesByAccount: {
+        other: { books: [makeBook({ id: 'other-book', title: 'Other account' })], shelves: [] },
+      },
+    });
+    renderProfile();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Delete account' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Delete my account' }));
+
+    expect(await screen.findByText('Account deleted')).toBeInTheDocument();
+    expect(deleteOwnAccount).toHaveBeenCalledOnce();
+    expect(deleteOwnAccount).toHaveBeenCalledWith('u1');
+    expect(signOut).toHaveBeenCalledOnce();
+    expect(useBookStore.getState().books).toEqual([]);
+    expect(useBookStore.getState().librariesByAccount.other?.books[0]?.title).toBe('Other account');
+  });
+
+  it('does not delete if the signed-in account changed during confirmation', async () => {
+    const signOut = vi.fn();
+    useAuthStore.setState({
+      user: { id: 'u1', email: 'reader@example.com' } as never,
+      signOut,
+    });
+    useBookStore.setState({ books: [makeBook()], shelves: [] });
+    renderProfile();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Delete account' }));
+    useAuthStore.setState({
+      user: { id: 'u2', email: 'other@example.com' } as never,
+      signOut,
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Delete my account' }));
+
+    expect(await screen.findByText('The signed-in account changed. Confirm deletion again. Your account was not deleted.')).toBeInTheDocument();
+    expect(deleteOwnAccount).not.toHaveBeenCalled();
+    expect(signOut).not.toHaveBeenCalled();
+    expect(useBookStore.getState().books).toHaveLength(1);
+  });
+
+  it('does not sign out or clear local data when account deletion fails', async () => {
+    const signOut = vi.fn();
+    deleteOwnAccount.mockResolvedValue({
+      ok: false,
+      code: 'unavailable',
+      message: 'Account deletion is not available on this server yet. Your account was not deleted.',
+    });
+    useAuthStore.setState({
+      user: { id: 'u1', email: 'reader@example.com' } as never,
+      signOut,
+    });
+    useBookStore.setState({ books: [makeBook()], shelves: [] });
+    renderProfile();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Delete account' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Delete my account' }));
+
+    expect(await screen.findByText('Account deletion is not available on this server yet. Your account was not deleted.')).toBeInTheDocument();
+    expect(signOut).not.toHaveBeenCalled();
+    expect(useBookStore.getState().books).toHaveLength(1);
+    expect(screen.queryByText('Account deleted')).not.toBeInTheDocument();
   });
 
   it('renders scan statistics with green, amber, and red success rates', () => {

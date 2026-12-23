@@ -125,6 +125,16 @@ describe('LibraryList', () => {
     expect(screen.getByText('Overdue')).toBeInTheDocument();
   });
 
+  it('shows cloth placeholder covers for books without cover art', () => {
+    useBookStore.setState({
+      books: [makeBook({ id: 'no-cover', title: 'Kindred', author: 'Octavia E. Butler', coverImg: '' })],
+    });
+    renderLibraryList(<LibraryList />);
+    const placeholders = document.querySelectorAll('img[data-cloth-cover="true"]');
+    expect(placeholders.length).toBeGreaterThan(0);
+    expect(decodeURIComponent(placeholders[0]?.getAttribute('src') ?? '')).toContain('Kindred');
+  });
+
   it('shows a compact library summary and explains needs review', () => {
     useBookStore.setState({
       books: [makeBook({ needsReview: true, title: 'Check me' })],

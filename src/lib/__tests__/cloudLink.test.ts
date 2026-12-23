@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it } from 'vitest';
-import { getCloudLinkDecision, setCloudLinkDecision, shouldOfferLocalMerge } from '../cloudLink';
+import { clearCloudLinkDecision, getCloudLinkDecision, setCloudLinkDecision, shouldOfferLocalMerge } from '../cloudLink';
 
 describe('cloudLink', () => {
   beforeEach(() => {
@@ -20,6 +20,14 @@ describe('cloudLink', () => {
     expect(getCloudLinkDecision('user-a')).toBe('later');
     expect(getCloudLinkDecision('user-b')).toBe('merged');
     expect(getCloudLinkDecision('user-c')).toBeNull();
+  });
+
+  it('clears the stored choice for one deleted account', () => {
+    setCloudLinkDecision('user-a', 'later');
+    setCloudLinkDecision('user-b', 'merged');
+    clearCloudLinkDecision('user-a');
+    expect(getCloudLinkDecision('user-a')).toBeNull();
+    expect(getCloudLinkDecision('user-b')).toBe('merged');
   });
 
   it('ignores a corrupt stored value', () => {

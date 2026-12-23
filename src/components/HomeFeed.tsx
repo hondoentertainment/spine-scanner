@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { BookOpen, Library, ScanLine, Sparkles, Clock, Target, Cloud, Inbox, BarChart3, Download, Share2 } from 'lucide-react';
+import { BookOpen, Library, ScanLine, Sparkles, Clock, Target, Cloud, Inbox, BarChart3, Download, Share2, CalendarDays } from 'lucide-react';
 import { useBookStore } from '../store/useBookStore.ts';
 import { useProfileStore } from '../store/useProfileStore.ts';
 import { useAuthStore } from '../store/useAuthStore.ts';
@@ -8,12 +8,14 @@ import { useSyncQueue } from '../store/useSyncQueue.ts';
 import { loadRecommendations, peekRecommendations } from '../recommendations/engine.ts';
 import { countsTowardShelf } from '../recommendations/rank.ts';
 import type { BookRecommendation } from '../recommendations/types.ts';
-import { getBookCoverSrc, getLibraryInsights } from '../utils/bookPresentation.ts';
+import { getLibraryInsights } from '../utils/bookPresentation.ts';
+import BookCover from './BookCover.tsx';
 import { formatLocaleDate } from '../utils/formatDate.ts';
 import { formatRelativeTime } from '../utils/formatRelativeTime.ts';
 import { pluralize } from '../utils/plural.ts';
 import BackupReminder from './BackupReminder.tsx';
 import ReadNextFromShelf from './ReadNextFromShelf.tsx';
+import ReadingPersonaCard from './ReadingPersonaCard.tsx';
 import { formatLoanDue, isLoanDueSoon, isLoanOverdue, isOnLoan } from '../utils/loans.ts';
 import { getYearInBooksStats, type YearInBooksStats } from '../sharing/yearInBooks.ts';
 import {
@@ -267,8 +269,13 @@ export default function HomeFeed() {
             <button type="button" className={`glass ${s.secondary}`} onClick={() => navigate('/data#catalog-import')}>
               Import from Goodreads or StoryGraph
             </button>
+            <button type="button" className={`glass ${s.secondary}`} onClick={() => navigate('/calendar')}>
+              <CalendarDays size={18} aria-hidden />
+              Reading calendar
+            </button>
           </div>
         </section>
+        <ReadingPersonaCard books={books} shelves={shelves} />
       </div>
     );
   }
@@ -343,8 +350,10 @@ export default function HomeFeed() {
                   className={`glass ${s.feedCard}`}
                   onClick={() => navigate(`/library?isbn=${encodeURIComponent(book.isbn)}`)}
                 >
-                  <img
-                    src={getBookCoverSrc(book.coverImg)}
+                  <BookCover
+                    coverImg={book.coverImg}
+                    title={book.title}
+                    author={book.author}
                     alt=""
                     className={s.feedCover}
                     loading="lazy"
@@ -383,8 +392,10 @@ export default function HomeFeed() {
                 onClick={() => navigate(`/library?isbn=${encodeURIComponent(book.isbn)}`)}
               >
                 <span className={s.storyImgWrap}>
-                  <img
-                    src={getBookCoverSrc(book.coverImg)}
+                  <BookCover
+                    coverImg={book.coverImg}
+                    title={book.title}
+                    author={book.author}
                     alt=""
                     className={s.storyImg}
                     loading="lazy"
@@ -450,6 +461,17 @@ export default function HomeFeed() {
           </button>
         </div>
       )}
+      <section className={`glass ${s.discover}`} aria-label="Reading calendar">
+        <div className={s.discoverTop}>
+          <div className={s.discoverBody}>
+            <strong>Reading calendar</strong>
+            <span>See sessions and finished books on a month view, then step through earlier months.</span>
+          </div>
+          <button type="button" className={s.discoverBtn} onClick={() => navigate('/calendar')}>
+            Open calendar
+          </button>
+        </div>
+      </section>
       <section className={`glass ${s.stats}`} aria-label="Library snapshot">
         <div className={s.stat}>
           <span className={s.statValue}>{insights.totalBooks}</span>
@@ -485,7 +507,7 @@ export default function HomeFeed() {
                     className={`glass ${s.suggestionCard}`}
                     onClick={() => navigate('/recommendations')}
                   >
-                    <img src={getBookCoverSrc(suggestion.coverImg)} alt="" className={s.suggestionCover} loading="lazy" decoding="async" />
+                    <BookCover coverImg={suggestion.coverImg} title={suggestion.title} author={suggestion.author} alt="" className={s.suggestionCover} loading="lazy" decoding="async" />
                     <div>
                       <span className={s.suggestionReason}>{suggestion.reason}</span>
                       <span className={s.suggestionTitle}>{suggestion.title}</span>
@@ -568,6 +590,7 @@ export default function HomeFeed() {
           </button>
         </section>
       )}
+      <ReadingPersonaCard books={books} shelves={shelves} />
       {yearStats.booksRead > 0 && (
         <section className={`glass ${s.yearStats}`} aria-label="Your reading year">
           <div className={s.sectionHead}>

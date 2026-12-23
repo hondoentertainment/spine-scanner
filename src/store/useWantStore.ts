@@ -13,6 +13,7 @@ import type { BookEntry } from '../types.ts';
 interface WantStore extends WantAccountState {
   addWanted: (draft: WantDraft, library: Array<Pick<BookEntry, 'title' | 'author' | 'isbn'>>) => 'added' | 'owned' | 'wanted' | 'invalid';
   removeWanted: (id: string) => void;
+  setWantedHidden: (id: string, hideFromShare: boolean) => void;
   claimOwner: (userId: string | null) => void;
 }
 
@@ -34,6 +35,13 @@ export const useWantStore = create<WantStore>()(
       },
       removeWanted: (id) => {
         const items = removeWantedBook(get().items, id);
+        set({ items });
+        queueWantSync();
+      },
+      setWantedHidden: (id, hideFromShare) => {
+        const items = get().items.map((item) => (
+          item.id === id ? { ...item, hideFromShare } : item
+        ));
         set({ items });
         queueWantSync();
       },

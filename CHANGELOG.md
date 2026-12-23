@@ -57,6 +57,11 @@
 
 - **Pull down on a phone.** At the top of the library, a downward pull shows a refresh indicator. Signed in, that runs the same cloud sync as the header. Signed out, it reloads the books saved on this device and says whether that worked. A mouse or a desktop pointer does nothing, and scrolling the list is left alone.
 
+### Reading persona
+
+- **A portrait of the reader.** Home shows a reading persona drawn from the books on this device, such as The Curious Humanist. Subject tags come from the same lookups the shelf suggestions already cache. An empty shelf shows The Open Shelf. A shelf of one or two books still gets a card, with a note that the portrait will sharpen.
+- **Share the persona.** The card can make a picture of the persona, in the same share-or-download flow as Year in Books. Phones that can share a file open the share sheet. Every other browser downloads the PNG. Nothing is uploaded.
+
 ### Want to read and public share links
 
 - **Want to read.** A list of books you do not own yet. Add one by title search, ISBN, or from shelf recommendations. When you get the copy, move it into your library.
@@ -64,11 +69,21 @@
 - **Opening a share link.** Visitors and link previews get that page instead of an error. The shared page shows a cover grid, with a list view if you want it, and a title-and-author cover when a book has no image. Save to Want to Read copies a title into your own list once, then shows Saved.
 - **Database.** `supabase/migrations/010_want_to_read_and_share_links.sql` adds the tables, owner-only writes, and the public read function. It has to be applied before cloud links work. The app keeps the list on the device until then.
 
+### Hide books from shared links
+
+- **Hide from shared links.** Each library book and want-to-read title has a switch that keeps it off public share pages. The public read omits those books on the server, including link previews. Existing links keep working if the database update is not applied yet. If a book is marked hidden before that update, the public link is turned off rather than left showing the hidden title.
+- **Database.** `supabase/migrations/013_hide_books_from_share.sql` adds the hide flag and updates the public share read. It is not applied to production from this change.
+
 ### Offline scan queue
 
 - **A scan in a bookstore still lands.** When the lookup cannot reach the network, the ISBN and the captured photo stay on the device. They are added automatically when the connection returns, including after the app was closed.
 - **Retries.** A failed sync waits, then tries again with a longer pause. After several failures it stays in the list so you can retry or discard it.
 - **No second copy.** Syncing the queue skips a book that is already on the shelf, and a second scan of the same ISBN does not create another waiting row.
+
+### Book covers
+
+- **Cloth placeholders.** A book without cover art shows a cloth-bound board with its title and author, instead of one generic icon. The same board appears in the library, on Home, in book details, and on Want to Read.
+- **A photo of your copy.** On a book's details you can photograph the cover or upload a picture of the copy you own. The photo is shrunk and kept with the library on this device. If you are signed in, it syncs with the rest of the book record. Catalog refreshes leave a cover you chose alone.
 
 ### Scan without a camera
 
@@ -76,10 +91,19 @@
 - **Add a photo from the library.** Choose a picture of a book or a shelf. It goes through the same text reading as a live scan. Try the camera again after allowing it.
 - **iPhone Safari.** The preview stays inline, muted, and playing, including after you leave the scanner and come back.
 
+### Account deletion
+
+- **Delete your account in the app.** A signed-in user can remove their own account and its cloud library from Profile after confirming. The server deletes only the signed-in user. After a successful deletion, this device clears that account’s local copy and signs out. If the server cannot delete the account, the app stays signed in and does not report success.
+- **Database.** `supabase/migrations/012_delete_own_account.sql` adds the self-only deletion function. Until it is applied, Profile keeps the rest of the app working and says the account was not deleted.
+
 ### Library export
 
 - **Spine Scanner CSV.** Library and Profile, next to Import from Goodreads or StoryGraph, download every book. The file includes the room, case, and shelf, loan status, the date each book was added, which fields were edited by hand, and the named shelves those books belong to. The same file imports back with those fields intact, including the shelves and the locks that keep a metadata refresh from overwriting a correction.
 - **Goodreads CSV.** The download uses Goodreads columns, exclusive shelves, and `YYYY/MM/DD` dates, with a UTF-8 mark so Excel keeps accents and other scripts. Goodreads and StoryGraph can import it, and so can Spine Scanner. Commas, quotes, and line breaks stay inside the field they belong to.
+
+### Reading calendar
+
+- **A month view in the app.** Home and Profile open a calendar of reading sessions and finished books. Each day shows how many sessions you logged and which books you finished. Previous and next move between months. The existing `.ics` export is unchanged.
 
 ### ISBN barcode fallback
 
