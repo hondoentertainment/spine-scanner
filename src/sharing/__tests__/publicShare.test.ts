@@ -19,6 +19,33 @@ describe('public share projection', () => {
     expect(safeCoverUrl('not a url')).toBe('');
   });
 
+  it('leaves hidden books out of the public projection', () => {
+    expect(toPublicBooks([
+      { title: 'Dune', author: 'Frank Herbert', coverImg: 'https://covers.example/dune.jpg' },
+      { title: 'Hidden Shelf Title', author: 'Private Author', coverImg: '', hideFromShare: true },
+    ])).toEqual([{
+      title: 'Dune',
+      author: 'Frank Herbert',
+      coverImg: 'https://covers.example/dune.jpg',
+    }]);
+    const parsed = parsePublicShare({
+      found: true,
+      kind: 'shelf',
+      title: 'Sci-Fi',
+      books: [
+        { title: 'Dune', author: 'Frank Herbert', coverImg: 'https://covers.example/dune.jpg' },
+        { title: 'Hidden Shelf Title', author: 'Private Author', coverImg: '', hideFromShare: true },
+        { title: 'Also Hidden', author: 'Private Author', coverImg: '', hide_from_share: true },
+      ],
+    });
+    expect(parsed).toMatchObject({
+      found: true,
+      books: [{ title: 'Dune', author: 'Frank Herbert', coverImg: 'https://covers.example/dune.jpg' }],
+    });
+    expect(JSON.stringify(parsed)).not.toContain('Hidden Shelf Title');
+    expect(JSON.stringify(parsed)).not.toContain('Also Hidden');
+  });
+
   it('copies only title, author, and cover', () => {
     const [book] = toPublicBooks([{
       title: ' Dune ',

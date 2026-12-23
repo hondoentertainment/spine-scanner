@@ -126,6 +126,7 @@
 .card,
 .result {
   display: flex;
+  flex-wrap: wrap;
   gap: 0.85rem;
   align-items: center;
 }
@@ -197,4 +198,102 @@
   height: 1px;
   overflow: hidden;
   clip: rect(0 0 0 0);
+}
+
+.hideList {
+  list-style: none;
+  margin: 0.85rem 0 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.65rem;
+}
+
+.hideRow {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.65rem 0.85rem;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0.7rem 0.8rem;
+  border: 1px solid var(--glass-border);
+  border-radius: var(--radius-md);
+  background: rgba(255, 255, 255, 0.04);
+}
+
+.hideMeta {
+  min-width: 0;
+  flex: 1 1 10rem;
+}
+
+.hideSwitch {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.55rem 0.75rem;
+  width: 100%;
+}
+
+.hideSwitchLabel {
+  color: var(--text-muted);
+  font-size: 0.88rem;
+  font-weight: 600;
+}
+
+.hideSwitchBtn {
+  min-height: 44px;
+  min-width: 7.5rem;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.35rem 0.7rem 0.35rem 0.4rem;
+  border-radius: 999px;
+  border: 1px solid var(--glass-border);
+  background: rgba(255, 255, 255, 0.06);
+  color: var(--text-main);
+  font: inherit;
+  font-weight: 700;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+
+.hideSwitchOn {
+  background: linear-gradient(135deg, var(--accent-blue), var(--primary));
+  border-color: transparent;
+  color: white;
+}
+
+.hideSwitchThumb {
+  width: 1.35rem;
+  height: 1.35rem;
+  border-radius: 999px;
+  background: var(--text-main);
+  flex: none;
+}
+
+.hideSwitchOn .hideSwitchThumb {
+  background: white;
+  margin-left: auto;
+}
+
+.hideSwitchOn .hideSwitchState {
+  order: -1;
+}
+
+.hideSwitchBtn:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+@media (max-width: 640px) {
+  .hideRow,
+  .hideSwitch {
+    align-items: stretch;
+  }
+
+  .hideSwitchBtn {
+    width: 100%;
+    justify-content: center;
+  }
 }

@@ -16,6 +16,8 @@ export interface WantedBook {
   seriesName: string;
   source: WantSource;
   addedAt: string;
+  /** When true, a public want-to-read share omits this book. */
+  hideFromShare?: boolean;
 }
 
 export interface WantAccountState {
@@ -103,6 +105,7 @@ export function toLibraryBook(item: WantedBook, now = new Date()): BookEntry {
     shelfIds: [],
     ...(item.seriesName ? { seriesName: item.seriesName } : {}),
     ...(photo ? { needsReview: true, reviewReason: 'Moved from your want-to-read list without an ISBN.' } : {}),
+    ...(item.hideFromShare ? { hideFromShare: true } : {}),
   };
 }
 

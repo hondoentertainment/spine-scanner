@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+### Hide books from shared links
+
+- **Hide from shared links.** Each library book and want-to-read title has a switch that keeps it off public share pages. The public read omits those books on the server, including link previews. Existing links keep working if the database update is not applied yet. If a book is marked hidden before that update, the public link is turned off rather than left showing the hidden title.
+- **Database.** `supabase/migrations/013_hide_books_from_share.sql` adds the hide flag and updates the public share read. It is not applied to production from this change.
+
 ### Year in books image
 
 - **Share the year.** On Home, the year-in-books card can make a picture of the year: the book count, pages, busiest month, and a few covers. Phones that can share a file open the share sheet. Every other browser downloads the PNG.

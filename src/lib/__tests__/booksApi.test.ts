@@ -73,6 +73,31 @@ describe('upsertUserBook', () => {
     expect(third.title).toBe('Test Book');
   });
 
+  it('retries without hide_from_share when nothing is hidden, and refuses to drop a hidden book', async () => {
+    const missing = {
+      code: 'PGRST204',
+      message: "Could not find the 'hide_from_share' column of 'books' in the schema cache",
+    };
+    const upsertVisible = vi.fn()
+      .mockResolvedValueOnce({ error: missing })
+      .mockResolvedValueOnce({ error: null });
+    const visibleClient = {
+      from: vi.fn(() => ({ upsert: upsertVisible })),
+    } as unknown as SupabaseClient;
+    await expect(upsertUserBook(visibleClient, 'user-1', book)).resolves.toBeNull();
+    const retried = (upsertVisible.mock.calls[1] as [Array<Record<string, unknown>>])[0][0];
+    expect(retried.hide_from_share).toBeUndefined();
+
+    const upsertHidden = vi.fn().mockResolvedValue({ error: missing });
+    const hiddenClient = {
+      from: vi.fn(() => ({ upsert: upsertHidden })),
+    } as unknown as SupabaseClient;
+    await expect(upsertUserBook(hiddenClient, 'user-1', { ...book, hideFromShare: true })).resolves.toEqual({
+      message: missing.message,
+    });
+    expect(upsertHidden).toHaveBeenCalledTimes(1);
+  });
+
   it('returns the provider error message', async () => {
     const client = {
       from: () => ({

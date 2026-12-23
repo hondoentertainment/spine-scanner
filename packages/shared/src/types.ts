@@ -60,6 +60,11 @@ export interface BookEntry {
   locationCase?: string;
   /** Shelf number or label within the case. Empty when unassigned. */
   locationShelf?: string;
+  /**
+   * When true, public share links omit this book.
+   * Missing on older libraries means the book is still shared.
+   */
+  hideFromShare?: boolean;
 }
 
 export interface BookLoan {

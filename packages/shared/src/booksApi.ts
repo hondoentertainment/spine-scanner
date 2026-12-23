@@ -31,6 +31,7 @@ interface BookRow {
   location_room?: string | null;
   location_case?: string | null;
   location_shelf?: string | null;
+  hide_from_share?: boolean | null;
   updated_at: string;
 }
 
@@ -98,6 +99,7 @@ export function toBookEntry(row: BookRow): BookEntry {
     locationRoom: cleanLocation(row.location_room),
     locationCase: cleanLocation(row.location_case),
     locationShelf: cleanLocation(row.location_shelf),
+    ...(row.hide_from_share ? { hideFromShare: true } : {}),
   });
 }
 
@@ -130,6 +132,7 @@ export function toBookRow(book: BookEntry, userId: string): Omit<BookRow, 'updat
     location_room: cleanLocation(book.locationRoom),
     location_case: cleanLocation(book.locationCase),
     location_shelf: cleanLocation(book.locationShelf),
+    hide_from_share: book.hideFromShare === true,
   };
 }
 
@@ -152,6 +155,7 @@ const OPTIONAL_BOOK_COLUMN_GROUPS = [
   ['loan'],
   ['loan_ledger'],
   ['location_room', 'location_case', 'location_shelf'],
+  ['hide_from_share'],
 ] as const;
 
 function schemaErrorMessage(error: unknown): { message: string; schemaMiss: boolean } {
@@ -213,6 +217,16 @@ function warnForMissingColumns(missing: readonly string[]): void {
       '[sync] books.location_room/location_case/location_shelf are missing. Synced without physical location. Run supabase/migrations/007_books_physical_location.sql or 009_books_app_columns.sql.',
     );
   }
+  if (missing.includes('hide_from_share')) {
+    console.warn(
+      '[sync] books.hide_from_share is missing. Synced books that are not hidden from share links. Run supabase/migrations/013_hide_books_from_share.sql.',
+    );
+  }
+}
+
+/** True when a write still has a book the owner hid from public share links. */
+export function rowsHideBooksFromShare(rows: Array<{ hide_from_share?: boolean | null }>): boolean {
+  return rows.some((row) => row.hide_from_share === true);
 }
 
 /** Columns to omit when the database has not been migrated yet. A named column strips its whole group. */
@@ -250,6 +264,9 @@ export async function upsertBookRows(
     if (!error) return;
     const missing = missingOptionalBookColumns(error).filter((column) => !stripped.has(column));
     if (missing.length === 0) throw error;
+    // Dropping hide_from_share would publish a book the owner marked hidden.
+    // Fail the write so the caller can revoke the public link instead.
+    if (missing.includes('hide_from_share') && rowsHideBooksFromShare(rows)) throw error;
     for (const column of missing) stripped.add(column);
     payload = rows.map((row) => omitBookColumns(row, [...stripped]));
     warnForMissingColumns(missing);

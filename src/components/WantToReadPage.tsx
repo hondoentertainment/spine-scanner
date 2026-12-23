@@ -11,6 +11,8 @@ import { toLibraryBook } from '../want/wantList.ts';
 import { toPublicBooks } from '../sharing/publicShare.ts';
 import type { CatalogCandidate } from '../recommendations/types.ts';
 import ShareLinkPanel from './ShareLinkPanel.tsx';
+import HideFromShareSwitch from './HideFromShareSwitch.tsx';
+import { applyShareHideChange } from '../sharing/shareHide.ts';
 import s from './share.module.css';
 
 export default function WantToReadPage() {
@@ -186,6 +188,15 @@ export default function WantToReadPage() {
                 <p className={s.author}>{item.author}</p>
               </div>
               <div className={s.actions}>
+                <HideFromShareSwitch
+                  title={item.title}
+                  hidden={item.hideFromShare === true}
+                  onChange={(hidden) => {
+                    void applyShareHideChange({ hidden, wanted: item }).then((result) => {
+                      if (result.message) setMessage(result.message);
+                    });
+                  }}
+                />
                 <button type="button" className={s.primary} onClick={() => move(item.id)}>
                   <Library size={18} aria-hidden />
                   Move {item.title} into your library
