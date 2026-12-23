@@ -5,6 +5,15 @@ import BookDetail from '../BookDetail';
 import { ToastProvider } from '../Toast';
 import { useBookStore } from '../../store/useBookStore';
 import type { BookEntry, Shelf } from '../../types';
+import { formatLocaleDate } from '../../utils/formatDate';
+
+vi.mock('../../utils/coverPhoto.ts', async () => {
+  const actual = await vi.importActual<typeof import('../../utils/coverPhoto.ts')>('../../utils/coverPhoto.ts');
+  return {
+    ...actual,
+    coverPhotoFromFile: vi.fn(async () => 'data:image/jpeg;base64,owncopy'),
+  };
+});
 
 vi.mock('../../utils/coverPhoto.ts', async () => {
   const actual = await vi.importActual<typeof import('../../utils/coverPhoto.ts')>('../../utils/coverPhoto.ts');
@@ -140,6 +149,24 @@ describe('BookDetail', () => {
       renderWithToast(<BookDetail book={book} onClose={vi.fn()} />);
 
       expect(screen.getByText(/View on Amazon/)).toBeInTheDocument();
+    });
+
+    it('opens a ready-made reminder for a lent book', () => {
+      const book = makeBook({
+        loan: { borrowerName: 'Ada', lentAt: '2026-10-01T00:00:00.000Z', dueAt: '2026-12-01' },
+        lentTo: 'Ada',
+        lentAt: '2026-10-01T00:00:00.000Z',
+        dueAt: '2026-12-01',
+      });
+      useBookStore.setState({ books: [book] });
+      renderWithToast(<BookDetail book={book} onClose={vi.fn()} />);
+
+      fireEvent.click(screen.getByRole('button', { name: 'Remind borrower about 1984' }));
+      const reminder = screen.getByRole('region', { name: 'Reminder for 1984' });
+      expect(reminder).toHaveTextContent('1984');
+      expect(reminder).toHaveTextContent(formatLocaleDate('2026-12-01'));
+      expect(screen.getByRole('link', { name: 'Text reminder for 1984' }).getAttribute('href')).toMatch(/^sms:/);
+      expect(screen.getByRole('link', { name: 'Email reminder for 1984' }).getAttribute('href')).toMatch(/^mailto:/);
     });
 
     it('hides page count when 0', () => {

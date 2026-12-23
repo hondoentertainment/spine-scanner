@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Loan reminder
+
+- **Remind the borrower.** A lent book has a Remind action on the card and in book details. It opens a ready-made message with the title and due date. Share uses the device share sheet. Text and Email open Messages or Mail with that message filled in, and you choose the borrower.
+
 ### Live look and auto conversion
 
 - **Outlines on the live camera.** In Auto and Shelf, the scanner finds book spines in the live video and draws a box around each one. The boxes follow the spines as the camera moves. After a spine is read, its title sits on the outline.

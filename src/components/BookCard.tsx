@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useRef } from 'react';
+import LoanReminderPanel from './LoanReminderPanel.tsx';
 import { useBookStore } from '../store/useBookStore.ts';
 import { useReadingSessionStore } from '../store/useReadingSessionStore.ts';
 import { useToast } from './Toast.tsx';
@@ -86,6 +87,7 @@ const BookCardInner: React.FC<BookCardProps> = ({ book, searchQuery = '', onClic
     const [showShelfPicker, setShowShelfPicker] = useState(false);
     const [showStopForm, setShowStopForm] = useState(false);
     const [showLendForm, setShowLendForm] = useState(false);
+    const [showReminder, setShowReminder] = useState(false);
     const [borrowerName, setBorrowerName] = useState('');
     const [loanDue, setLoanDue] = useState('');
     const [stopPages, setStopPages] = useState(0);
@@ -402,17 +404,32 @@ const BookCardInner: React.FC<BookCardProps> = ({ book, searchQuery = '', onClic
 
             <div className={s.loanRow} onClick={(e) => e.stopPropagation()}>
                 {onLoan ? (
-                    <button
-                        type="button"
-                        className={s.quickBtn}
-                        aria-label={`Mark ${book.title} returned`}
-                        onClick={() => {
-                            markBookReturned(book.id);
-                            toast('Marked as returned', 'success');
-                        }}
-                    >
-                        Mark returned
-                    </button>
+                    <>
+                        <button
+                            type="button"
+                            className={s.quickBtn}
+                            aria-label={`Remind borrower about ${book.title}`}
+                            aria-expanded={showReminder}
+                            onClick={() => setShowReminder((open) => !open)}
+                        >
+                            Remind
+                        </button>
+                        <button
+                            type="button"
+                            className={s.quickBtn}
+                            aria-label={`Mark ${book.title} returned`}
+                            onClick={() => {
+                                markBookReturned(book.id);
+                                setShowReminder(false);
+                                toast('Marked as returned', 'success');
+                            }}
+                        >
+                            Mark returned
+                        </button>
+                        {showReminder && (
+                            <LoanReminderPanel book={book} onClose={() => setShowReminder(false)} />
+                        )}
+                    </>
                 ) : showLendForm ? (
                     <>
                         <input

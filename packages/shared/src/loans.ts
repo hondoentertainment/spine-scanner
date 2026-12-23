@@ -175,6 +175,32 @@ export function loanBadgeText(book: BookEntry, now = new Date()): string | null 
   return 'Lent out';
 }
 
+/** Subject line for a borrower reminder. Null when the copy is not out. */
+export function loanReminderSubject(book: BookEntry): string | null {
+  if (!isOnLoan(book)) return null;
+  const title = book.title.trim() || 'this book';
+  return `Reminder: ${title}`;
+}
+
+/**
+ * Ready-made reminder for the person who has this copy.
+ * Includes the title, and the due date when one is set. Null when the copy is not out.
+ */
+export function loanReminderText(book: BookEntry, now = new Date()): string | null {
+  const open = openLoan(book);
+  if (!open) return null;
+  const title = book.title.trim() || 'this book';
+  const name = open.lentTo;
+  const due = open.dueAt ? formatLocaleDate(open.dueAt) : '';
+  if (due && isLoanOverdue(book, now)) {
+    return `Hi ${name}, "${title}" was due back on ${due}. Could you return it when you can?`;
+  }
+  if (due) {
+    return `Hi ${name}, a reminder that "${title}" is due back on ${due}.`;
+  }
+  return `Hi ${name}, a reminder that you borrowed "${title}".`;
+}
+
 export function formatLentSince(book: BookEntry): string {
   const open = openLoan(book);
   if (!open) return '';

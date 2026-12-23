@@ -17,6 +17,7 @@ import { isBookPhotoOnly } from '../utils/libraryUtils.ts';
 import { getReadingProgressPercent } from '../utils/bookState.ts';
 import { formatLocaleDate } from '../utils/formatDate.ts';
 import { formatLentSince, formatLoanDue, isLoanOverdue, isOnLoan, returnedLoans } from '../utils/loans.ts';
+import LoanReminderPanel from './LoanReminderPanel.tsx';
 import { formatPhysicalLocation } from '../utils/physicalLocation.ts';
 import StarRating from './StarRating.tsx';
 import {
@@ -119,6 +120,7 @@ const BookDetail: React.FC<BookDetailProps> = ({ book, onClose }) => {
 
   const [borrowerName, setBorrowerName] = useState('');
   const [loanDue, setLoanDue] = useState('');
+  const [showReminder, setShowReminder] = useState(false);
   const [showLogForm, setShowLogForm] = useState(false);
   const [logDate, setLogDate] = useState(todayKey);
   const [logDuration, setLogDuration] = useState(30);
@@ -138,6 +140,7 @@ const BookDetail: React.FC<BookDetailProps> = ({ book, onClose }) => {
 
   const handleReturn = () => {
     markBookReturned(book.id);
+    setShowReminder(false);
     toast('Marked as returned', 'success');
   };
 
@@ -590,11 +593,25 @@ const BookDetail: React.FC<BookDetailProps> = ({ book, onClose }) => {
             {isOnLoan(book) && !isLoanOverdue(book) && (book.dueAt || book.loan?.dueAt) && <span>{formatLoanDue(book)}</span>}
           </div>
           {isOnLoan(book) ? (
-            <div className={styles.progressActions}>
+            <div className={styles.loanOpen}>
               <span>{formatLentSince(book)}</span>
-              <button type="button" className={styles.quickBtn} onClick={handleReturn}>
-                Mark returned
-              </button>
+              <div className={styles.loanActions}>
+                <button
+                  type="button"
+                  className={styles.quickBtn}
+                  aria-label={`Remind borrower about ${book.title}`}
+                  aria-expanded={showReminder}
+                  onClick={() => setShowReminder((open) => !open)}
+                >
+                  Remind
+                </button>
+                <button type="button" className={styles.quickBtn} onClick={handleReturn}>
+                  Mark returned
+                </button>
+              </div>
+              {showReminder && (
+                <LoanReminderPanel book={book} onClose={() => setShowReminder(false)} />
+              )}
             </div>
           ) : (
             <div className={styles.progressActions}>
