@@ -185,6 +185,27 @@ describe('LibraryList', () => {
     expect(screen.getAllByText('The Great Gatsby').length).toBeGreaterThan(0);
   });
 
+  it('clears a minimum rating filter with Clear filters', () => {
+    useBookStore.setState({
+      books: [
+        makeBook({ id: 'b1', title: '1984', rating: 5 }),
+        makeBook({ id: 'b2', isbn: '0743273567', title: 'The Great Gatsby', author: 'Fitzgerald', rating: 2 }),
+      ],
+    });
+    renderLibraryList(<LibraryList />);
+    fireEvent.click(screen.getByRole('tab', { name: 'All books' }));
+
+    fireEvent.click(screen.getByRole('button', { name: 'Filters' }));
+    fireEvent.change(screen.getByLabelText('Filter by rating'), { target: { value: '4' } });
+    expect(screen.getByText('Rated 4+')).toBeInTheDocument();
+    expect(screen.queryByText('The Great Gatsby')).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: /Clear filters/i }));
+    expect(screen.queryByText('Rated 4+')).not.toBeInTheDocument();
+    expect(screen.getAllByText('The Great Gatsby').length).toBeGreaterThan(0);
+    expect(screen.getAllByText('1984').length).toBeGreaterThan(0);
+  });
+
   it('remembers a search and applies it again from the recent list', () => {
     useBookStore.setState({
       books: [

@@ -59,6 +59,7 @@ describe('catalog CSV fixtures', () => {
     expect(kindred.status).toBe('read');
     expect(kindred.pageCount).toBe(264);
     expect(kindred.notes).toBe('Rating: 5\nBrilliant, haunting.\nReread someday\nTags: classics, favorites');
+    expect(kindred.rating).toBe(5);
     expect(kindred.finishedAt).toBe('2020-01-02T00:00:00.000Z');
     expect(kindred.dateAdded).toBe('2019-12-01T00:00:00.000Z');
 
@@ -99,6 +100,7 @@ describe('catalog CSV fixtures', () => {
     expect(leftHand.startedAt).toBe('2021-01-15T00:00:00.000Z');
     expect(leftHand.finishedAt).toBe('2021-02-02T00:00:00.000Z');
     expect(leftHand.notes).toBe('Rating: 4.5\nA masterpiece, truly\nTags: science-fiction, classic');
+    expect(leftHand.rating).toBeUndefined();
 
     expect(piranesi.isbn).toBe('');
     expect(piranesi.status).toBe('reading');
@@ -109,6 +111,7 @@ describe('catalog CSV fixtures', () => {
     expect(ancillary.status).toBe('dnf');
     expect(ancillary.finishedAt).toBe('2020-06-01T00:00:00.000Z');
     expect(ancillary.notes).toContain('Rating: 3');
+    expect(ancillary.rating).toBe(3);
     expect(ancillary.notes).toContain('Stopped halfway');
     expect(ancillary.seriesName).toBe('Imperial Radch #1');
   });

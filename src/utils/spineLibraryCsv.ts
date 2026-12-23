@@ -2,6 +2,7 @@ import { getUserEditedFields, withUserEditedFields } from '../lib/userEditedFiel
 import type { BookEntry, LoanLedgerEntry, MetadataSource, Shelf, UserEditedFields } from '../types.ts';
 import { SHELF_COLORS } from '../types.ts';
 import { lendingFields } from './loans.ts';
+import { parseBookRating } from '../../packages/shared/src/rating.ts';
 import { buildCsv, parseCsv } from './csv.ts';
 
 /**
@@ -46,6 +47,7 @@ export const SPINE_CSV_HEADERS = [
   'Review Reason',
   'Shelves',
   'Edited Fields',
+  'Rating',
 ] as const;
 
 const SPINE_HEADER_MARKERS = ['title', 'date added', 'location room', 'location case', 'location shelf', 'loan status'];
@@ -158,6 +160,7 @@ export function exportToSpineScannerCSV(books: readonly BookEntry[], shelves: re
       text(book.reviewReason),
       JSON.stringify(shelvesForBook(book, shelves)),
       editedFieldsCell(book),
+      book.rating == null ? '' : String(book.rating),
     ];
   });
   return buildCsv(SPINE_CSV_HEADERS, rows);
@@ -328,6 +331,9 @@ function rowToBook(row: string[], index: Map<string, number>): { book: BookEntry
   if (!pagesFinished.ok) return { problem: pagesFinished.message };
   const seriesIndex = readDecimal(column(row, index, 'series index'), 'Series index');
   if (!seriesIndex.ok) return { problem: seriesIndex.message };
+  const ratingRaw = column(row, index, 'rating').trim();
+  const rating = ratingRaw ? parseBookRating(ratingRaw) : undefined;
+  if (ratingRaw && rating == null) return { problem: 'Rating must be a whole number from 1 to 5.' };
 
   const highlights = readStringList(column(row, index, 'highlights'), 'Highlights');
   if (!highlights.ok) return { problem: highlights.message };
@@ -364,6 +370,7 @@ function rowToBook(row: string[], index: Map<string, number>): { book: BookEntry
     ...(seriesName ? { seriesName } : {}),
     ...(seriesIndex.value !== undefined ? { seriesIndex: seriesIndex.value } : {}),
     highlights: highlights.value,
+    ...(rating != null ? { rating } : {}),
     locationRoom: column(row, index, 'location room'),
     locationCase: column(row, index, 'location case'),
     locationShelf: column(row, index, 'location shelf'),

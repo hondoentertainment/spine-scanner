@@ -332,6 +332,18 @@ describe('BookDetail', () => {
       expect(screen.getByText(/Remove "1984" from your library/)).toBeInTheDocument();
     });
 
+    it('rates a book with stars and clears the rating on a second tap', () => {
+      const book = makeBook();
+      useBookStore.setState({ books: [book] });
+      renderWithToast(<BookDetail book={book} onClose={vi.fn()} />);
+
+      fireEvent.click(screen.getByRole('radio', { name: 'Rate 5 stars' }));
+      expect(useBookStore.getState().books[0].rating).toBe(5);
+
+      fireEvent.click(screen.getByRole('radio', { name: 'Clear 5 star rating' }));
+      expect(useBookStore.getState().books[0].rating).toBeNull();
+    });
+
     it('removes book and calls onClose when confirmed', async () => {
       const book = makeBook();
       const onClose = vi.fn();

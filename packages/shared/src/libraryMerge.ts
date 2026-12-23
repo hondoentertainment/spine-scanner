@@ -7,7 +7,18 @@ import { migrateBooks } from './schemaMigrations';
  * values this phone has not overwritten.
  */
 export function mergeBookCopies(local: BookEntry, remote: BookEntry): BookEntry {
-  return { ...remote, ...local };
+  const merged: BookEntry = { ...remote, ...local };
+  // A missing key means this device never stored the field. An explicit clear
+  // still wins, including an empty highlights list.
+  if (!('seriesName' in local) && remote.seriesName) merged.seriesName = remote.seriesName;
+  if (!('seriesIndex' in local) && remote.seriesIndex != null) merged.seriesIndex = remote.seriesIndex;
+  if (!('highlights' in local) && remote.highlights) merged.highlights = remote.highlights;
+  if (!('rating' in local) && remote.rating != null) merged.rating = remote.rating;
+  // An explicit clear is stored as '' or null so JSON persist keeps the key.
+  if ('seriesName' in local && !local.seriesName?.trim()) merged.seriesName = '';
+  if ('seriesIndex' in local && local.seriesIndex == null) merged.seriesIndex = null;
+  if ('rating' in local && local.rating == null) merged.rating = null;
+  return merged;
 }
 
 /**

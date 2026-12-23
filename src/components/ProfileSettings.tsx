@@ -50,6 +50,7 @@ const sortOptions: { value: ProfilePreferences['librarySortBy']; label: string }
   { value: 'title', label: 'Title' },
   { value: 'author', label: 'Author' },
   { value: 'pageCount', label: 'Pages' },
+  { value: 'rating', label: 'Rating' },
 ];
 
 const viewOptions: { value: ProfilePreferences['libraryViewMode']; label: string; icon: React.ReactNode }[] = [

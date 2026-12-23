@@ -11,6 +11,7 @@ export interface LibraryBookFilter {
   lentOnly?: boolean;
   minPages?: number | null;
   maxPages?: number | null;
+  minRating?: number | null;
   locationRoom?: string | null;
   locationCase?: string | null;
   locationShelf?: string | null;
@@ -67,6 +68,7 @@ export function filterLibraryBooks(books: BookEntry[], filter: LibraryBookFilter
   const seriesName = filter.seriesName ?? null;
   const minPages = filter.minPages ?? null;
   const maxPages = filter.maxPages ?? null;
+  const minRating = filter.minRating ?? null;
 
   return books.filter((book) => {
     const matchesSearch = matchesLibrarySearch(book, loweredSearch);
@@ -75,9 +77,10 @@ export function filterLibraryBooks(books: BookEntry[], filter: LibraryBookFilter
     const matchesReview = !filter.reviewOnly || book.needsReview === true;
     const matchesMin = minPages == null || (book.pageCount || 0) >= minPages;
     const matchesMax = maxPages == null || (book.pageCount || 0) <= maxPages;
+    const matchesRating = minRating == null || (book.rating ?? 0) >= minRating;
     const matchesSeries = !seriesName || book.seriesName?.trim() === seriesName;
     const matchesLoan = !filter.lentOnly || isOnLoan(book);
     const matchesLocation = matchesPhysicalLocation(book, filter);
-    return matchesSearch && matchesStatus && matchesShelf && matchesReview && matchesMin && matchesMax && matchesSeries && matchesLoan && matchesLocation;
+    return matchesSearch && matchesStatus && matchesShelf && matchesReview && matchesMin && matchesMax && matchesRating && matchesSeries && matchesLoan && matchesLocation;
   });
 }

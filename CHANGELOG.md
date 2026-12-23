@@ -32,6 +32,11 @@
 
 - **A quiet note to export.** Home, and the Export tab of Import & Export, remind you when the library has 10 or more books and the last JSON or CSV backup was 30 days ago — or there has never been one. Export JSON downloads a full backup in one tap. Remind me later hides the note for 30 days. JSON (including Download my data), Spine Scanner CSV, and Goodreads CSV count as a backup. The note stays off the public share page and the welcome tour.
 
+### Star ratings and cloud sync
+
+- **Series, highlights, and ratings sync.** Cloud libraries now keep `series_name`, `series_index`, `highlights`, and a 1–5 `rating`. Older rows with those columns empty still load. Until `supabase/migrations/011_sync_series_highlights_rating.sql` is applied, a save leaves those columns off the write and keeps the values on the device.
+- **Star ratings.** Book details have a 1–5 star control. Tap a star to rate, and tap the same star again to clear. Cards and the list view show the rating when one is set. The library can sort by rating and filter to books rated at least N stars.
+
 ### Library search
 
 - **Notes, highlights, and series.** The library search finds those fields as well as the title, author, ISBN, location, and borrower. Matching ignores case.
