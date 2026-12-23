@@ -823,7 +823,7 @@ describe('Scanner', () => {
       fireEvent.click(shelf);
       expect(shelf).toHaveAttribute('aria-checked', 'true');
       expect(screen.getByRole('heading', { name: 'Scan a shelf' })).toBeInTheDocument();
-      expect(screen.getByText(/review each book before it is added/i)).toBeInTheDocument();
+      expect(screen.getByText(/confident reads are added automatically/i)).toBeInTheDocument();
       expect(screen.getByRole('button', { name: 'Scan shelf' })).toBeInTheDocument();
     });
   });
