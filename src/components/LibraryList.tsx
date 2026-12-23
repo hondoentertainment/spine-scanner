@@ -52,6 +52,7 @@ import { choiceStillValid, formatPhysicalLocation, hasPhysicalLocation, location
 import PhysicalShelfMap from './PhysicalShelfMap.tsx';
 import LibraryExportButtons from './LibraryExportButtons.tsx';
 import { HighlightedText, SearchMatchLines } from './SearchHighlight.tsx';
+import ReadNextFromShelf from './ReadNextFromShelf.tsx';
 import s from './LibraryList.module.css';
 
 type SortField = 'title' | 'author' | 'dateAdded' | 'pageCount' | 'rating';
@@ -979,8 +980,12 @@ export default function LibraryList({ onStartScanning, initialOpenIsbn, onOpenCo
         </>
       )}
 
+      {!emptyLibrary && filterChips.length === 0 && (mvp || librarySegment === 'foryou') && (
+        <ReadNextFromShelf onOpenBook={setSelectedBook} />
+      )}
+
       {librarySegment === 'foryou' && !emptyLibrary && filterChips.length === 0 && insights.recentlyAdded.length > 0 && (
-        <div className={s.recentSection}>
+        <div className={s.recentSection} aria-label="Recently added">
           <div className={s.recentHeader}>
             <span className={s.sectionLabel}>
               <Clock size={14} />
