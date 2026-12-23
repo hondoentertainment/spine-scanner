@@ -6,6 +6,9 @@
   "functions": {
     "api/share.ts": {
       "includeFiles": "src/sharing/publicShare*.ts"
+    },
+    "api/share-og.ts": {
+      "includeFiles": "src/sharing/publicShare*.ts"
     }
   },
   "rewrites": [
