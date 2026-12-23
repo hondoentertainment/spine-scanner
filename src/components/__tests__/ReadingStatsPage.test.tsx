@@ -50,6 +50,8 @@ describe('ReadingStatsPage', () => {
     expect(screen.getByLabelText('No reading stats yet')).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: /Start scanning/ }));
     expect(navigate).toHaveBeenCalledWith('/scan');
+    fireEvent.click(screen.getByRole('button', { name: /Open calendar/ }));
+    expect(navigate).toHaveBeenCalledWith('/calendar');
   });
 
   it('explains missing dates when books have no finish or session history', () => {
@@ -58,6 +60,8 @@ describe('ReadingStatsPage', () => {
       shelves: [],
     });
     renderPage();
+    fireEvent.click(screen.getByRole('button', { name: /Open calendar/ }));
+    expect(navigate).toHaveBeenCalledWith('/calendar');
     expect(screen.getByText(/No dated reading or finish days/)).toBeInTheDocument();
     expect(screen.getByText(/No finished books with dates in this range/)).toBeInTheDocument();
     expect(screen.getByText(/whole library/)).toBeInTheDocument();
