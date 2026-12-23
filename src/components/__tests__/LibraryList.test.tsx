@@ -412,6 +412,21 @@ describe('LibraryList', () => {
     expect(screen.getByLabelText('Search library')).toBeInTheDocument();
   });
 
+  it('opens the matching copy when initialOpenId is set, even if ISBNs repeat', () => {
+    useBookStore.setState({
+      books: [
+        makeBook({ id: 'copy-a', isbn: '9780141036144', title: '1984 first copy', status: 'read' }),
+        makeBook({ id: 'copy-b', isbn: '9780141036144', title: '1984 second copy', status: 'to-read' }),
+      ],
+    });
+    const onOpenComplete = vi.fn();
+    renderLibraryList(
+      <LibraryList initialOpenId="copy-b" onOpenComplete={onOpenComplete} />,
+    );
+    expect(screen.getByRole('dialog', { name: /Details for 1984 second copy/ })).toBeInTheDocument();
+    expect(onOpenComplete).toHaveBeenCalled();
+  });
+
   it('opens book detail when initialOpenIsbn matches a book', () => {
     const book = makeBook({ isbn: '9780141036144', title: '1984' });
     useBookStore.setState({ books: [book] });

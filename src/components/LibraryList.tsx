@@ -62,6 +62,7 @@ type LibrarySegment = 'foryou' | 'shelves' | 'all';
 interface LibraryListProps {
   onStartScanning?: () => void;
   initialOpenIsbn?: string | null;
+  initialOpenId?: string | null;
   onOpenComplete?: () => void;
   initialSeriesFilter?: string | null;
 }
@@ -112,7 +113,7 @@ const SORT_OPTIONS: Array<{ value: SortField; label: string }> = [
   { value: 'pageCount', label: 'Page count' },
 ];
 
-export default function LibraryList({ onStartScanning, initialOpenIsbn, onOpenComplete, initialSeriesFilter }: LibraryListProps) {
+export default function LibraryList({ onStartScanning, initialOpenIsbn, initialOpenId, onOpenComplete, initialSeriesFilter }: LibraryListProps) {
   const mvp = isMvpMode();
   const navigate = useNavigate();
   const [searchParams, setSearchParams] = useSearchParams();
@@ -531,6 +532,16 @@ export default function LibraryList({ onStartScanning, initialOpenIsbn, onOpenCo
   });
 
   useEffect(() => {
+    if (initialOpenId) {
+      const book = books.find((entry) => entry.id === initialOpenId);
+      if (book) {
+        setSelectedBook(book);
+      } else {
+        toast('That book is not in your library', 'info');
+      }
+      onOpenComplete?.();
+      return;
+    }
     if (!initialOpenIsbn) return;
     const book = books.find((entry) => entry.isbn === initialOpenIsbn);
     if (book) {
@@ -539,7 +550,7 @@ export default function LibraryList({ onStartScanning, initialOpenIsbn, onOpenCo
       toast(`No book with ISBN ${initialOpenIsbn} in your library`, 'info');
     }
     onOpenComplete?.();
-  }, [initialOpenIsbn, books, onOpenComplete, toast]);
+  }, [initialOpenId, initialOpenIsbn, books, onOpenComplete, toast]);
 
   useEffect(() => {
     if (initialSeriesFilter) setSeriesFilter(initialSeriesFilter);
@@ -923,6 +934,12 @@ export default function LibraryList({ onStartScanning, initialOpenIsbn, onOpenCo
             </button>
             <button type="button" onClick={() => navigate('/want')} aria-label="Want to read, books you don't own yet">
               Want to read
+            </button>
+            <button type="button" onClick={() => navigate('/stats')} aria-label="Reading stats">
+              Reading stats
+            </button>
+            <button type="button" onClick={() => navigate('/series')} aria-label="Series shelf">
+              Series shelf
             </button>
             <button type="button" onClick={() => { setLibrarySegment('all'); setStatusFilter('to-read'); }}>
               Wishlist
