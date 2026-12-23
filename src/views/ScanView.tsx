@@ -15,7 +15,7 @@ import { useProfileStore } from '../store/useProfileStore.ts';
 import { useSyncQueue } from '../store/useSyncQueue.ts';
 import { getLibraryInsights } from '../utils/bookPresentation.ts';
 import { formatRelativeTime } from '../utils/formatRelativeTime.ts';
-import type { ScanHandlerResult, ScanRequestOptions } from '../hooks/useScanCapture.ts';
+import type { LiveAutoAddRequest, LiveAutoAddResult, ScanHandlerResult, ScanRequestOptions } from '../hooks/useScanCapture.ts';
 import styles from '../components/App.module.css';
 
 const Scanner = lazy(() => import('../components/Scanner.tsx'));
@@ -32,6 +32,8 @@ type ScanViewProps = {
   onScan: (isbn: string, options?: ScanRequestOptions) => Promise<ScanHandlerResult> | ScanHandlerResult;
   onPhotoCapture: (imageDataUrl: string) => void;
   onShelfImport: (items: ShelfReviewItem[]) => boolean;
+  onLiveAutoAdd?: (request: LiveAutoAddRequest) => Promise<LiveAutoAddResult>;
+  onUndoLiveAdd?: (bookId: string) => void;
   goToMain: (path: MainPath, announcement: string) => void;
   openPublicPage: (page: PublicPage) => void;
 };
@@ -48,6 +50,8 @@ export default function ScanView({
   onScan,
   onPhotoCapture,
   onShelfImport,
+  onLiveAutoAdd,
+  onUndoLiveAdd,
   goToMain,
   openPublicPage,
 }: ScanViewProps) {
@@ -129,6 +133,8 @@ export default function ScanView({
               navigate(isbn ? `/library?isbn=${encodeURIComponent(isbn)}` : '/library');
             }}
             onShelfImport={onShelfImport}
+            onLiveAutoAdd={onLiveAutoAdd}
+            onUndoLiveAdd={onUndoLiveAdd}
           />
         </Suspense>
 
@@ -147,7 +153,7 @@ export default function ScanView({
                   <span className={styles.eyebrow}><Sparkles size={14} /> Reader-first workflow</span>
                   <h2 className={styles.heroTitle}>Add books in seconds and browse them like a real library.</h2>
                   <p className={styles.heroText}>
-                    Scan a spine, upload a photo, or type an ISBN. The app keeps your collection searchable, synced, and easy to return to.
+                    Scan a spine, upload a photo, or type an ISBN. Live look outlines spines on the camera and adds confident reads automatically.
                   </p>
                   <div className={styles.heroActions}>
                     <button type="button" className={`glass ${styles.primaryAction}`} onClick={() => isbnFormRef.current?.focus()}>
@@ -191,14 +197,14 @@ export default function ScanView({
                   <Scan size={18} />
                   <div>
                     <strong>1. Add a book</strong>
-                    <p>Scan live, snap a photo, or type the ISBN if the camera misses.</p>
+                    <p>Hold the camera on a shelf. Outlines follow the spines, and confident books are added for you.</p>
                   </div>
                 </div>
                 <div className={`glass ${styles.guideCard}`}>
                   <BookMarked size={18} />
                   <div>
                     <strong>2. Organize it</strong>
-                    <p>Track reading status, notes, and shelves without leaving the library view.</p>
+                    <p>Undo an automatic add from the scanner, then track status, notes, and shelves in the library.</p>
                   </div>
                 </div>
                 <div className={`glass ${styles.guideCard}`}>
@@ -215,7 +221,7 @@ export default function ScanView({
           {showScanGuide && (
             <section className={styles.scanExplainer} aria-label="Ways to add a book">
               <h2 className={styles.scanTitle}>Three easy ways to capture a book</h2>
-              <p className={styles.scanSubtitle}>Point at a barcode, a spine, or a whole shelf. Then confirm the book.</p>
+              <p className={styles.scanSubtitle}>Point at a barcode, a spine, or a whole shelf. Live look outlines spines and adds confident reads.</p>
               <div className={styles.scanTips}>
                 <div className={`glass ${styles.tipCard}`}>
                   <strong>Barcode</strong>
@@ -227,7 +233,7 @@ export default function ScanView({
                 </div>
                 <div className={`glass ${styles.tipCard}`}>
                   <strong>Shelf</strong>
-                  <span>Point at a row of books. Then keep, edit, or skip each one.</span>
+                  <span>Point at a row of books. Live look outlines each spine, and confident reads are added automatically.</span>
                 </div>
                 <button type="button" className={`glass ${styles.tipCard} ${styles.tipCardButton}`} onClick={() => goToMain('/library', 'Library view')}>
                   <strong>Already scanned enough?</strong>

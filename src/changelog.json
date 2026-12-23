@@ -3,6 +3,7 @@
     "version": "Unreleased",
     "date": "2026-08-04",
     "items": [
+      "Live look and auto conversion: outlines spines on the live camera and adds confident reads to the library, with undo",
       "Read next from your shelf: picks from unread books you already own, with backlog time estimates and one tap to start reading",
       "Shelf suggestions: books you don't own yet, each with a reason tied to your shelves, and one tap to add them to your to-read list",
       "Lending ledger: record who borrowed a book, when it is due, and when it came back. Filter the library to lent-out copies and see an overdue badge",
