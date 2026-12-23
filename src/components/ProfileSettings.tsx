@@ -637,18 +637,19 @@ const ProfileSettings: React.FC<ProfileSettingsProps> = ({ onClose, inline = fal
       <div className={s.section}>
         <h3 className={s.sectionTitle}>Cloud account & deletion</h3>
         <p className={s.sectionHint}>
-          Use Sign out on this page to stop syncing on this device. Deleting your auth account and server-side library data is not available inside the app; contact
+          Use Sign out on this page to stop syncing on this device. When you are signed in, Delete account in the danger zone removes this account and its cloud library after you confirm. Export anything you want to keep first.
           {SUPPORT_EMAIL_ENV ? (
             <>
+              {' '}If deletion is unavailable, contact
               {' '}
               <a href={`mailto:${SUPPORT_EMAIL_ENV}`} className={s.inlineSupportLink}>
                 {SUPPORT_EMAIL_ENV}
               </a>
+              .
             </>
           ) : (
-            ' the site operator'
+            ' If deletion is unavailable, contact the site operator.'
           )}
-          {' '}to request account removal after you have exported anything you need.
         </p>
       </div>
 
@@ -1011,6 +1012,49 @@ const ProfileSettings: React.FC<ProfileSettingsProps> = ({ onClose, inline = fal
           <Trash2 size={16} aria-hidden />
           Delete all my data
         </button>
+        {user !== null && (
+          <>
+            <p className={s.sectionHint}>
+              Delete account permanently removes this signed-in account and its cloud library, want-to-read list, share links, and profile. This device then clears that account’s local copy and signs you out. Another account cannot be deleted from here.
+            </p>
+            <button
+              type="button"
+              className={s.dangerOutlineBtn}
+              onClick={async () => {
+                const accountId = user.id;
+                const ok = await confirm({
+                  title: 'Delete this account?',
+                  message:
+                    'This permanently deletes your signed-in account and its cloud data. This device will clear that account’s local library and sign you out. This cannot be undone.',
+                  confirmLabel: 'Delete my account',
+                  danger: true,
+                });
+                if (!ok) return;
+
+                if (useAuthStore.getState().user?.id !== accountId) {
+                  toast('The signed-in account changed. Confirm deletion again. Your account was not deleted.', 'error');
+                  return;
+                }
+
+                const { deleteOwnAccount } = await import('../lib/deleteOwnAccount.ts');
+                const result = await deleteOwnAccount(accountId);
+                if (!result.ok) {
+                  toast(result.message, 'error');
+                  return;
+                }
+
+                const { clearDeletedAccountLocalData } = await import('../utils/clearDeletedAccountLocalData.ts');
+                clearDeletedAccountLocalData(accountId);
+                await useAuthStore.getState().signOut();
+                toast('Account deleted', 'success');
+                setTimeout(() => window.location.reload(), 1500);
+              }}
+            >
+              <Trash2 size={16} aria-hidden />
+              Delete account
+            </button>
+          </>
+        )}
       </div>
 
     </div>

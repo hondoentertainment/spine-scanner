@@ -87,6 +87,11 @@
 - **Add a photo from the library.** Choose a picture of a book or a shelf. It goes through the same text reading as a live scan. Try the camera again after allowing it.
 - **iPhone Safari.** The preview stays inline, muted, and playing, including after you leave the scanner and come back.
 
+### Account deletion
+
+- **Delete your account in the app.** A signed-in user can remove their own account and its cloud library from Profile after confirming. The server deletes only the signed-in user. After a successful deletion, this device clears that account’s local copy and signs out. If the server cannot delete the account, the app stays signed in and does not report success.
+- **Database.** `supabase/migrations/012_delete_own_account.sql` adds the self-only deletion function. Until it is applied, Profile keeps the rest of the app working and says the account was not deleted.
+
 ### Library export
 
 - **Spine Scanner CSV.** Library and Profile, next to Import from Goodreads or StoryGraph, download every book. The file includes the room, case, and shelf, loan status, the date each book was added, which fields were edited by hand, and the named shelves those books belong to. The same file imports back with those fields intact, including the shelves and the locks that keep a metadata refresh from overwriting a correction.
