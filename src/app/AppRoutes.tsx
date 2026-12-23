@@ -11,7 +11,7 @@ import type { ShelfReviewItem } from '../shelf/types.ts';
 import type { SupportDiagnosticsSnapshot } from '../utils/supportDiagnostics.ts';
 import LibraryRoute from '../views/LibraryRoute.tsx';
 import RouteFallback from './RouteFallback.tsx';
-import { DataManagement, HomeFeed, ProfileSettings, PublicSharePage, RecommendationsView, ScanView, WantToReadPage } from './lazyViews.ts';
+import { DataManagement, HomeFeed, ProfileSettings, PublicSharePage, ReadingCalendarPage, RecommendationsView, ScanView, WantToReadPage } from './lazyViews.ts';
 import { SUPPORT_EMAIL, type MainPath } from './publicPages.ts';
 
 type AppRoutesProps = {
@@ -156,6 +156,16 @@ export default function AppRoutes({
           <ErrorBoundary>
             <Suspense fallback={<RouteFallback />}>
               <RecommendationsView />
+            </Suspense>
+          </ErrorBoundary>
+        )}
+      />
+      <Route
+        path="/calendar"
+        element={(
+          <ErrorBoundary>
+            <Suspense fallback={<RouteFallback />}>
+              <ReadingCalendarPage />
             </Suspense>
           </ErrorBoundary>
         )}

@@ -133,6 +133,8 @@ describe('HomeFeed', () => {
     expect(navigate).toHaveBeenCalledWith('/scan?focus=isbn');
     fireEvent.click(screen.getByRole('button', { name: 'Import from Goodreads or StoryGraph' }));
     expect(navigate).toHaveBeenCalledWith('/data#catalog-import');
+    fireEvent.click(screen.getByRole('button', { name: 'Reading calendar' }));
+    expect(navigate).toHaveBeenCalledWith('/calendar');
   });
 
   it('navigates from hero actions', () => {
@@ -142,6 +144,8 @@ describe('HomeFeed', () => {
     expect(navigate).toHaveBeenCalledWith('/scan');
     fireEvent.click(screen.getByRole('button', { name: /Open library/ }));
     expect(navigate).toHaveBeenCalledWith('/library');
+    fireEvent.click(screen.getByRole('button', { name: 'Open calendar' }));
+    expect(navigate).toHaveBeenCalledWith('/calendar');
   });
 
   it('shows a singular pending sync strip for a signed-in user', () => {

@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Reading calendar
+
+- **A month view in the app.** Home and Profile open a calendar of reading sessions and finished books. Each day shows how many sessions you logged and which books you finished. Previous and next move between months. The existing `.ics` export is unchanged.
+
 ### Year in books image
 
 - **Share the year.** On Home, the year-in-books card can make a picture of the year: the book count, pages, busiest month, and a few covers. Phones that can share a file open the share sheet. Every other browser downloads the PNG.

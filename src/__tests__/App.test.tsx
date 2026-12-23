@@ -334,6 +334,13 @@ describe('App', () => {
     window.location.hash = '';
   });
 
+  it('opens the reading calendar route', async () => {
+    renderApp('/calendar');
+    expect(await screen.findByRole('heading', { name: 'This month on the shelf' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Previous month' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Next month' })).toBeInTheDocument();
+  });
+
   it('renders branding, skip link, and main navigation', async () => {
     renderApp('/home');
     expect(screen.getByRole('link', { name: /Skip to main content/ })).toBeInTheDocument();
