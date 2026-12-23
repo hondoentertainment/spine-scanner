@@ -5,7 +5,8 @@ import { setTag, setUser as setMonitoringUser } from '../lib/errorMonitoring.ts'
 import { useAuthStore } from '../store/useAuthStore.ts';
 import { useProfileStore } from '../store/useProfileStore.ts';
 import { useWantStore } from '../store/useWantStore.ts';
-import { reconcileWantCloud } from '../want/syncWantList.ts';
+import { consumeWantShareDirty } from '../sharing/shareVisitorSave.ts';
+import { queueWantSync, reconcileWantCloud } from '../want/syncWantList.ts';
 
 /** Auth bootstrap, return-path restore, monitoring identity, and profile cloud sync. */
 export function useAuthSession() {
@@ -33,7 +34,11 @@ export function useAuthSession() {
     if (!user?.id) return undefined;
     const claim = () => {
       useWantStore.getState().claimOwner(user.id);
-      if (useWantStore.persist.hasHydrated()) void reconcileWantCloud(user.id);
+      if (useWantStore.persist.hasHydrated()) {
+        void reconcileWantCloud(user.id).then(() => {
+          if (consumeWantShareDirty()) queueWantSync();
+        });
+      }
     };
     claim();
     return useWantStore.persist.onFinishHydration(claim);
