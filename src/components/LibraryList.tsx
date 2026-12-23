@@ -11,6 +11,7 @@ import {
   Filter,
   Inbox,
   LayoutGrid,
+  Library,
   LibraryBig,
   List,
   Columns2,
@@ -53,16 +54,18 @@ import PhysicalShelfMap from './PhysicalShelfMap.tsx';
 import LibraryExportButtons from './LibraryExportButtons.tsx';
 import { HighlightedText, SearchMatchLines } from './SearchHighlight.tsx';
 import ReadNextFromShelf from './ReadNextFromShelf.tsx';
+import VisualBookshelf from './VisualBookshelf.tsx';
 import s from './LibraryList.module.css';
 
 type SortField = 'title' | 'author' | 'dateAdded' | 'pageCount' | 'rating';
 type StatusFilter = BookEntry['status'] | 'all';
-type ViewMode = 'grid' | 'list' | 'masonry';
+type ViewMode = 'grid' | 'list' | 'masonry' | 'bookshelf';
 type LibrarySegment = 'foryou' | 'shelves' | 'all';
 
 interface LibraryListProps {
   onStartScanning?: () => void;
   initialOpenIsbn?: string | null;
+  initialOpenId?: string | null;
   onOpenComplete?: () => void;
   initialSeriesFilter?: string | null;
 }
@@ -114,7 +117,7 @@ const SORT_OPTIONS: Array<{ value: SortField; label: string }> = [
   { value: 'rating', label: 'Rating' },
 ];
 
-export default function LibraryList({ onStartScanning, initialOpenIsbn, onOpenComplete, initialSeriesFilter }: LibraryListProps) {
+export default function LibraryList({ onStartScanning, initialOpenIsbn, initialOpenId, onOpenComplete, initialSeriesFilter }: LibraryListProps) {
   const mvp = isMvpMode();
   const navigate = useNavigate();
   const [searchParams, setSearchParams] = useSearchParams();
@@ -547,6 +550,16 @@ export default function LibraryList({ onStartScanning, initialOpenIsbn, onOpenCo
   });
 
   useEffect(() => {
+    if (initialOpenId) {
+      const book = books.find((entry) => entry.id === initialOpenId);
+      if (book) {
+        setSelectedBook(book);
+      } else {
+        toast('That book is not in your library', 'info');
+      }
+      onOpenComplete?.();
+      return;
+    }
     if (!initialOpenIsbn) return;
     const book = books.find((entry) => entry.isbn === initialOpenIsbn);
     if (book) {
@@ -555,7 +568,7 @@ export default function LibraryList({ onStartScanning, initialOpenIsbn, onOpenCo
       toast(`No book with ISBN ${initialOpenIsbn} in your library`, 'info');
     }
     onOpenComplete?.();
-  }, [initialOpenIsbn, books, onOpenComplete, toast]);
+  }, [initialOpenId, initialOpenIsbn, books, onOpenComplete, toast]);
 
   useEffect(() => {
     if (initialSeriesFilter) setSeriesFilter(initialSeriesFilter);
@@ -939,6 +952,12 @@ export default function LibraryList({ onStartScanning, initialOpenIsbn, onOpenCo
             </button>
             <button type="button" onClick={() => navigate('/want')} aria-label="Want to read, books you don't own yet">
               Want to read
+            </button>
+            <button type="button" onClick={() => navigate('/stats')} aria-label="Reading stats">
+              Reading stats
+            </button>
+            <button type="button" onClick={() => navigate('/series')} aria-label="Series shelf">
+              Series shelf
             </button>
             <button type="button" onClick={() => { setLibrarySegment('all'); setStatusFilter('to-read'); }}>
               Wishlist
@@ -1545,6 +1564,16 @@ export default function LibraryList({ onStartScanning, initialOpenIsbn, onOpenCo
                 <List size={16} aria-hidden />
                 <span>List</span>
               </button>
+              <button
+                type="button"
+                className={`${s.viewBtn} ${viewMode === 'bookshelf' ? s.viewBtnActive : ''}`}
+                onClick={() => setViewMode('bookshelf')}
+                aria-label="Show bookshelf view"
+                title="Bookshelf"
+              >
+                <Library size={16} aria-hidden />
+                <span>Bookshelf</span>
+              </button>
             </div>
           </div>
         </>
@@ -1733,6 +1762,16 @@ export default function LibraryList({ onStartScanning, initialOpenIsbn, onOpenCo
             })}
           </div>
         </div>
+      )}
+
+      {librarySegment !== 'shelves' && !emptyLibrary && !emptyFilteredResults && viewMode === 'bookshelf' && (
+        <VisualBookshelf
+          books={filteredAndSorted}
+          shelves={shelves}
+          selectionMode={selectionMode}
+          selectedIds={selectedIds}
+          onActivateBookId={openBookById}
+        />
       )}
 
       {librarySegment !== 'shelves' && !emptyLibrary && !emptyFilteredResults && viewMode === 'list' && (

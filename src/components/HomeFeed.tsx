@@ -293,6 +293,13 @@ export default function HomeFeed() {
             <Library size={18} aria-hidden />
             Open library
           </button>
+          <button type="button" className={`glass ${s.secondary}`} onClick={() => navigate('/stats')}>
+            <BarChart3 size={18} aria-hidden />
+            Reading stats
+          </button>
+          <button type="button" className={`glass ${s.secondary}`} onClick={() => navigate('/series')}>
+            Series shelf
+          </button>
         </div>
       </header>
 
@@ -555,7 +562,7 @@ export default function HomeFeed() {
           <button
             type="button"
             className={s.goalLink}
-            onClick={() => navigate(`/library?series=${encodeURIComponent(topSeries.name)}`)}
+            onClick={() => navigate(`/series?name=${encodeURIComponent(topSeries.name)}`)}
           >
             View series
           </button>
@@ -606,6 +613,9 @@ export default function HomeFeed() {
               <p className={s.yearShareNote} role="status">{yearShareNote}</p>
             )}
           </div>
+          <button type="button" className={s.goalLink} onClick={() => navigate('/stats')}>
+            See reading stats
+          </button>
         </section>
       )}
     </div>
