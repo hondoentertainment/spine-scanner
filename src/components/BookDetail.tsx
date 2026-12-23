@@ -10,6 +10,8 @@ import { METADATA_SOURCE_LABEL } from '../types.ts';
 import { generateAmazonLink } from '../utils/amazonLink.ts';
 import { getBookCoverSrc } from '../utils/bookPresentation.ts';
 import { shareBook } from '../utils/shareBook.ts';
+import HideFromShareSwitch from './HideFromShareSwitch.tsx';
+import { applyShareHideChange } from '../sharing/shareHide.ts';
 import { isBookPhotoOnly } from '../utils/libraryUtils.ts';
 import { getReadingProgressPercent } from '../utils/bookState.ts';
 import { formatLocaleDate } from '../utils/formatDate.ts';
@@ -97,6 +99,7 @@ const BookDetail: React.FC<BookDetailProps> = ({ book, onClose }) => {
   const bookShelfIds = book.shelfIds || [];
   const bookShelves = shelves.filter((s) => bookShelfIds.includes(s.id));
   const availableShelves = shelves.filter((s) => !bookShelfIds.includes(s.id));
+  const liveBook = storedBook ?? book;
   const progressPercent = getReadingProgressPercent(book);
   const progressValue = book.pagesFinished || 0;
 
@@ -466,6 +469,17 @@ const BookDetail: React.FC<BookDetailProps> = ({ book, onClose }) => {
                     {progressValue} of {book.pageCount} pages ({progressPercent}%)
                   </p>
                 )}
+                <div className={styles.hideShare}>
+                  <HideFromShareSwitch
+                    title={liveBook.title}
+                    hidden={liveBook.hideFromShare === true}
+                    onChange={(hidden) => {
+                      void applyShareHideChange({ hidden, ownedBook: liveBook }).then((result) => {
+                        if (result.message) toast(result.message, result.revoked ? 'warning' : 'error');
+                      });
+                    }}
+                  />
+                </div>
                 <div className={styles.linkRow}>
                   {generateAmazonLink(book.isbn) && (
                     <a

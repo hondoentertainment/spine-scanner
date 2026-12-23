@@ -65,6 +65,11 @@
 - **Opening a share link.** Visitors and link previews get that page instead of an error. The shared page shows a cover grid, with a list view if you want it, and a title-and-author cover when a book has no image. Save to Want to Read copies a title into your own list once, then shows Saved.
 - **Database.** `supabase/migrations/010_want_to_read_and_share_links.sql` adds the tables, owner-only writes, and the public read function. It has to be applied before cloud links work. The app keeps the list on the device until then.
 
+### Hide books from shared links
+
+- **Hide from shared links.** Each library book and want-to-read title has a switch that keeps it off public share pages. The public read omits those books on the server, including link previews. Existing links keep working if the database update is not applied yet. If a book is marked hidden before that update, the public link is turned off rather than left showing the hidden title.
+- **Database.** `supabase/migrations/013_hide_books_from_share.sql` adds the hide flag and updates the public share read. It is not applied to production from this change.
+
 ### Offline scan queue
 
 - **A scan in a bookstore still lands.** When the lookup cannot reach the network, the ISBN and the captured photo stay on the device. They are added automatically when the connection returns, including after the app was closed.

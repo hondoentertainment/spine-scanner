@@ -29,6 +29,7 @@ interface BookRow {
   user_edited_fields?: UserEditedFields | null;
   loan?: BookEntry['loan'];
   loan_ledger?: LoanLedgerEntry[] | null;
+  hide_from_share?: boolean | null;
   location_room?: string | null;
   location_case?: string | null;
   location_shelf?: string | null;
@@ -120,6 +121,7 @@ export function toBookEntry(row: BookRow): BookEntry {
       : {}),
     ...(row.loan ? { loan: row.loan } : {}),
     loanLedger: reconcileRemoteLedger(row),
+    ...(row.hide_from_share ? { hideFromShare: true } : {}),
     locationRoom: cleanLocation(row.location_room),
     locationCase: cleanLocation(row.location_case),
     locationShelf: cleanLocation(row.location_shelf),
@@ -156,6 +158,7 @@ export function toBookRow(book: BookEntry, userId: string): Omit<BookRow, 'updat
     user_edited_fields: book.userEditedFields ?? {},
     loan: lending.loan,
     loan_ledger: lending.loanLedger,
+    hide_from_share: book.hideFromShare === true,
     location_room: cleanLocation(book.locationRoom),
     location_case: cleanLocation(book.locationCase),
     location_shelf: cleanLocation(book.locationShelf),
@@ -184,6 +187,7 @@ const OPTIONAL_BOOK_COLUMN_GROUPS = [
   ['metadata_source', 'user_edited_fields'],
   ['loan'],
   ['loan_ledger'],
+  ['hide_from_share'],
   ['location_room', 'location_case', 'location_shelf'],
   ['series_name', 'series_index', 'highlights', 'rating'],
 ] as const;
@@ -242,6 +246,11 @@ function warnForMissingColumns(missing: readonly string[]): void {
       '[sync] books.loan_ledger is missing. Synced the current loan only. Run supabase/migrations/008_books_loan_ledger.sql or 009_books_app_columns.sql.',
     );
   }
+  if (missing.includes('hide_from_share')) {
+    console.warn(
+      '[sync] books.hide_from_share is missing. Synced books that are not hidden from share links. Run supabase/migrations/013_hide_books_from_share.sql.',
+    );
+  }
   if (missing.some((column) => column.startsWith('location_'))) {
     console.warn(
       '[sync] books.location_room/location_case/location_shelf are missing. Synced without physical location. Run supabase/migrations/007_books_physical_location.sql or 009_books_app_columns.sql.',
@@ -253,6 +262,7 @@ function warnForMissingColumns(missing: readonly string[]): void {
     );
   }
 }
+
 
 /** Columns to omit when the database has not been migrated yet. A named column strips its whole group. */
 export function missingOptionalBookColumns(error: unknown): string[] {
@@ -268,6 +278,11 @@ export function missingOptionalBookColumns(error: unknown): string[] {
 /** True when PostgREST or Postgres rejected the write because location columns are not migrated yet. */
 export function isMissingLocationColumnError(error: unknown): boolean {
   return missingOptionalBookColumns(error).some((column) => column.startsWith('location_'));
+}
+
+/** True when a write still has a book the owner hid from public share links. */
+export function rowsHideBooksFromShare(rows: Array<{ hide_from_share?: boolean | null }>): boolean {
+  return rows.some((row) => row.hide_from_share === true);
 }
 
 type BookUpsertRow = Omit<BookRow, 'updated_at'> & { updated_at: string };
@@ -289,6 +304,9 @@ export async function upsertBookRows(
     if (!error) return;
     const missing = missingOptionalBookColumns(error).filter((column) => !stripped.has(column));
     if (missing.length === 0) throw error;
+    // Dropping hide_from_share would publish a book the owner marked hidden.
+    // Fail the write so the caller can revoke the public link instead.
+    if (missing.includes('hide_from_share') && rowsHideBooksFromShare(rows)) throw error;
     for (const column of missing) stripped.add(column);
     payload = rows.map((row) => omitBookColumns(row, [...stripped]));
     warnForMissingColumns(missing);

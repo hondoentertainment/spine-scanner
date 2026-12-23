@@ -77,6 +77,17 @@ describe('BookDetail', () => {
   });
 
   describe('display', () => {
+    it('toggles hide from shared links', () => {
+      const book = makeBook();
+      useBookStore.setState({ books: [book] });
+      renderWithToast(<BookDetail book={book} onClose={vi.fn()} />);
+      const toggle = screen.getByRole('switch', { name: 'Hide 1984 from shared links' });
+      expect(toggle).toHaveAttribute('aria-checked', 'false');
+      fireEvent.click(toggle);
+      expect(useBookStore.getState().books[0]?.hideFromShare).toBe(true);
+      expect(screen.getByRole('switch', { name: 'Hide 1984 from shared links' })).toHaveAttribute('aria-checked', 'true');
+    });
+
     it('shows book title and author', () => {
       const book = makeBook();
       useBookStore.setState({ books: [book] });
