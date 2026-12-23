@@ -2,19 +2,19 @@
 
 ## Unreleased
 
-### Visual bookshelf
+### Read next from your shelf
 
-- **Stand the library on shelves.** Library view can switch to Bookshelf, beside Grid, Covers, and List. Books appear as standing spines on wooden shelves, with cloth colors from the title and author, heights and widths from page count, and a reading-status stripe. Tap a spine to open the book. Group by shelf or location, by series, or as one run of shelves. Search and filters still apply. The chosen layout is saved with the other library preferences.
+- **Pick a book you already own.** Library For you, and Home, suggest 3–5 unread copies with a reason: a short quick win, the next unread book in a series you started, the longest-waiting book, or a match for what you have been reading. Quick read, Next in series, Longest waiting, Surprise me, and Shuffle change the list. Start reading marks the copy as currently reading.
+- **Unread backlog.** The same card counts unread books, estimates hours and days from page counts and your pace (40 pages a day until there is reading history), names the oldest unread book, and counts quick wins under 250 pages. Books without a page count stay in the unread total and are left out of the time estimate.
 
 ### Reading stats and series shelf
 
 - **Reading stats.** A dedicated page charts the year as a calendar heatmap, monthly books and pages, page-length spread, and top authors and shelves. Empty shelves and books without finish dates get a short explanation instead of a blank chart.
 - **Series shelf.** Tagged series appear as cards, volumes ordered by number (including fractions such as 1.5). Each card shows how many books are read, marks the next unread volume, and opens that book's detail.
 
-### Read next from your shelf
+### Visual bookshelf
 
-- **Pick a book you already own.** Library For you, and Home, suggest 3–5 unread copies with a reason: a short quick win, the next unread book in a series you started, the longest-waiting book, or a match for what you have been reading. Quick read, Next in series, Longest waiting, Surprise me, and Shuffle change the list. Start reading marks the copy as currently reading.
-- **Unread backlog.** The same card counts unread books, estimates hours and days from page counts and your pace (40 pages a day until there is reading history), names the oldest unread book, and counts quick wins under 250 pages. Books without a page count stay in the unread total and are left out of the time estimate.
+- **Stand the library on shelves.** Library view can switch to Bookshelf, beside Grid, Covers, and List. Books appear as standing spines on wooden shelves, with cloth colors from the title and author, heights and widths from page count, and a reading-status stripe. Tap a spine to open the book. Group by shelf or location, by series, or as one run of shelves. Search and filters still apply. The chosen layout is saved with the other library preferences.
 
 ### Year in books image
 
