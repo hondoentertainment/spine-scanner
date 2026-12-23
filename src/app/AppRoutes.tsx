@@ -11,8 +11,9 @@ import type { ShelfReviewItem } from '../shelf/types.ts';
 import type { SupportDiagnosticsSnapshot } from '../utils/supportDiagnostics.ts';
 import LibraryRoute from '../views/LibraryRoute.tsx';
 import RouteFallback from './RouteFallback.tsx';
-import { DataManagement, HomeFeed, ProfileSettings, PublicSharePage, ReadingStatsPage, RecommendationsView, ScanView, SeriesShelfPage, ReadingCalendarPage, WantToReadPage } from './lazyViews.ts';
+import { DataManagement, HomeFeed, ProfileSettings, PublicSharePage, ReadingStatsPage, RecommendationsView, ScanView, SeriesShelfPage, WantToReadPage } from './lazyViews.ts';
 import { SUPPORT_EMAIL, type MainPath } from './publicPages.ts';
+import { ReadingCalendarPage } from './lazyViews.ts';
 
 type AppRoutesProps = {
   diagnostics: SupportDiagnosticsSnapshot;
@@ -189,16 +190,6 @@ export default function AppRoutes({
         )}
       />
       <Route
-        path="/calendar"
-        element={(
-          <ErrorBoundary>
-            <Suspense fallback={<RouteFallback />}>
-              <ReadingCalendarPage />
-            </Suspense>
-          </ErrorBoundary>
-        )}
-      />
-      <Route
         path="/data"
         element={(
           <ErrorBoundary>
@@ -214,6 +205,16 @@ export default function AppRoutes({
           <ErrorBoundary>
             <Suspense fallback={<RouteFallback />}>
               <ProfileSettings inline />
+            </Suspense>
+          </ErrorBoundary>
+        )}
+      />
+      <Route
+        path="/calendar"
+        element={(
+          <ErrorBoundary>
+            <Suspense fallback={<RouteFallback />}>
+              <ReadingCalendarPage />
             </Suspense>
           </ErrorBoundary>
         )}

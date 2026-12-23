@@ -8,10 +8,10 @@ export const DataManagement = lazy(() => import('../components/DataManagement.ts
 export const ProfileSettings = lazy(() => import('../components/ProfileSettings.tsx'));
 export const PasswordReset = lazy(() => import('../components/PasswordReset.tsx'));
 export const WantToReadPage = lazy(() => import('../components/WantToReadPage.tsx'));
+export const ReadingCalendarPage = lazy(() => import('../components/ReadingCalendarPage.tsx'));
 export const PublicSharePage = lazy(() => import('../components/PublicSharePage.tsx'));
 export const ReadingStatsPage = lazy(() => import('../components/ReadingStatsPage.tsx'));
 export const SeriesShelfPage = lazy(() => import('../components/SeriesShelfPage.tsx'));
-export const ReadingCalendarPage = lazy(() => import('../components/ReadingCalendarPage.tsx'));
 
 export const preloadScanView = () => import('../views/ScanView.tsx');
 export const preloadScanner = () => import('../components/Scanner.tsx');
