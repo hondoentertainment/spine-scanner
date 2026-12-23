@@ -1,11 +1,12 @@
 import { afterEach, describe, expect, it } from 'vitest';
-import { readE2EAuthSeed, readE2EShelfReview, readE2ESupabaseConfig } from '../e2eHooks';
+import { readE2EAuthSeed, readE2EShelfPhoto, readE2EShelfReview, readE2ESupabaseConfig } from '../e2eHooks';
 
 describe('e2e hooks', () => {
   afterEach(() => {
     delete window.__SPINE_E2E_SUPABASE__;
     delete window.__SPINE_E2E_AUTH__;
     delete window.__SPINE_E2E_SHELF_REVIEW__;
+    delete window.__SPINE_E2E_SHELF_PHOTO__;
   });
 
   it('ignores window config unless the build flag is on', () => {
@@ -58,5 +59,8 @@ describe('e2e hooks', () => {
     expect(readE2EShelfReview(true)?.[0].title).toBe('Kindred');
     window.__SPINE_E2E_SHELF_REVIEW__ = [];
     expect(readE2EShelfReview(true)).toBeNull();
+    window.__SPINE_E2E_SHELF_PHOTO__ = 'data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///ywAAAAAAQABAAACAUwAOw==';
+    expect(readE2EShelfPhoto(true)).toContain('data:image/gif');
+    expect(readE2EShelfPhoto(false)).toBeNull();
   });
 });

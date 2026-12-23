@@ -1,4 +1,4 @@
-import type { MetadataSource } from '../types.ts';
+import type { BookEntry, MetadataSource } from '../types.ts';
 
 /** A vertical book region inside a shelf photo, in source-image pixels. */
 export interface SpineRegion {
@@ -11,13 +11,21 @@ export interface SpineRegion {
   confidence: number;
 }
 
+/** Pixel box on the captured shelf photo. Same geometry as a detected spine. */
+export interface SpineBox {
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+}
+
 export interface RgbaImage {
   width: number;
   height: number;
   data: Uint8ClampedArray;
 }
 
-export type ShelfDetectionMethod = 'barcode' | 'ocr' | 'text-search' | 'vision';
+export type ShelfDetectionMethod = 'barcode' | 'ocr' | 'text-search' | 'vision' | 'manual';
 
 export type ShelfReviewDecision = 'accept' | 'reject';
 
@@ -39,6 +47,12 @@ export interface ShelfReviewItem {
   needsReview: boolean;
   reviewReason: string;
   rawText: string;
+  /** Source-image pixel box, when the detector or the reader placed one. */
+  box?: SpineBox;
+  /** Reading status applied on import. Defaults to to-read. */
+  status?: BookEntry['status'];
+  /** Named shelves applied on import. */
+  shelfIds?: string[];
 }
 
 export interface ShelfMetadataHit {

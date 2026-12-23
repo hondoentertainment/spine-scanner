@@ -79,6 +79,9 @@ const blankItem = (
       ? (patch.reviewReason || reviewReasonFor(patch.detectionMethod, isbn, title, author))
       : '',
     rawText: patch.rawText ?? '',
+    ...(patch.box ? { box: patch.box } : {}),
+    ...(patch.status ? { status: patch.status } : {}),
+    ...(patch.shelfIds ? { shelfIds: patch.shelfIds } : {}),
   };
 };
 
@@ -211,6 +214,12 @@ export async function scanShelfPhoto(image: RgbaImage, deps: ShelfScanDeps): Pro
       confidence,
       detectionMethod,
       rawText: ocrText,
+      box: {
+        x: region.x,
+        y: region.y,
+        width: region.width,
+        height: region.height,
+      },
     }));
   }
 
