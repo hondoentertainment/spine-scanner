@@ -29,6 +29,7 @@ interface BookRow {
   user_edited_fields?: UserEditedFields | null;
   loan?: BookEntry['loan'];
   loan_ledger?: LoanLedgerEntry[] | null;
+  hide_from_share?: boolean | null;
   location_room?: string | null;
   location_case?: string | null;
   location_shelf?: string | null;
@@ -36,7 +37,6 @@ interface BookRow {
   series_index?: number | string | null;
   highlights?: unknown;
   rating?: number | string | null;
-  hide_from_share?: boolean | null;
   updated_at: string;
 }
 
@@ -121,6 +121,7 @@ export function toBookEntry(row: BookRow): BookEntry {
       : {}),
     ...(row.loan ? { loan: row.loan } : {}),
     loanLedger: reconcileRemoteLedger(row),
+    ...(row.hide_from_share ? { hideFromShare: true } : {}),
     locationRoom: cleanLocation(row.location_room),
     locationCase: cleanLocation(row.location_case),
     locationShelf: cleanLocation(row.location_shelf),
@@ -128,7 +129,6 @@ export function toBookEntry(row: BookRow): BookEntry {
     seriesIndex: readSeriesIndex(row.series_index),
     highlights: readHighlights(row.highlights),
     rating: parseBookRating(row.rating),
-    ...(row.hide_from_share ? { hideFromShare: true } : {}),
   });
 }
 
@@ -158,6 +158,7 @@ export function toBookRow(book: BookEntry, userId: string): Omit<BookRow, 'updat
     user_edited_fields: book.userEditedFields ?? {},
     loan: lending.loan,
     loan_ledger: lending.loanLedger,
+    hide_from_share: book.hideFromShare === true,
     location_room: cleanLocation(book.locationRoom),
     location_case: cleanLocation(book.locationCase),
     location_shelf: cleanLocation(book.locationShelf),
@@ -165,7 +166,6 @@ export function toBookRow(book: BookEntry, userId: string): Omit<BookRow, 'updat
     series_index: readSeriesIndex(book.seriesIndex) ?? null,
     highlights: readHighlights(book.highlights),
     rating: parseBookRating(book.rating) ?? null,
-    hide_from_share: book.hideFromShare === true,
   };
 }
 
@@ -187,9 +187,9 @@ const OPTIONAL_BOOK_COLUMN_GROUPS = [
   ['metadata_source', 'user_edited_fields'],
   ['loan'],
   ['loan_ledger'],
+  ['hide_from_share'],
   ['location_room', 'location_case', 'location_shelf'],
   ['series_name', 'series_index', 'highlights', 'rating'],
-  ['hide_from_share'],
 ] as const;
 
 function schemaErrorMessage(error: unknown): { message: string; schemaMiss: boolean } {
@@ -246,6 +246,11 @@ function warnForMissingColumns(missing: readonly string[]): void {
       '[sync] books.loan_ledger is missing. Synced the current loan only. Run supabase/migrations/008_books_loan_ledger.sql or 009_books_app_columns.sql.',
     );
   }
+  if (missing.includes('hide_from_share')) {
+    console.warn(
+      '[sync] books.hide_from_share is missing. Synced books that are not hidden from share links. Run supabase/migrations/013_hide_books_from_share.sql.',
+    );
+  }
   if (missing.some((column) => column.startsWith('location_'))) {
     console.warn(
       '[sync] books.location_room/location_case/location_shelf are missing. Synced without physical location. Run supabase/migrations/007_books_physical_location.sql or 009_books_app_columns.sql.',
@@ -254,11 +259,6 @@ function warnForMissingColumns(missing: readonly string[]): void {
   if (missing.includes('series_name') || missing.includes('rating') || missing.includes('highlights')) {
     console.warn(
       '[sync] books.series_name/series_index/highlights/rating are missing. Synced without series, highlights, or rating. Run supabase/migrations/011_sync_series_highlights_rating.sql.',
-    );
-  }
-  if (missing.includes('hide_from_share')) {
-    console.warn(
-      '[sync] books.hide_from_share is missing. Synced books that are not hidden from share links. Run supabase/migrations/013_hide_books_from_share.sql.',
     );
   }
 }
