@@ -53,6 +53,11 @@
 
 - **Pull down on a phone.** At the top of the library, a downward pull shows a refresh indicator. Signed in, that runs the same cloud sync as the header. Signed out, it reloads the books saved on this device and says whether that worked. A mouse or a desktop pointer does nothing, and scrolling the list is left alone.
 
+### Reading persona
+
+- **A portrait of the reader.** Home shows a reading persona drawn from the books on this device, such as The Curious Humanist. Subject tags come from the same lookups the shelf suggestions already cache. An empty shelf shows The Open Shelf. A shelf of one or two books still gets a card, with a note that the portrait will sharpen.
+- **Share the persona.** The card can make a picture of the persona, in the same share-or-download flow as Year in Books. Phones that can share a file open the share sheet. Every other browser downloads the PNG. Nothing is uploaded.
+
 ### Want to read and public share links
 
 - **Want to read.** A list of books you do not own yet. Add one by title search, ISBN, or from shelf recommendations. When you get the copy, move it into your library.

@@ -14,6 +14,7 @@ import { formatRelativeTime } from '../utils/formatRelativeTime.ts';
 import { pluralize } from '../utils/plural.ts';
 import BackupReminder from './BackupReminder.tsx';
 import ReadNextFromShelf from './ReadNextFromShelf.tsx';
+import ReadingPersonaCard from './ReadingPersonaCard.tsx';
 import { formatLoanDue, isLoanDueSoon, isLoanOverdue, isOnLoan } from '../utils/loans.ts';
 import { getYearInBooksStats, type YearInBooksStats } from '../sharing/yearInBooks.ts';
 import {
@@ -269,6 +270,7 @@ export default function HomeFeed() {
             </button>
           </div>
         </section>
+        <ReadingPersonaCard books={books} shelves={shelves} />
       </div>
     );
   }
@@ -568,6 +570,7 @@ export default function HomeFeed() {
           </button>
         </section>
       )}
+      <ReadingPersonaCard books={books} shelves={shelves} />
       {yearStats.booksRead > 0 && (
         <section className={`glass ${s.yearStats}`} aria-label="Your reading year">
           <div className={s.sectionHead}>
