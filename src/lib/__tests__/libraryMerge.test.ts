@@ -94,6 +94,58 @@ describe('mergePulledLibrary', () => {
     }
   });
 
+  it('keeps series, highlights, and rating through pull, merge, and upload', () => {
+    const local = book({
+      id: 'same',
+      title: 'Device title',
+      seriesName: 'Earthsea',
+      seriesIndex: 1,
+      highlights: ['Only in silence the word'],
+      rating: 5,
+    });
+    const remote = book({
+      id: 'same',
+      title: 'Cloud title',
+      seriesName: 'Cloud series',
+      seriesIndex: 9,
+      highlights: ['Cloud quote'],
+      rating: 2,
+    });
+    const merged = mergePulledLibrary([local], [remote], [], []);
+    expect(merged.books[0].seriesName).toBe('Earthsea');
+    expect(merged.books[0].seriesIndex).toBe(1);
+    expect(merged.books[0].highlights).toEqual(['Only in silence the word']);
+    expect(merged.books[0].rating).toBe(5);
+
+    const fromCloud = mergePulledLibrary([], [remote], [], []);
+    expect(fromCloud.books[0].seriesName).toBe('Cloud series');
+    expect(fromCloud.books[0].highlights).toEqual(['Cloud quote']);
+    expect(fromCloud.books[0].rating).toBe(2);
+
+    const row = toBookRow(fromCloud.books[0], 'user-1');
+    expect(row.series_name).toBe('Cloud series');
+    expect(row.series_index).toBe(9);
+    expect(row.highlights).toEqual(['Cloud quote']);
+    expect(row.rating).toBe(2);
+  });
+
+  it('keeps cloud series, highlights, and rating when the device copy never stored them', () => {
+    const remote = book({
+      id: 'same',
+      title: 'Cloud title',
+      seriesName: 'The Expanse',
+      seriesIndex: 3,
+      highlights: ['Doors and corners'],
+      rating: 4,
+    });
+    const merged = mergeBookCopies(book({ id: 'same', title: 'Device title' }), remote);
+    expect(merged.title).toBe('Device title');
+    expect(merged.seriesName).toBe('The Expanse');
+    expect(merged.seriesIndex).toBe(3);
+    expect(merged.highlights).toEqual(['Doors and corners']);
+    expect(merged.rating).toBe(4);
+  });
+
   it('keeps cloud photo, loan, and location fields the device copy never stored', () => {
     const remote = book({
       id: 'same',

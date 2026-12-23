@@ -1,6 +1,7 @@
 import type { BookEntry } from './types';
 import { lendingFields } from './loans';
 import { normalizePhysicalLocation } from './physicalLocation';
+import { parseBookRating } from './rating';
 
 const clamp = (value: number, min: number, max: number): number =>
   Math.min(max, Math.max(min, value));
@@ -74,14 +75,12 @@ export function normalizeBookEntry(book: BookEntry): BookEntry {
     : [];
   const seriesNameRaw = typeof book.seriesName === 'string' ? book.seriesName.trim() : '';
   const seriesIndexRaw = typeof book.seriesIndex === 'number' && !Number.isNaN(book.seriesIndex) ? book.seriesIndex : undefined;
+  const rating = parseBookRating(book.rating);
 
-  return {
+  const next: BookEntry = {
     ...book,
     isPhotoOnly: book.isPhotoOnly === true,
     shelfIds: Array.isArray(book.shelfIds) ? book.shelfIds : [],
-    highlights: rawHighlights,
-    seriesName: seriesNameRaw || undefined,
-    seriesIndex: seriesIndexRaw,
     needsReview: inferNeedsReview(book),
     reviewReason: book.reviewReason ?? '',
     pagesFinished: book.status === 'read' && pageCount > 0 ? pageCount : pagesFinished,
@@ -91,6 +90,20 @@ export function normalizeBookEntry(book: BookEntry): BookEntry {
     ...normalizePhysicalLocation(book),
     ...lendingFields(book),
   };
+
+  // Keep omitted keys omitted so a cloud copy can fill series, highlights,
+  // and rating that this device never stored. A present empty value is an
+  // explicit clear and must survive JSON persist and the next merge.
+  if (Array.isArray(book.highlights)) next.highlights = rawHighlights;
+  else delete next.highlights;
+  if ('seriesName' in book) next.seriesName = seriesNameRaw;
+  else delete next.seriesName;
+  if ('seriesIndex' in book) next.seriesIndex = seriesIndexRaw ?? null;
+  else delete next.seriesIndex;
+  if ('rating' in book) next.rating = rating ?? null;
+  else delete next.rating;
+
+  return next;
 }
 
 export function normalizeBooks(books: BookEntry[]): BookEntry[] {

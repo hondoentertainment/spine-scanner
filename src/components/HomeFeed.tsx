@@ -14,6 +14,7 @@ import { formatRelativeTime } from '../utils/formatRelativeTime.ts';
 import { pluralize } from '../utils/plural.ts';
 import BackupReminder from './BackupReminder.tsx';
 import ReadNextFromShelf from './ReadNextFromShelf.tsx';
+import ReadingPersonaCard from './ReadingPersonaCard.tsx';
 import { formatLoanDue, isLoanDueSoon, isLoanOverdue, isOnLoan } from '../utils/loans.ts';
 import { getYearInBooksStats, type YearInBooksStats } from '../sharing/yearInBooks.ts';
 import {
@@ -269,6 +270,7 @@ export default function HomeFeed() {
             </button>
           </div>
         </section>
+        <ReadingPersonaCard books={books} shelves={shelves} />
       </div>
     );
   }
@@ -292,6 +294,13 @@ export default function HomeFeed() {
           <button type="button" className={`glass ${s.secondary}`} onClick={() => navigate('/library')}>
             <Library size={18} aria-hidden />
             Open library
+          </button>
+          <button type="button" className={`glass ${s.secondary}`} onClick={() => navigate('/stats')}>
+            <BarChart3 size={18} aria-hidden />
+            Reading stats
+          </button>
+          <button type="button" className={`glass ${s.secondary}`} onClick={() => navigate('/series')}>
+            Series shelf
           </button>
         </div>
       </header>
@@ -555,12 +564,13 @@ export default function HomeFeed() {
           <button
             type="button"
             className={s.goalLink}
-            onClick={() => navigate(`/library?series=${encodeURIComponent(topSeries.name)}`)}
+            onClick={() => navigate(`/series?name=${encodeURIComponent(topSeries.name)}`)}
           >
             View series
           </button>
         </section>
       )}
+      <ReadingPersonaCard books={books} shelves={shelves} />
       {yearStats.booksRead > 0 && (
         <section className={`glass ${s.yearStats}`} aria-label="Your reading year">
           <div className={s.sectionHead}>
@@ -606,6 +616,9 @@ export default function HomeFeed() {
               <p className={s.yearShareNote} role="status">{yearShareNote}</p>
             )}
           </div>
+          <button type="button" className={s.goalLink} onClick={() => navigate('/stats')}>
+            See reading stats
+          </button>
         </section>
       )}
     </div>

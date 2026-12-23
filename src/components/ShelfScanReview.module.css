@@ -13,6 +13,180 @@
   color: var(--text-main);
 }
 
+.panelWide {
+  max-width: 1080px;
+}
+
+.reviewBody {
+  display: flex;
+  flex-direction: column;
+  gap: 0.85rem;
+}
+
+.photoColumn {
+  display: flex;
+  flex-direction: column;
+  gap: 0.55rem;
+}
+
+.photoBlock {
+  display: flex;
+  flex-direction: column;
+  gap: 0.45rem;
+}
+
+.photoFrame {
+  position: relative;
+  width: 100%;
+  max-height: min(52vh, 420px);
+  overflow: auto;
+  border-radius: var(--radius-md, 1rem);
+  border: 1px solid var(--glass-border);
+  background: #0b1220;
+  touch-action: manipulation;
+}
+
+.photoFramePlacing {
+  outline: 3px solid var(--primary);
+  outline-offset: 2px;
+}
+
+.photoInner {
+  position: relative;
+  width: 100%;
+}
+
+.photo {
+  display: block;
+  width: 100%;
+  height: auto;
+  background: #0b1220;
+}
+
+.overlay {
+  position: absolute;
+  inset: 0;
+}
+
+.spineBox {
+  position: absolute;
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+  border: 2px solid rgba(255, 255, 255, 0.92);
+  border-radius: 0.3rem;
+  background: rgba(99, 102, 241, 0.18);
+  color: #fff;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+
+.spineBoxSelected {
+  border-color: #fbbf24;
+  background: rgba(251, 191, 36, 0.28);
+  box-shadow: 0 0 0 2px rgba(251, 191, 36, 0.7);
+  z-index: 2;
+}
+
+.spineBoxSkipped {
+  border-style: dashed;
+  opacity: 0.7;
+}
+
+.spineNumber {
+  position: absolute;
+  top: 0.15rem;
+  left: 0.15rem;
+  min-width: 1.35rem;
+  height: 1.35rem;
+  padding: 0 0.25rem;
+  border-radius: 999px;
+  background: var(--primary);
+  color: #fff;
+  font-size: 0.75rem;
+  font-weight: 800;
+  line-height: 1.35rem;
+  text-align: center;
+}
+
+.spineBoxSelected .spineNumber {
+  background: #b45309;
+}
+
+.photoHint,
+.fallbackNote {
+  margin: 0;
+  color: var(--text-muted);
+  font-size: 0.88rem;
+  line-height: 1.4;
+}
+
+.addMissed,
+.removeBtn,
+.rowButton {
+  touch-action: manipulation;
+  font: inherit;
+  cursor: pointer;
+}
+
+.addMissed {
+  min-height: 48px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.4rem;
+  width: 100%;
+  border-radius: 0.85rem;
+  border: 1px dashed var(--input-border);
+  background: transparent;
+  color: var(--text-main);
+  font-weight: 700;
+}
+
+.removeBtn {
+  min-height: 44px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.35rem;
+  width: 100%;
+  border-radius: 0.75rem;
+  border: 1px solid var(--input-border);
+  background: transparent;
+  color: var(--text-main);
+  font-weight: 700;
+}
+
+.rowButton {
+  display: flex;
+  gap: 0.7rem;
+  align-items: flex-start;
+  width: 100%;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  text-align: left;
+}
+
+.spineBadge {
+  flex: 0 0 1.7rem;
+  width: 1.7rem;
+  height: 1.7rem;
+  border-radius: 999px;
+  background: var(--primary);
+  color: #fff;
+  font-size: 0.82rem;
+  font-weight: 800;
+  line-height: 1.7rem;
+  text-align: center;
+}
+
+.cardSelected {
+  border-color: var(--primary);
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--primary) 55%, transparent);
+}
+
 .header {
   display: flex;
   flex-direction: column;
@@ -174,7 +348,9 @@
 }
 
 :global([data-theme="high-contrast"]) .choiceOn,
-:global([data-theme="high-contrast"]) .primary {
+:global([data-theme="high-contrast"]) .primary,
+:global([data-theme="high-contrast"]) .spineNumber,
+:global([data-theme="high-contrast"]) .spineBadge {
   color: #000;
 }
 
@@ -196,7 +372,8 @@
   color: var(--text-muted);
 }
 
-.fields input {
+.fields input,
+.fields select {
   width: 100%;
   box-sizing: border-box;
   min-height: 48px;
@@ -301,6 +478,17 @@
 @media (min-width: 720px) {
   .panel {
     padding: 1.25rem;
+  }
+
+  .reviewBody {
+    display: grid;
+    grid-template-columns: minmax(280px, 1.05fr) minmax(280px, 0.95fr);
+    align-items: start;
+    gap: 1rem;
+  }
+
+  .photoFrame {
+    max-height: min(70vh, 640px);
   }
 
   .fields {
