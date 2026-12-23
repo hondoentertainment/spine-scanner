@@ -12,24 +12,24 @@
 - **Reading stats.** A dedicated page charts the year as a calendar heatmap, monthly books and pages, page-length spread, and top authors and shelves. Empty shelves and books without finish dates get a short explanation instead of a blank chart.
 - **Series shelf.** Tagged series appear as cards, volumes ordered by number (including fractions such as 1.5). Each card shows how many books are read, marks the next unread volume, and opens that book's detail.
 
-### Visual bookshelf
-
-- **Stand the library on shelves.** Library view can switch to Bookshelf, beside Grid, Covers, and List. Books appear as standing spines on wooden shelves, with cloth colors from the title and author, heights and widths from page count, and a reading-status stripe. Tap a spine to open the book. Group by shelf or location, by series, or as one run of shelves. Search and filters still apply. The chosen layout is saved with the other library preferences.
-
-### Star ratings and cloud sync
-
-- **Series, highlights, and ratings sync.** Cloud libraries now keep `series_name`, `series_index`, `highlights`, and a 1–5 `rating`. Older rows with those columns empty still load. Until `supabase/migrations/011_sync_series_highlights_rating.sql` is applied, a save leaves those columns off the write and keeps the values on the device.
-- **Star ratings.** Book details have a 1–5 star control. Tap a star to rate, and tap the same star again to clear. Cards and the list view show the rating when one is set. The library can sort by rating and filter to books rated at least N stars.
-
 ### Year in books image
 
 - **Share the year.** On Home, the year-in-books card can make a picture of the year: the book count, pages, busiest month, and a few covers. Phones that can share a file open the share sheet. Every other browser downloads the PNG.
 - **Stays on the device.** The picture is drawn from the library already stored here. A cover from another site is used only when that site allows it; otherwise the card shows the usual placeholder or leaves the cover out. Nothing is uploaded.
 - **Share tap.** The picture is drawn when the card appears, so Share can open in that tap. If the phone still needs another tap, the card says so instead of downloading the file.
 
+### Visual bookshelf
+
+- **Stand the library on shelves.** Library view can switch to Bookshelf, beside Grid, Covers, and List. Books appear as standing spines on wooden shelves, with cloth colors from the title and author, heights and widths from page count, and a reading-status stripe. Tap a spine to open the book. Group by shelf or location, by series, or as one run of shelves. Search and filters still apply. The chosen layout is saved with the other library preferences.
+
 ### Backup reminder
 
 - **A quiet note to export.** Home, and the Export tab of Import & Export, remind you when the library has 10 or more books and the last JSON or CSV backup was 30 days ago — or there has never been one. Export JSON downloads a full backup in one tap. Remind me later hides the note for 30 days. JSON (including Download my data), Spine Scanner CSV, and Goodreads CSV count as a backup. The note stays off the public share page and the welcome tour.
+
+### Star ratings and cloud sync
+
+- **Series, highlights, and ratings sync.** Cloud libraries now keep `series_name`, `series_index`, `highlights`, and a 1–5 `rating`. Older rows with those columns empty still load. Until `supabase/migrations/011_sync_series_highlights_rating.sql` is applied, a save leaves those columns off the write and keeps the values on the device.
+- **Star ratings.** Book details have a 1–5 star control. Tap a star to rate, and tap the same star again to clear. Cards and the list view show the rating when one is set. The library can sort by rating and filter to books rated at least N stars.
 
 ### Library search
 
