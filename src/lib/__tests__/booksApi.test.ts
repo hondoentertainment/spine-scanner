@@ -111,7 +111,6 @@ describe('upsertUserBook', () => {
     expect(second.title).toBe('Test Book');
   });
 
-
   it('returns the provider error message', async () => {
     const client = {
       from: () => ({
