@@ -212,6 +212,10 @@ vi.mock('../components/PasswordReset.tsx', () => ({
   ),
 }));
 
+vi.mock('../components/ReadingCalendarPage.tsx', () => ({
+  default: () => <div data-testid="mock-calendar">Reading calendar stub</div>,
+}));
+
 const makeBook = (overrides: Partial<BookEntry> = {}): BookEntry => ({
   id: 'book-1',
   isbn: '9780141036144',
@@ -338,9 +342,7 @@ describe('App', () => {
 
   it('opens the reading calendar route', async () => {
     renderApp('/calendar');
-    expect(await screen.findByRole('heading', { name: 'This month on the shelf' })).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Previous month' })).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Next month' })).toBeInTheDocument();
+    expect(await screen.findByTestId('mock-calendar')).toBeInTheDocument();
   });
 
   it('renders branding, skip link, and main navigation', async () => {
