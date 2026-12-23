@@ -8,7 +8,8 @@ import { useSyncQueue } from '../store/useSyncQueue.ts';
 import { loadRecommendations, peekRecommendations } from '../recommendations/engine.ts';
 import { countsTowardShelf } from '../recommendations/rank.ts';
 import type { BookRecommendation } from '../recommendations/types.ts';
-import { getBookCoverSrc, getLibraryInsights } from '../utils/bookPresentation.ts';
+import { getLibraryInsights } from '../utils/bookPresentation.ts';
+import BookCover from './BookCover.tsx';
 import { formatLocaleDate } from '../utils/formatDate.ts';
 import { formatRelativeTime } from '../utils/formatRelativeTime.ts';
 import { pluralize } from '../utils/plural.ts';
@@ -345,8 +346,10 @@ export default function HomeFeed() {
                   className={`glass ${s.feedCard}`}
                   onClick={() => navigate(`/library?isbn=${encodeURIComponent(book.isbn)}`)}
                 >
-                  <img
-                    src={getBookCoverSrc(book.coverImg)}
+                  <BookCover
+                    coverImg={book.coverImg}
+                    title={book.title}
+                    author={book.author}
                     alt=""
                     className={s.feedCover}
                     loading="lazy"
@@ -385,8 +388,10 @@ export default function HomeFeed() {
                 onClick={() => navigate(`/library?isbn=${encodeURIComponent(book.isbn)}`)}
               >
                 <span className={s.storyImgWrap}>
-                  <img
-                    src={getBookCoverSrc(book.coverImg)}
+                  <BookCover
+                    coverImg={book.coverImg}
+                    title={book.title}
+                    author={book.author}
                     alt=""
                     className={s.storyImg}
                     loading="lazy"
@@ -487,7 +492,7 @@ export default function HomeFeed() {
                     className={`glass ${s.suggestionCard}`}
                     onClick={() => navigate('/recommendations')}
                   >
-                    <img src={getBookCoverSrc(suggestion.coverImg)} alt="" className={s.suggestionCover} loading="lazy" decoding="async" />
+                    <BookCover coverImg={suggestion.coverImg} title={suggestion.title} author={suggestion.author} alt="" className={s.suggestionCover} loading="lazy" decoding="async" />
                     <div>
                       <span className={s.suggestionReason}>{suggestion.reason}</span>
                       <span className={s.suggestionTitle}>{suggestion.title}</span>

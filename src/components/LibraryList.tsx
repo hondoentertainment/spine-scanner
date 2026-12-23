@@ -44,7 +44,8 @@ import { useToast } from './Toast.tsx';
 import { isMvpMode } from '../lib/appMode.ts';
 import { getReadingProgressPercent } from '../utils/bookState.ts';
 import { pluralize } from '../utils/plural.ts';
-import { getBookCoverSrc, getLibraryInsights } from '../utils/bookPresentation.ts';
+import { getLibraryInsights } from '../utils/bookPresentation.ts';
+import BookCover from './BookCover.tsx';
 import { isValidIsbn, normalizeToIsbn13 } from '../utils/isbnValidation.ts';
 import { filterLibraryBooks, matchesLibrarySearch } from '../utils/libraryFilter.ts';
 import { clearRecentLibrarySearches, loadRecentLibrarySearches, rememberLibrarySearch } from '../utils/recentLibrarySearch.ts';
@@ -1019,8 +1020,10 @@ export default function LibraryList({ onStartScanning, initialOpenIsbn, initialO
                 className={`glass ${s.recentCard}`}
                 onClick={() => setSelectedBook(book)}
               >
-                <img
-                  src={getBookCoverSrc(book.coverImg)}
+                <BookCover
+                  coverImg={book.coverImg}
+                  title={book.title}
+                  author={book.author}
                   alt=""
                   className={s.recentCover}
                   loading="lazy"
@@ -1805,8 +1808,10 @@ export default function LibraryList({ onStartScanning, initialOpenIsbn, initialO
                     </label>
                   )}
                   <button type="button" className={s.listOpen} onClick={() => handleBookOpen(book)}>
-                  <img
-                    src={getBookCoverSrc(book.coverImg)}
+                  <BookCover
+                    coverImg={book.coverImg}
+                    title={book.title}
+                    author={book.author}
                     alt=""
                     className={s.listCover}
                     loading="lazy"

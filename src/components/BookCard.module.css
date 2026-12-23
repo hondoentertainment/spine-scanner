@@ -33,6 +33,8 @@
   height: 96px;
   border-radius: 0.5rem;
   object-fit: cover;
+  display: block;
+  flex-shrink: 0;
 }
 
 .info {
