@@ -2,6 +2,7 @@ import { useBookStore } from '../store/useBookStore.ts';
 import { useWantStore } from '../store/useWantStore.ts';
 import { useSyncQueue } from '../store/useSyncQueue.ts';
 import { clearCloudLinkDecision } from '../lib/cloudLink.ts';
+import { clearOfflineScanQueue, invalidateOfflineScanQueue } from '../offline/scanQueueService.ts';
 
 /**
  * Drops this device's copy of one account after that account is deleted.
@@ -9,6 +10,7 @@ import { clearCloudLinkDecision } from '../lib/cloudLink.ts';
  * preferences stay, because they are not owned by the deleted account.
  */
 export function clearDeletedAccountLocalData(userId: string): void {
+  invalidateOfflineScanQueue();
   const books = useBookStore.getState();
   const librariesByAccount = { ...books.librariesByAccount };
   delete librariesByAccount[userId];
@@ -31,4 +33,5 @@ export function clearDeletedAccountLocalData(userId: string): void {
 
   useSyncQueue.getState().reset();
   clearCloudLinkDecision(userId);
+  void clearOfflineScanQueue();
 }

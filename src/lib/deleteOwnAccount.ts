@@ -4,7 +4,14 @@ import { pauseWantSync, resumeWantSync, wantSyncIdle } from '../want/syncWantLis
 
 export type DeleteOwnAccountResult =
   | { ok: true }
-  | { ok: false; code: 'signed_out' | 'unavailable' | 'failed'; message: string };
+  | { ok: false; code: 'signed_out' | 'unavailable' | 'failed' | 'account_changed'; message: string };
+
+async function currentSessionUserId(): Promise<string | null> {
+  if (!supabase) return null;
+  const { data, error } = await supabase.auth.getSession();
+  if (error) return null;
+  return data.session?.user?.id ?? null;
+}
 
 function missingDeleteFunction(error: { code?: string; message?: string } | null): boolean {
   if (!error) return false;
@@ -19,10 +26,12 @@ function missingDeleteFunction(error: { code?: string; message?: string } | null
  * Deletes the signed-in user's auth account and cloud rows.
  * The server uses the session user only. This client never sends a user id,
  * so another account cannot be targeted from the browser.
+ * `expectedUserId` is the account the user confirmed. If the session changed
+ * before the RPC, deletion is aborted.
  * If the database function is missing, this returns unavailable and does not
  * pretend the account was removed.
  */
-export async function deleteOwnAccount(): Promise<DeleteOwnAccountResult> {
+export async function deleteOwnAccount(expectedUserId: string): Promise<DeleteOwnAccountResult> {
   if (!supabase) {
     return {
       ok: false,
@@ -31,19 +40,37 @@ export async function deleteOwnAccount(): Promise<DeleteOwnAccountResult> {
     };
   }
 
-  const { data: sessionData, error: sessionError } = await supabase.auth.getSession();
-  const userId = sessionData.session?.user?.id;
-  if (sessionError || !userId) {
+  const userId = await currentSessionUserId();
+  if (!userId) {
     return {
       ok: false,
       code: 'signed_out',
       message: 'Sign in to delete this account.',
     };
   }
+  if (userId !== expectedUserId) {
+    return {
+      ok: false,
+      code: 'account_changed',
+      message: 'The signed-in account changed. Confirm deletion again. Your account was not deleted.',
+    };
+  }
 
   addBreadcrumb('auth', 'Deleting own account', { userId });
   pauseWantSync();
   await wantSyncIdle();
+
+  const sessionAfterWait = await currentSessionUserId();
+  if (sessionAfterWait !== expectedUserId) {
+    resumeWantSync();
+    return {
+      ok: false,
+      code: sessionAfterWait ? 'account_changed' : 'signed_out',
+      message: sessionAfterWait
+        ? 'The signed-in account changed. Confirm deletion again. Your account was not deleted.'
+        : 'Sign in to delete this account.',
+    };
+  }
 
   try {
     const { error } = await supabase.rpc('delete_own_account');

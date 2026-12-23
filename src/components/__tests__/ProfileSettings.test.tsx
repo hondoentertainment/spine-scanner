@@ -449,10 +449,32 @@ describe('ProfileSettings', () => {
 
     expect(await screen.findByText('Account deleted')).toBeInTheDocument();
     expect(deleteOwnAccount).toHaveBeenCalledOnce();
-    expect(deleteOwnAccount).toHaveBeenCalledWith();
+    expect(deleteOwnAccount).toHaveBeenCalledWith('u1');
     expect(signOut).toHaveBeenCalledOnce();
     expect(useBookStore.getState().books).toEqual([]);
     expect(useBookStore.getState().librariesByAccount.other?.books[0]?.title).toBe('Other account');
+  });
+
+  it('does not delete if the signed-in account changed during confirmation', async () => {
+    const signOut = vi.fn();
+    useAuthStore.setState({
+      user: { id: 'u1', email: 'reader@example.com' } as never,
+      signOut,
+    });
+    useBookStore.setState({ books: [makeBook()], shelves: [] });
+    renderProfile();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Delete account' }));
+    useAuthStore.setState({
+      user: { id: 'u2', email: 'other@example.com' } as never,
+      signOut,
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Delete my account' }));
+
+    expect(await screen.findByText('The signed-in account changed. Confirm deletion again. Your account was not deleted.')).toBeInTheDocument();
+    expect(deleteOwnAccount).not.toHaveBeenCalled();
+    expect(signOut).not.toHaveBeenCalled();
+    expect(useBookStore.getState().books).toHaveLength(1);
   });
 
   it('does not sign out or clear local data when account deletion fails', async () => {

@@ -1,9 +1,16 @@
-import { beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { clearDeletedAccountLocalData } from '../clearDeletedAccountLocalData';
 import { useBookStore } from '../../store/useBookStore';
 import { useWantStore } from '../../store/useWantStore';
 import { useSyncQueue } from '../../store/useSyncQueue';
 import { getCloudLinkDecision, setCloudLinkDecision } from '../../lib/cloudLink';
+import {
+  clearOfflineScanQueue,
+  configureScanQueueForTests,
+  queueCapturedScan,
+  readScanQueue,
+} from '../../offline/scanQueueService';
+import { createMemoryScanQueueRepository } from '../../offline/scanQueueRepository';
 import type { BookEntry } from '../../types';
 
 const book = (id: string, title: string): BookEntry => ({
@@ -21,8 +28,10 @@ const book = (id: string, title: string): BookEntry => ({
 });
 
 describe('clearDeletedAccountLocalData', () => {
-  beforeEach(() => {
+  beforeEach(async () => {
     localStorage.clear();
+    configureScanQueueForTests({ repository: createMemoryScanQueueRepository() });
+    await clearOfflineScanQueue();
     useBookStore.setState({
       books: [book('visible', 'Visible')],
       shelves: [{ id: 's1', name: 'Mine', color: '#6366f1' }],
@@ -64,6 +73,11 @@ describe('clearDeletedAccountLocalData', () => {
     setCloudLinkDecision('user-other', 'later');
   });
 
+  afterEach(async () => {
+    await clearOfflineScanQueue();
+    configureScanQueueForTests(null);
+  });
+
   it('clears the deleted account and leaves another parked account', () => {
     clearDeletedAccountLocalData('user-self');
 
@@ -76,5 +90,15 @@ describe('clearDeletedAccountLocalData', () => {
     expect(useSyncQueue.getState().pendingChanges).toBe(0);
     expect(getCloudLinkDecision('user-self')).toBeNull();
     expect(getCloudLinkDecision('user-other')).toBe('later');
+  });
+
+  it('clears saved scans so they cannot restore the deleted library', async () => {
+    await queueCapturedScan({ isbn: '9780141036144', source: 'barcode' });
+    expect(await readScanQueue()).toHaveLength(1);
+
+    clearDeletedAccountLocalData('user-self');
+    await clearOfflineScanQueue();
+
+    expect(await readScanQueue()).toEqual([]);
   });
 });

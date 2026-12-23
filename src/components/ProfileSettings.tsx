@@ -1008,8 +1008,13 @@ const ProfileSettings: React.FC<ProfileSettingsProps> = ({ onClose, inline = fal
                 });
                 if (!ok) return;
 
+                if (useAuthStore.getState().user?.id !== accountId) {
+                  toast('The signed-in account changed. Confirm deletion again. Your account was not deleted.', 'error');
+                  return;
+                }
+
                 const { deleteOwnAccount } = await import('../lib/deleteOwnAccount.ts');
-                const result = await deleteOwnAccount();
+                const result = await deleteOwnAccount(accountId);
                 if (!result.ok) {
                   toast(result.message, 'error');
                   return;

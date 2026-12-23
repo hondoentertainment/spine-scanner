@@ -33,7 +33,7 @@ vi.mock('../../want/syncWantList', () => ({
 
 import { deleteOwnAccount } from '../deleteOwnAccount';
 import { captureException } from '../errorMonitoring';
-import { pauseWantSync, resumeWantSync } from '../../want/syncWantList';
+import { pauseWantSync, resumeWantSync, wantSyncIdle } from '../../want/syncWantList';
 
 describe('deleteOwnAccount', () => {
   beforeEach(() => {
@@ -54,10 +54,12 @@ describe('deleteOwnAccount', () => {
     vi.mocked(captureException).mockClear();
     vi.mocked(pauseWantSync).mockClear();
     vi.mocked(resumeWantSync).mockClear();
+    vi.mocked(wantSyncIdle).mockReset();
+    vi.mocked(wantSyncIdle).mockResolvedValue(undefined);
   });
 
   it('calls the self-only RPC with no user id', async () => {
-    await expect(deleteOwnAccount()).resolves.toEqual({ ok: true });
+    await expect(deleteOwnAccount('user-self')).resolves.toEqual({ ok: true });
     expect(supabaseState.rpc).toHaveBeenCalledTimes(1);
     expect(supabaseState.rpc).toHaveBeenCalledWith('delete_own_account');
     expect(supabaseState.rpc.mock.calls[0]).toHaveLength(1);
@@ -67,7 +69,7 @@ describe('deleteOwnAccount', () => {
 
   it('refuses to delete when nobody is signed in', async () => {
     supabaseState.sessionUserId = null;
-    await expect(deleteOwnAccount()).resolves.toMatchObject({
+    await expect(deleteOwnAccount('user-self')).resolves.toMatchObject({
       ok: false,
       code: 'signed_out',
     });
@@ -82,7 +84,7 @@ describe('deleteOwnAccount', () => {
       },
     });
 
-    await expect(deleteOwnAccount()).resolves.toEqual({
+    await expect(deleteOwnAccount('user-self')).resolves.toEqual({
       ok: false,
       code: 'unavailable',
       message: 'Account deletion is not available on this server yet. Your account was not deleted.',
@@ -96,7 +98,7 @@ describe('deleteOwnAccount', () => {
       error: { code: '42501', message: 'permission denied' },
     });
 
-    await expect(deleteOwnAccount()).resolves.toMatchObject({
+    await expect(deleteOwnAccount('user-self')).resolves.toMatchObject({
       ok: false,
       code: 'failed',
     });
@@ -106,7 +108,7 @@ describe('deleteOwnAccount', () => {
 
   it('returns failed when the RPC throws', async () => {
     supabaseState.rpc.mockRejectedValue(new Error('network down'));
-    await expect(deleteOwnAccount()).resolves.toMatchObject({
+    await expect(deleteOwnAccount('user-self')).resolves.toMatchObject({
       ok: false,
       code: 'failed',
     });
@@ -115,10 +117,32 @@ describe('deleteOwnAccount', () => {
 
   it('returns unavailable when cloud sign-in is not configured', async () => {
     supabaseState.configured = false;
-    await expect(deleteOwnAccount()).resolves.toMatchObject({
+    await expect(deleteOwnAccount('user-self')).resolves.toMatchObject({
       ok: false,
       code: 'unavailable',
     });
     expect(supabaseState.rpc).not.toHaveBeenCalled();
+  });
+
+  it('does not delete a different account than the one that was confirmed', async () => {
+    supabaseState.sessionUserId = 'user-other';
+    await expect(deleteOwnAccount('user-self')).resolves.toMatchObject({
+      ok: false,
+      code: 'account_changed',
+    });
+    expect(supabaseState.rpc).not.toHaveBeenCalled();
+    expect(pauseWantSync).not.toHaveBeenCalled();
+  });
+
+  it('aborts if the session changes while waiting to delete', async () => {
+    vi.mocked(wantSyncIdle).mockImplementation(async () => {
+      supabaseState.sessionUserId = 'user-other';
+    });
+    await expect(deleteOwnAccount('user-self')).resolves.toMatchObject({
+      ok: false,
+      code: 'account_changed',
+    });
+    expect(supabaseState.rpc).not.toHaveBeenCalled();
+    expect(resumeWantSync).toHaveBeenCalledOnce();
   });
 });
