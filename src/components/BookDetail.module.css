@@ -451,6 +451,19 @@
   font-weight: 700;
 }
 
+.loanOpen {
+  display: flex;
+  flex-direction: column;
+  gap: 0.55rem;
+}
+
+.loanActions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+  align-items: center;
+}
+
 .loanHistory {
   margin: 0;
   padding-left: 1.1rem;

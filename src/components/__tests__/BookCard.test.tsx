@@ -230,4 +230,27 @@ describe('BookCard', () => {
     expect(returned.loanLedger?.[0].lentTo).toBe('Ada');
     expect(returned.notes).toBe('');
   });
+
+  it('opens a ready-made reminder for a lent book', () => {
+    const book = makeBook({
+      loan: { borrowerName: 'Ada', lentAt: '2026-10-01T00:00:00.000Z', dueAt: '2026-12-01' },
+    });
+    useBookStore.setState({ books: [book] });
+    renderWithToast(<BookCard book={book} />);
+
+    expect(screen.queryByRole('button', { name: 'Remind borrower about 1984' })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Remind borrower about 1984' }));
+    const reminder = screen.getByRole('region', { name: 'Reminder for 1984' });
+    expect(reminder).toHaveTextContent('1984');
+    expect(reminder).toHaveTextContent(formatLocaleDate('2026-12-01'));
+    expect(screen.getByRole('link', { name: 'Text reminder for 1984' })).toHaveAttribute('href', expect.stringMatching(/^sms:/));
+    expect(screen.getByRole('link', { name: 'Email reminder for 1984' })).toHaveAttribute('href', expect.stringMatching(/^mailto:/));
+  });
+
+  it('hides Remind when the book is not lent', () => {
+    const book = makeBook();
+    useBookStore.setState({ books: [book] });
+    renderWithToast(<BookCard book={book} />);
+    expect(screen.queryByRole('button', { name: 'Remind borrower about 1984' })).not.toBeInTheDocument();
+  });
 });

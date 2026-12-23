@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import type { BookEntry } from '../../types';
 import { formatLocaleDate, localDateKey } from '../formatDate';
-import { formatLentSince, formatLoanDue, isLoanDueSoon, isOnLoan, lendBook, loanBadgeText, mergeLoanLedgers, returnBook } from '../loans';
+import { formatLentSince, formatLoanDue, isLoanDueSoon, isOnLoan, lendBook, loanBadgeText, loanReminderSubject, loanReminderText, mergeLoanLedgers, returnBook } from '../loans';
 
 const book = (overrides: Partial<BookEntry> = {}): BookEntry => ({
   id: 'b1',
@@ -106,6 +106,22 @@ describe('loans', () => {
     expect(isLoanDueSoon(open, now)).toBe(false);
     expect(formatLoanDue(overdue, now)).toMatch(/Overdue by/);
     expect(formatLoanDue(open, now)).toBe('No due date');
+  });
+
+  it('builds a borrower reminder with the title and due date', () => {
+    const lent = lendBook(book(), { borrowerName: 'Ada', dueAt: '2026-10-12', lentAt: '2026-10-01T00:00:00.000Z' });
+    expect(loanReminderSubject(lent)).toBe('Reminder: 1984');
+    expect(loanReminderText(lent, now)).toBe(
+      `Hi Ada, a reminder that "1984" is due back on ${formatLocaleDate('2026-10-12')}.`,
+    );
+    const overdue = lendBook(book({ id: 'late' }), { borrowerName: 'Lin', dueAt: '2026-10-01', lentAt: '2026-09-01T00:00:00.000Z' });
+    expect(loanReminderText(overdue, now)).toBe(
+      `Hi Lin, "1984" was due back on ${formatLocaleDate('2026-10-01')}. Could you return it when you can?`,
+    );
+    const open = lendBook(book({ id: 'open' }), { borrowerName: 'Sam' });
+    expect(loanReminderText(open, now)).toBe('Hi Sam, a reminder that you borrowed "1984".');
+    expect(loanReminderText(returnBook(lent, '2026-10-13T00:00:00.000Z'), now)).toBeNull();
+    expect(loanReminderSubject(book())).toBeNull();
   });
 
   it('stores the local calendar day when a loan starts or comes back', () => {
