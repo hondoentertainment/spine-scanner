@@ -288,6 +288,26 @@ const ProfileSettings: React.FC<ProfileSettingsProps> = ({ onClose, inline = fal
       <div className={s.letterboxdPanel}>
         <div className={s.panelHeader}>
           <div>
+            <h3 className={s.panelTitle}>Reading stats and series</h3>
+            <p className={s.panelSubtitle}>Year heatmap, monthly totals, and every tagged series.</p>
+          </div>
+          <div className={s.panelIcon}>
+            <BarChart3 size={16} />
+          </div>
+        </div>
+        <div className={s.profileBadges}>
+          <button type="button" className={s.profileBadge} onClick={() => navigate('/stats')}>
+            Open reading stats
+          </button>
+          <button type="button" className={s.profileBadge} onClick={() => navigate('/series')}>
+            Open series shelf
+          </button>
+        </div>
+      </div>
+
+      <div className={s.letterboxdPanel}>
+        <div className={s.panelHeader}>
+          <div>
             <h3 id="reading-activity" className={s.panelTitle}>Reading activity</h3>
             <p className={s.panelSubtitle}>Newest first. Long histories load a page at a time.</p>
           </div>
