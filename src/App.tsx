@@ -98,6 +98,8 @@ function App() {
           onScan={scan.handleScan}
           onPhotoCapture={scan.handlePhotoCapture}
           onShelfImport={scan.handleShelfImport}
+          onLiveAutoAdd={scan.handleLiveAutoAdd}
+          onUndoLiveAdd={scan.handleUndoLiveAdd}
           goToMain={nav.goToMain}
           openPublicPage={nav.openPublicPage}
         />
