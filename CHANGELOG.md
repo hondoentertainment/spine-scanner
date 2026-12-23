@@ -7,6 +7,11 @@
 - **Delete your account in the app.** A signed-in user can remove their own account and its cloud library from Profile after confirming. The server deletes only the signed-in user. After a successful deletion, this device clears that account’s local copy and signs out. If the server cannot delete the account, the app stays signed in and does not report success.
 - **Database.** `supabase/migrations/012_delete_own_account.sql` adds the self-only deletion function. Until it is applied, Profile keeps the rest of the app working and says the account was not deleted.
 
+### Read next from your shelf
+
+- **Pick a book you already own.** Library For you, and Home, suggest 3–5 unread copies with a reason: a short quick win, the next unread book in a series you started, the longest-waiting book, or a match for what you have been reading. Quick read, Next in series, Longest waiting, Surprise me, and Shuffle change the list. Start reading marks the copy as currently reading.
+- **Unread backlog.** The same card counts unread books, estimates hours and days from page counts and your pace (40 pages a day until there is reading history), names the oldest unread book, and counts quick wins under 250 pages. Books without a page count stay in the unread total and are left out of the time estimate.
+
 ### Year in books image
 
 - **Share the year.** On Home, the year-in-books card can make a picture of the year: the book count, pages, busiest month, and a few covers. Phones that can share a file open the share sheet. Every other browser downloads the PNG.
@@ -31,8 +36,8 @@
 ### Want to read and public share links
 
 - **Want to read.** A list of books you do not own yet. Add one by title search, ISBN, or from shelf recommendations. When you get the copy, move it into your library.
-- **Share a shelf or that list.** Signed-in owners can create a read-only link with an unguessable address, copy it, and revoke it. Anyone with the link sees covers, titles, and authors, plus a way to try Spine Scanner. Loans, notes, and the rest of the library stay private. Link previews use the shelf or list title. Delete all my data removes the list and turns those links off.
-- **Opening a share link.** Visitors and link previews get that page instead of an error.
+- **Share a shelf or that list.** Signed-in owners can create a read-only link with an unguessable address, copy it, and revoke it. Anyone with the link sees covers, titles, and authors, plus a way to try Spine Scanner. Loans, notes, and the rest of the library stay private. Link previews use a cover collage of the shared list. Delete all my data removes the list and turns those links off.
+- **Opening a share link.** Visitors and link previews get that page instead of an error. The shared page shows a cover grid, with a list view if you want it, and a title-and-author cover when a book has no image. Save to Want to Read copies a title into your own list once, then shows Saved.
 - **Database.** `supabase/migrations/010_want_to_read_and_share_links.sql` adds the tables, owner-only writes, and the public read function. It has to be applied before cloud links work. The app keeps the list on the device until then.
 
 ### Offline scan queue

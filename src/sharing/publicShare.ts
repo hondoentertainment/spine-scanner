@@ -117,7 +117,17 @@ export interface SharePreview {
   url: string;
 }
 
-export function buildSharePreview(result: PublicShareResult, pageUrl: string, fallbackImage: string): SharePreview {
+export function shareOgImageUrl(slug: string, origin: string): string {
+  const base = origin.replace(/\/$/, '');
+  return `${base}/api/share-og?slug=${encodeURIComponent(slug)}`;
+}
+
+export function buildSharePreview(
+  result: PublicShareResult,
+  pageUrl: string,
+  fallbackImage: string,
+  previewImage?: string,
+): SharePreview {
   if (!result.found) {
     return {
       title: 'Shared list · Spine Scanner',
@@ -134,7 +144,7 @@ export function buildSharePreview(result: PublicShareResult, pageUrl: string, fa
   return {
     title: `${result.title} · Spine Scanner`,
     description: `${result.title}: ${noun}.${listed} Shared with Spine Scanner.`.slice(0, 200),
-    image: cover || fallbackImage,
+    image: previewImage || cover || fallbackImage,
     url: pageUrl,
   };
 }
