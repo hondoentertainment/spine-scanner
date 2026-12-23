@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { BookEntry, ReadingSession } from '../../types';
+import { localDateKey } from '../formatDate';
 import {
   buildMonthGrid,
   calendarDayFromValue,
@@ -13,6 +14,11 @@ import {
   monthTotals,
   shiftMonth,
 } from '../readingCalendar';
+
+/** Noon on a local calendar day, stored as the ISO timestamps books use. */
+function localNoonIso(year: number, monthIndex: number, day: number): string {
+  return new Date(year, monthIndex, day, 12, 0, 0).toISOString();
+}
 
 const book = (overrides: Partial<BookEntry> = {}): BookEntry => ({
   id: 'book-1',
@@ -40,8 +46,10 @@ const session = (overrides: Partial<ReadingSession> = {}): ReadingSession => ({
 
 describe('readingCalendar', () => {
   it('keeps date-only session days and converts finishedAt timestamps to the local calendar', () => {
+    const utcMidnight = '2026-12-15T00:00:00.000Z';
     expect(calendarDayFromValue('2026-12-15')).toBe('2026-12-15');
-    expect(calendarDayFromValue('2026-12-15T00:00:00.000Z')).toBe('2026-12-15');
+    expect(calendarDayFromValue(localNoonIso(2026, 11, 15))).toBe('2026-12-15');
+    expect(calendarDayFromValue(utcMidnight)).toBe(localDateKey(new Date(utcMidnight)));
     expect(calendarDayFromValue('')).toBeNull();
     expect(calendarDayFromValue('not-a-date')).toBeNull();
     expect(calendarDayFromValue(null)).toBeNull();
@@ -71,8 +79,8 @@ describe('readingCalendar', () => {
   it('groups sessions and finished books onto the same local day', () => {
     const index = indexCalendarEvents(
       [
-        book({ finishedAt: '2026-12-15T18:00:00.000Z' }),
-        book({ id: 'book-2', title: 'Dune', isbn: '9780441013593', finishedAt: '2026-11-02T00:00:00.000Z' }),
+        book({ finishedAt: localNoonIso(2026, 11, 15) }),
+        book({ id: 'book-2', title: 'Dune', isbn: '9780441013593', finishedAt: localNoonIso(2026, 10, 2) }),
         book({ id: 'book-3', title: 'No finish', finishedAt: null }),
       ],
       [

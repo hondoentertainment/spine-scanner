@@ -13,6 +13,10 @@ vi.mock('react-router-dom', async () => {
   return { ...actual, useNavigate: () => navigate };
 });
 
+function localNoonIso(year: number, monthIndex: number, day: number): string {
+  return new Date(year, monthIndex, day, 12, 0, 0).toISOString();
+}
+
 const makeBook = (overrides: Partial<BookEntry> = {}): BookEntry => ({
   id: 'book-1',
   isbn: '9780141036144',
@@ -25,7 +29,7 @@ const makeBook = (overrides: Partial<BookEntry> = {}): BookEntry => ({
   notes: '',
   dateAdded: '2026-01-15T00:00:00.000Z',
   shelfIds: [],
-  finishedAt: '2026-12-15T12:00:00.000Z',
+  finishedAt: localNoonIso(2026, 11, 15),
   ...overrides,
 });
 
@@ -41,7 +45,7 @@ describe('ReadingCalendarPage', () => {
   beforeEach(() => {
     navigate.mockReset();
     vi.useFakeTimers();
-    vi.setSystemTime(new Date('2026-12-23T12:00:00.000Z'));
+    vi.setSystemTime(new Date(2026, 11, 23, 12, 0, 0));
     localStorage.clear();
     useBookStore.setState({ books: [], shelves: [] });
     useReadingSessionStore.setState({ sessions: [], activeBookId: null, activeStartMs: null });
@@ -60,7 +64,7 @@ describe('ReadingCalendarPage', () => {
           isbn: '9780441013593',
           title: 'Dune',
           author: 'Frank Herbert',
-          finishedAt: '2026-11-04T00:00:00.000Z',
+          finishedAt: localNoonIso(2026, 10, 4),
         }),
       ],
       shelves: [],
