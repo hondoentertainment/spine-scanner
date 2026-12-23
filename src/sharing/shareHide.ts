@@ -105,10 +105,29 @@ async function persistOwnedHide(userId: string, book: BookEntry): Promise<void> 
   if (error) throw new ShareRequestError(error.message);
 }
 
-async function persistWantedHide(userId: string): Promise<void> {
+async function persistWantedHide(userId: string, itemId: string): Promise<void> {
   if (!supabase || e2eHooksEnabled()) return;
-  const { supabaseShareDirectory } = await import('./shareClient.ts');
-  await supabaseShareDirectory(supabase).replaceWanted(userId, useWantStore.getState().items);
+  const item = useWantStore.getState().items.find((entry) => entry.id === itemId);
+  const hidden = item?.hideFromShare === true;
+  const { error } = await supabase
+    .from('want_to_read')
+    .update({ hide_from_share: hidden })
+    .eq('user_id', userId)
+    .eq('id', itemId);
+  if (!error) return;
+  if (/hide_from_share/i.test(error.message ?? '') && !hidden) return;
+  if (/hide_from_share/i.test(error.message ?? '') && hidden) {
+    throw new ShareRequestError('Hiding a book from shared links needs a database update.');
+  }
+  throw new ShareRequestError(error.message);
+}
+
+let hideWriteChain: Promise<void> = Promise.resolve();
+
+function enqueueHideWrite(task: () => Promise<ShareHideResult>): Promise<ShareHideResult> {
+  const run = hideWriteChain.then(task, task);
+  hideWriteChain = run.then(() => undefined, () => undefined);
+  return run;
 }
 
 /**
@@ -120,7 +139,6 @@ export async function applyShareHideChange(options: {
   ownedBook?: BookEntry;
   wanted?: WantedBook;
 }): Promise<ShareHideResult> {
-  const userId = useAuthStore.getState().user?.id ?? null;
   if (options.ownedBook) {
     useBookStore.getState().updateBook(options.ownedBook.id, { hideFromShare: options.hidden });
   }
@@ -128,34 +146,37 @@ export async function applyShareHideChange(options: {
     useWantStore.getState().setWantedHidden(options.wanted.id, options.hidden);
   }
 
-  if (!userId || !shareDirectoryAvailable()) {
-    return { persisted: true, revoked: false, message: '' };
-  }
+  return enqueueHideWrite(async () => {
+    const userId = useAuthStore.getState().user?.id ?? null;
+    if (!userId || !shareDirectoryAvailable()) {
+      return { persisted: true, revoked: false, message: '' };
+    }
 
-  try {
-    if (options.ownedBook) {
-      const next = useBookStore.getState().books.find((book) => book.id === options.ownedBook?.id);
-      if (next) await persistOwnedHide(userId, next);
+    try {
+      if (options.ownedBook) {
+        const next = useBookStore.getState().books.find((book) => book.id === options.ownedBook?.id);
+        if (next) await persistOwnedHide(userId, next);
+      }
+      if (options.wanted) await persistWantedHide(userId, options.wanted.id);
+      await refreshLocalPublishedBooks(userId);
+      markHidePending(false);
+      return { persisted: true, revoked: false, message: '' };
+    } catch (cause) {
+      const hiding = useBookStore.getState().books.some((book) => book.hideFromShare)
+        || useWantStore.getState().items.some((item) => item.hideFromShare);
+      if (hiding && missingHideColumn(cause)) {
+        return revokeBecauseHideCannotPersist(userId);
+      }
+      if (hiding) {
+        return revokeBecauseHideCannotPersist(userId);
+      }
+      return {
+        persisted: false,
+        revoked: false,
+        message: cause instanceof ShareRequestError ? cause.message : 'Could not update sharing for this book.',
+      };
     }
-    if (options.wanted) await persistWantedHide(userId);
-    await refreshLocalPublishedBooks(userId);
-    markHidePending(false);
-    return { persisted: true, revoked: false, message: '' };
-  } catch (cause) {
-    const hiding = options.hidden || useBookStore.getState().books.some((book) => book.hideFromShare)
-      || useWantStore.getState().items.some((item) => item.hideFromShare);
-    if (hiding && missingHideColumn(cause)) {
-      return revokeBecauseHideCannotPersist(userId);
-    }
-    if (options.hidden) {
-      return revokeBecauseHideCannotPersist(userId);
-    }
-    return {
-      persisted: false,
-      revoked: false,
-      message: cause instanceof ShareRequestError ? cause.message : 'Could not update sharing for this book.',
-    };
-  }
+  });
 }
 
 /** Visible books for a share panel, after hidden titles are removed. */
