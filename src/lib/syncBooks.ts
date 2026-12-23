@@ -76,6 +76,10 @@ export async function pushBooks(userId: string, books: BookEntry[]): Promise<boo
       const error = err as Error;
       console.error('[sync] Error pushing books:', error.message);
       captureException(error, { area: 'pushBooks.upsert', userId, bookCount: books.length });
+      if (books.some((book) => book.hideFromShare) && /hide_from_share/i.test(error.message)) {
+        const { revokeAllActiveShares } = await import('../sharing/shareClient.ts');
+        await revokeAllActiveShares(userId).catch(() => undefined);
+      }
       return false;
     }
   }

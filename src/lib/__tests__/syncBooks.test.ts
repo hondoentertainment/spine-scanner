@@ -150,6 +150,70 @@ describe('toBookEntry / toBookRow', () => {
     expect(restored.locationRoom).toBe('');
     expect(restored.locationCase).toBe('');
     expect(restored.locationShelf).toBe('');
+    expect(restored.seriesName).toBeUndefined();
+    expect(restored.seriesIndex).toBeUndefined();
+    expect(restored.highlights).toEqual([]);
+    expect(restored.rating).toBeUndefined();
+  });
+
+  it('round-trips series, highlights, and rating and treats null cloud columns as unset', () => {
+    const book = makeBook({
+      seriesName: ' The Expanse ',
+      seriesIndex: 1.5,
+      highlights: [' The stars are better ', '', 'Hold the door'],
+      rating: 4,
+    });
+    const row = { ...toBookRow(book, 'user-123'), updated_at: '2026-01-01T00:00:00.000Z' };
+    expect(row.series_name).toBe('The Expanse');
+    expect(row.series_index).toBe(1.5);
+    expect(row.highlights).toEqual(['The stars are better', 'Hold the door']);
+    expect(row.rating).toBe(4);
+
+    const restored = toBookEntry(row);
+    expect(restored.seriesName).toBe('The Expanse');
+    expect(restored.seriesIndex).toBe(1.5);
+    expect(restored.highlights).toEqual(['The stars are better', 'Hold the door']);
+    expect(restored.rating).toBe(4);
+
+    const cleared = toBookRow(makeBook({ seriesName: '  ', highlights: [], rating: undefined }), 'user-123');
+    expect(cleared.series_name).toBeNull();
+    expect(cleared.series_index).toBeNull();
+    expect(cleared.highlights).toEqual([]);
+    expect(cleared.rating).toBeNull();
+
+    const legacy = toBookEntry({
+      id: 'legacy-series',
+      user_id: 'user-123',
+      isbn: '',
+      title: 'Old',
+      author: '',
+      page_count: 0,
+      amazon_link: '',
+      cover_img: '',
+      status: 'to-read',
+      notes: 'keep',
+      date_added: '',
+      shelf_ids: [],
+      series_name: null,
+      series_index: null,
+      highlights: null,
+      rating: null,
+      updated_at: '',
+    });
+    expect(legacy.seriesName).toBeUndefined();
+    expect(legacy.seriesIndex).toBeUndefined();
+    expect(legacy.highlights).toEqual([]);
+    expect(legacy.rating).toBeUndefined();
+
+    const invalid = toBookEntry({
+      ...row,
+      series_index: 'not-a-number',
+      highlights: 'nope',
+      rating: 9,
+    });
+    expect(invalid.seriesIndex).toBeUndefined();
+    expect(invalid.highlights).toEqual([]);
+    expect(invalid.rating).toBeUndefined();
   });
 
   it('round-trips a physical location and defaults missing columns to empty strings', () => {
@@ -240,6 +304,14 @@ describe('toBookEntry / toBookRow', () => {
       code: 'PGRST204',
       message: "Could not find the 'loan_ledger' column of 'books' in the schema cache",
     })).toEqual(['loan_ledger']);
+    expect(missingOptionalBookColumns({
+      code: 'PGRST204',
+      message: "Could not find the 'series_name' column of 'books' in the schema cache",
+    })).toEqual(['series_name', 'series_index', 'highlights', 'rating']);
+    expect(missingOptionalBookColumns({
+      code: '42703',
+      message: 'column "rating" of relation "books" does not exist',
+    })).toEqual(['series_name', 'series_index', 'highlights', 'rating']);
     expect(missingOptionalBookColumns(new Error('upsert boom'))).toEqual([]);
   });
 

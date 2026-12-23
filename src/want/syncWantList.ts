@@ -45,16 +45,25 @@ export function wantedFromRemoteRow(row: unknown): WantedBook | null {
     seriesName: typeof record.series_name === 'string' ? record.series_name : '',
     source,
     addedAt: typeof record.added_at === 'string' && record.added_at ? record.added_at : new Date(0).toISOString(),
+    ...(record.hide_from_share === true ? { hideFromShare: true } : {}),
   };
 }
 
 async function pullWanted(userId: string): Promise<WantedBook[]> {
   if (!supabase) return [];
-  const { data, error } = await supabase
+  const selected = await supabase
     .from('want_to_read')
-    .select('id, isbn, title, author, cover_img, page_count, series_name, source, added_at')
+    .select('id, isbn, title, author, cover_img, page_count, series_name, source, added_at, hide_from_share')
     .eq('user_id', userId)
     .order('added_at', { ascending: false });
+  const fallback = selected.error && /hide_from_share/i.test(selected.error.message ?? '')
+    ? await supabase
+      .from('want_to_read')
+      .select('id, isbn, title, author, cover_img, page_count, series_name, source, added_at')
+      .eq('user_id', userId)
+      .order('added_at', { ascending: false })
+    : selected;
+  const { data, error } = fallback;
   if (error) throw error;
   return (Array.isArray(data) ? data : []).flatMap((row) => {
     const book = wantedFromRemoteRow(row);

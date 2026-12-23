@@ -213,6 +213,12 @@
   margin: 0 0 0.75rem;
 }
 
+.ratingRow {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+}
+
 .details {
   display: flex;
   flex-direction: column;
@@ -239,6 +245,10 @@
 
 .amazonLink:hover {
   background: rgba(56, 189, 248, 0.2);
+}
+
+.hideShare {
+  margin-top: 0.35rem;
 }
 
 .linkRow {

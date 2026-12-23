@@ -43,6 +43,7 @@ describe('Spine Scanner library CSV', () => {
         seriesName: 'Patternist, early',
         seriesIndex: 1.5,
         highlights: ['"remember"', 'line\ntwo'],
+        rating: 4,
         locationRoom: 'Study, west',
         locationCase: 'Oak "A"',
         locationShelf: '2\nback',
@@ -138,6 +139,7 @@ describe('Spine Scanner library CSV', () => {
     expect(first.seriesName).toBe('Patternist, early');
     expect(first.seriesIndex).toBe(1.5);
     expect(first.highlights).toEqual(['"remember"', 'line\ntwo']);
+    expect(first.rating).toBe(4);
     expect(first.locationRoom).toBe('Study, west');
     expect(first.locationCase).toBe('Oak "A"');
     expect(first.locationShelf).toBe('2\nback');

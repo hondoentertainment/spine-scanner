@@ -14,7 +14,7 @@ import { INSTALLED_PWA_HINT, isInstalledPwa } from '../lib/googleAuth.ts';
 import { useOnlineStatus } from '../hooks/useOnlineStatus.ts';
 import GoogleSignInButton from './GoogleSignInButton.tsx';
 import {
-  X, User, Sun, Moon, Monitor, Contrast, LayoutGrid, List, ArrowUpDown, Columns2,
+  X, User, Sun, Moon, Monitor, Contrast, LayoutGrid, List, ArrowUpDown, Columns2, Library,
   CheckCircle, Layers, BarChart3, Tag, BookOpen, Clock3, Bookmark, Flame, ScanLine,
   Database, Share2, Target, Download, Eraser, ScrollText, Bug, ShieldCheck, Trash2, LogOut, Upload,
 } from 'lucide-react';
@@ -51,12 +51,14 @@ const sortOptions: { value: ProfilePreferences['librarySortBy']; label: string }
   { value: 'title', label: 'Title' },
   { value: 'author', label: 'Author' },
   { value: 'pageCount', label: 'Pages' },
+  { value: 'rating', label: 'Rating' },
 ];
 
 const viewOptions: { value: ProfilePreferences['libraryViewMode']; label: string; icon: React.ReactNode }[] = [
   { value: 'grid', label: 'Grid', icon: <LayoutGrid size={16} /> },
   { value: 'masonry', label: 'Covers', icon: <Columns2 size={16} /> },
   { value: 'list', label: 'List', icon: <List size={16} /> },
+  { value: 'bookshelf', label: 'Bookshelf', icon: <Library size={16} /> },
 ];
 
 const statusOptions: { value: ProfilePreferences['libraryStatusFilter']; label: string }[] = [
@@ -282,6 +284,26 @@ const ProfileSettings: React.FC<ProfileSettingsProps> = ({ onClose, inline = fal
           <div className={s.summaryLabel}>Shelves</div>
           <div className={s.summaryValue}>{summary.shelfCount}</div>
           <div className={s.summaryMeta}>custom collections</div>
+        </div>
+      </div>
+
+      <div className={s.letterboxdPanel}>
+        <div className={s.panelHeader}>
+          <div>
+            <h3 className={s.panelTitle}>Reading stats and series</h3>
+            <p className={s.panelSubtitle}>Year heatmap, monthly totals, and every tagged series.</p>
+          </div>
+          <div className={s.panelIcon}>
+            <BarChart3 size={16} />
+          </div>
+        </div>
+        <div className={s.profileBadges}>
+          <button type="button" className={s.profileBadge} onClick={() => navigate('/stats')}>
+            Open reading stats
+          </button>
+          <button type="button" className={s.profileBadge} onClick={() => navigate('/series')}>
+            Open series shelf
+          </button>
         </div>
       </div>
 

@@ -11,6 +11,7 @@ import {
   Filter,
   Inbox,
   LayoutGrid,
+  Library,
   LibraryBig,
   List,
   Columns2,
@@ -36,6 +37,7 @@ import { useWantStore } from '../store/useWantStore.ts';
 import type { BookEntry, SavedView, SmartShelf } from '../types.ts';
 import { SHELF_COLORS } from '../types.ts';
 import BookCard from './BookCard.tsx';
+import StarRating from './StarRating.tsx';
 import BookDetail from './BookDetail.tsx';
 import ShelfManager from './ShelfManager.tsx';
 import { useToast } from './Toast.tsx';
@@ -53,16 +55,18 @@ import PhysicalShelfMap from './PhysicalShelfMap.tsx';
 import LibraryExportButtons from './LibraryExportButtons.tsx';
 import { HighlightedText, SearchMatchLines } from './SearchHighlight.tsx';
 import ReadNextFromShelf from './ReadNextFromShelf.tsx';
+import VisualBookshelf from './VisualBookshelf.tsx';
 import s from './LibraryList.module.css';
 
-type SortField = 'title' | 'author' | 'dateAdded' | 'pageCount';
+type SortField = 'title' | 'author' | 'dateAdded' | 'pageCount' | 'rating';
 type StatusFilter = BookEntry['status'] | 'all';
-type ViewMode = 'grid' | 'list' | 'masonry';
+type ViewMode = 'grid' | 'list' | 'masonry' | 'bookshelf';
 type LibrarySegment = 'foryou' | 'shelves' | 'all';
 
 interface LibraryListProps {
   onStartScanning?: () => void;
   initialOpenIsbn?: string | null;
+  initialOpenId?: string | null;
   onOpenComplete?: () => void;
   initialSeriesFilter?: string | null;
 }
@@ -111,9 +115,10 @@ const SORT_OPTIONS: Array<{ value: SortField; label: string }> = [
   { value: 'title', label: 'Title' },
   { value: 'author', label: 'Author' },
   { value: 'pageCount', label: 'Page count' },
+  { value: 'rating', label: 'Rating' },
 ];
 
-export default function LibraryList({ onStartScanning, initialOpenIsbn, onOpenComplete, initialSeriesFilter }: LibraryListProps) {
+export default function LibraryList({ onStartScanning, initialOpenIsbn, initialOpenId, onOpenComplete, initialSeriesFilter }: LibraryListProps) {
   const mvp = isMvpMode();
   const navigate = useNavigate();
   const [searchParams, setSearchParams] = useSearchParams();
@@ -156,6 +161,7 @@ export default function LibraryList({ onStartScanning, initialOpenIsbn, onOpenCo
   const [lentOnly, setLentOnly] = useState(false);
   const [minPages, setMinPages] = useState('');
   const [maxPages, setMaxPages] = useState('');
+  const [minRating, setMinRating] = useState<number | null>(null);
   const [selectedBook, setSelectedBook] = useState<BookEntry | null>(null);
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
   const [selectionMode, setSelectionMode] = useState(false);
@@ -195,9 +201,10 @@ export default function LibraryList({ onStartScanning, initialOpenIsbn, onOpenCo
     if (shelfFilter) count += 1;
     if (minPages.trim()) count += 1;
     if (maxPages.trim()) count += 1;
+    if (minRating != null) count += 1;
     if (sortBy !== 'dateAdded' || sortAsc) count += 1;
     return count;
-  }, [seriesFilter, locationRoom, locationCase, locationShelf, shelfFilter, minPages, maxPages, sortBy, sortAsc]);
+  }, [seriesFilter, locationRoom, locationCase, locationShelf, shelfFilter, minPages, maxPages, minRating, sortBy, sortAsc]);
 
   useEffect(() => {
     try {
@@ -242,6 +249,7 @@ export default function LibraryList({ onStartScanning, initialOpenIsbn, onOpenCo
     setLentOnly(false);
     setMinPages('');
     setMaxPages('');
+    setMinRating(null);
     setLocationRoom(null);
     setLocationCase(null);
     setLocationShelf(null);
@@ -382,6 +390,7 @@ export default function LibraryList({ onStartScanning, initialOpenIsbn, onOpenCo
       lentOnly,
       minPages: minPageValue,
       maxPages: maxPageValue,
+      minRating,
       locationRoom,
       locationCase,
       locationShelf,
@@ -401,10 +410,13 @@ export default function LibraryList({ onStartScanning, initialOpenIsbn, onOpenCo
           case 'pageCount':
             cmp = (a.pageCount || 0) - (b.pageCount || 0);
             break;
+          case 'rating':
+            cmp = (a.rating ?? 0) - (b.rating ?? 0);
+            break;
         }
         return effectiveSortAsc ? cmp : -cmp;
       });
-  }, [books, searchTerm, statusFilter, shelfFilter, reviewOnly, seriesFilter, lentOnly, minPages, maxPages, locationRoom, locationCase, locationShelf, sortBy, sortAsc, librarySegment]);
+  }, [books, searchTerm, statusFilter, shelfFilter, reviewOnly, seriesFilter, lentOnly, minPages, maxPages, minRating, locationRoom, locationCase, locationShelf, sortBy, sortAsc, librarySegment]);
 
   const selectedShelf = shelves.find((shelf) => shelf.id === shelfFilter) ?? null;
   const filterChips = useMemo(() => {
@@ -475,8 +487,15 @@ export default function LibraryList({ onStartScanning, initialOpenIsbn, onOpenCo
         onRemove: () => setMaxPages(''),
       });
     }
+    if (minRating != null) {
+      chips.push({
+        id: 'minRating',
+        label: `Rated ${minRating}+`,
+        onRemove: () => setMinRating(null),
+      });
+    }
     return chips;
-  }, [searchTerm, statusFilter, selectedShelf, reviewOnly, seriesFilter, lentOnly, locationRoom, locationCase, locationShelf, minPages, maxPages, setStatusFilter]);
+  }, [searchTerm, statusFilter, selectedShelf, reviewOnly, seriesFilter, lentOnly, locationRoom, locationCase, locationShelf, minPages, maxPages, minRating, setStatusFilter]);
 
   const listParentRef = useRef<HTMLDivElement>(null);
   const gridParentRef = useRef<HTMLDivElement>(null);
@@ -532,6 +551,16 @@ export default function LibraryList({ onStartScanning, initialOpenIsbn, onOpenCo
   });
 
   useEffect(() => {
+    if (initialOpenId) {
+      const book = books.find((entry) => entry.id === initialOpenId);
+      if (book) {
+        setSelectedBook(book);
+      } else {
+        toast('That book is not in your library', 'info');
+      }
+      onOpenComplete?.();
+      return;
+    }
     if (!initialOpenIsbn) return;
     const book = books.find((entry) => entry.isbn === initialOpenIsbn);
     if (book) {
@@ -540,7 +569,7 @@ export default function LibraryList({ onStartScanning, initialOpenIsbn, onOpenCo
       toast(`No book with ISBN ${initialOpenIsbn} in your library`, 'info');
     }
     onOpenComplete?.();
-  }, [initialOpenIsbn, books, onOpenComplete, toast]);
+  }, [initialOpenId, initialOpenIsbn, books, onOpenComplete, toast]);
 
   useEffect(() => {
     if (initialSeriesFilter) setSeriesFilter(initialSeriesFilter);
@@ -924,6 +953,12 @@ export default function LibraryList({ onStartScanning, initialOpenIsbn, onOpenCo
             </button>
             <button type="button" onClick={() => navigate('/want')} aria-label="Want to read, books you don't own yet">
               Want to read
+            </button>
+            <button type="button" onClick={() => navigate('/stats')} aria-label="Reading stats">
+              Reading stats
+            </button>
+            <button type="button" onClick={() => navigate('/series')} aria-label="Series shelf">
+              Series shelf
             </button>
             <button type="button" onClick={() => { setLibrarySegment('all'); setStatusFilter('to-read'); }}>
               Wishlist
@@ -1456,6 +1491,26 @@ export default function LibraryList({ onStartScanning, initialOpenIsbn, onOpenCo
               placeholder="Max pages"
               aria-label="Maximum page count"
             />
+            <label className={`glass ${s.filterBtn}`} style={{ padding: '0.35rem 0.65rem', gap: '0.35rem' }}>
+              <span className="sr-only">Filter by rating</span>
+              <select
+                className={s.seriesSelect}
+                aria-label="Filter by rating"
+                value={minRating ?? ''}
+                onChange={(event) => {
+                  const value = event.target.value;
+                  setMinRating(value === '' ? null : Number(value));
+                  resetActivePresets();
+                }}
+              >
+                <option value="">Any rating</option>
+                <option value="5">5 stars</option>
+                <option value="4">4 stars and up</option>
+                <option value="3">3 stars and up</option>
+                <option value="2">2 stars and up</option>
+                <option value="1">1 star and up</option>
+              </select>
+            </label>
             <div className={s.sortRow}>
               <span className={s.sectionLabel}>
                 <Filter size={14} />
@@ -1511,6 +1566,16 @@ export default function LibraryList({ onStartScanning, initialOpenIsbn, onOpenCo
               >
                 <List size={16} aria-hidden />
                 <span>List</span>
+              </button>
+              <button
+                type="button"
+                className={`${s.viewBtn} ${viewMode === 'bookshelf' ? s.viewBtnActive : ''}`}
+                onClick={() => setViewMode('bookshelf')}
+                aria-label="Show bookshelf view"
+                title="Bookshelf"
+              >
+                <Library size={16} aria-hidden />
+                <span>Bookshelf</span>
               </button>
             </div>
           </div>
@@ -1702,6 +1767,16 @@ export default function LibraryList({ onStartScanning, initialOpenIsbn, onOpenCo
         </div>
       )}
 
+      {librarySegment !== 'shelves' && !emptyLibrary && !emptyFilteredResults && viewMode === 'bookshelf' && (
+        <VisualBookshelf
+          books={filteredAndSorted}
+          shelves={shelves}
+          selectionMode={selectionMode}
+          selectedIds={selectedIds}
+          onActivateBookId={openBookById}
+        />
+      )}
+
       {librarySegment !== 'shelves' && !emptyLibrary && !emptyFilteredResults && viewMode === 'list' && (
         <div ref={listParentRef} className={`glass ${s.virtualContainer}`}>
           <div className={s.virtualInner} style={{ height: `${virtualizer.getTotalSize()}px` }}>
@@ -1750,6 +1825,9 @@ export default function LibraryList({ onStartScanning, initialOpenIsbn, onOpenCo
                     <div className={s.listAuthor}>
                       <HighlightedText text={book.author} query={searchTerm} />
                     </div>
+                    {book.rating != null && (
+                      <StarRating value={book.rating} readOnly size={12} label={`Rating for ${book.title}`} />
+                    )}
                     <SearchMatchLines book={book} query={searchTerm} />
                     <div className={s.listMeta}>
                       <span>{book.pageCount > 0 ? `${book.pageCount} pages` : 'Page count unknown'}</span>

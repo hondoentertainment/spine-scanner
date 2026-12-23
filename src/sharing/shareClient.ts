@@ -6,9 +6,11 @@ import { e2eHooksEnabled } from '../lib/e2eHooks.ts';
 import type { WantedBook } from '../want/wantList.ts';
 import {
   createShareSlug,
+  isHiddenFromShare,
   isShareSlug,
   parsePublicShare,
   sharePageUrl,
+  toPublicBooks,
   type PublicBook,
   type PublicShareResult,
   type ShareTargetKind,
@@ -27,11 +29,16 @@ export function friendlyShareError(error: unknown): string {
     : error && typeof error === 'object' && 'message' in error && typeof error.message === 'string'
       ? error.message
       : '';
+  if (/hide_from_share/i.test(message)) {
+    return 'Hiding a book from shared links needs a database update.';
+  }
   if (/relation|schema cache|does not exist|could not find|PGRST204/i.test(message)) {
     return 'Public sharing needs a database update before links can be created.';
   }
   return 'Could not update the share link.';
 }
+
+export type ShareBook = PublicBook & { hideFromShare?: boolean };
 
 export interface ShareWrite {
   userId: string;
@@ -39,7 +46,14 @@ export interface ShareWrite {
   target: ShareTargetKind;
   shelfId: string | null;
   title: string;
-  books: PublicBook[];
+  books: ShareBook[];
+}
+
+export interface PublishedShareBooks {
+  userId: string;
+  target: ShareTargetKind;
+  shelfId: string | null;
+  books: ShareBook[];
 }
 
 export interface ShareDirectory {
@@ -48,6 +62,8 @@ export interface ShareDirectory {
   revoke(userId: string, slug: string): Promise<void>;
   replaceWanted(userId: string, items: WantedBook[]): Promise<void>;
   publishShelf(userId: string, shelf: Shelf, books: BookEntry[]): Promise<void>;
+  replacePublishedBooks(query: PublishedShareBooks): Promise<void>;
+  revokeAllActive(userId: string): Promise<void>;
   readPublic(slug: string): Promise<unknown>;
 }
 
@@ -101,6 +117,24 @@ export function createMemoryShareDirectory(): ShareDirectory & { records: Stored
     async publishShelf() {
       return undefined;
     },
+    async replacePublishedBooks(query) {
+      for (const record of records) {
+        if (
+          record.revokedAt === null
+          && record.userId === query.userId
+          && record.target === query.target
+          && record.shelfId === query.shelfId
+        ) {
+          record.books = query.books.map((book) => ({ ...book }));
+        }
+      }
+    },
+    async revokeAllActive(userId) {
+      const revokedAt = new Date().toISOString();
+      for (const record of records) {
+        if (record.userId === userId && record.revokedAt === null) record.revokedAt = revokedAt;
+      }
+    },
     async readPublic(slug) {
       const match = records.find((row) => row.slug === slug && row.revokedAt === null);
       if (!match) return { found: false };
@@ -108,11 +142,7 @@ export function createMemoryShareDirectory(): ShareDirectory & { records: Stored
         found: true,
         kind: match.target,
         title: match.title,
-        books: match.books.map((book) => ({
-          title: book.title,
-          author: book.author,
-          coverImg: book.coverImg,
-        })),
+        books: toPublicBooks(match.books),
       };
     },
   };
@@ -167,10 +197,23 @@ export function supabaseShareDirectory(client: SupabaseClient): ShareDirectory {
         series_name: item.seriesName,
         source: item.source,
         added_at: item.addedAt,
+        hide_from_share: item.hideFromShare === true,
       }));
       if (rows.length > 0) {
         const { error } = await client.from('want_to_read').upsert(rows, { onConflict: 'id' });
-        if (error) throw new ShareRequestError(friendlyShareError(error));
+        if (error) {
+          const missingHide = /hide_from_share/i.test(error.message ?? '');
+          if (missingHide && rows.some((row) => row.hide_from_share)) {
+            throw new ShareRequestError('Hiding a book from shared links needs a database update.');
+          }
+          if (missingHide) {
+            const stripped = rows.map(({ hide_from_share: _hide, ...row }) => row);
+            const retry = await client.from('want_to_read').upsert(stripped, { onConflict: 'id' });
+            if (retry.error) throw new ShareRequestError(friendlyShareError(retry.error));
+          } else {
+            throw new ShareRequestError(friendlyShareError(error));
+          }
+        }
       }
       const keep = safeIdList(items.map((item) => item.id));
       let removal = client.from('want_to_read').delete().eq('user_id', userId);
@@ -182,7 +225,23 @@ export function supabaseShareDirectory(client: SupabaseClient): ShareDirectory {
       const shelfError = await upsertUserShelves(client, userId, [shelf]);
       if (shelfError) throw new ShareRequestError(friendlyShareError(shelfError));
       const bookError = await upsertUserBooks(client, userId, books);
-      if (bookError) throw new ShareRequestError(friendlyShareError(bookError));
+      if (bookError) {
+        if (/hide_from_share/i.test(bookError.message) && books.some((book) => book.hideFromShare)) {
+          throw new ShareRequestError('Hiding a book from shared links needs a database update.');
+        }
+        throw new ShareRequestError(friendlyShareError(bookError));
+      }
+    },
+    async replacePublishedBooks() {
+      return undefined;
+    },
+    async revokeAllActive(userId) {
+      const { error } = await client
+        .from('share_links')
+        .update({ revoked_at: new Date().toISOString() })
+        .eq('user_id', userId)
+        .is('revoked_at', null);
+      if (error) throw new ShareRequestError(friendlyShareError(error));
     },
     async readPublic(slug) {
       if (!isShareSlug(slug)) return { found: false };
@@ -216,6 +275,7 @@ export function e2eSharePayload(row: ShareWrite): ShareWrite {
       title: book.title,
       author: book.author,
       coverImg: book.coverImg,
+      ...(book.hideFromShare ? { hideFromShare: true } : {}),
     })),
   };
 }
@@ -244,6 +304,12 @@ export function e2eShareDirectory(): ShareDirectory {
     },
     async publishShelf() {
       return undefined;
+    },
+    async replacePublishedBooks(query) {
+      await e2eJson('/__e2e/shares/books', query);
+    },
+    async revokeAllActive(userId) {
+      await e2eJson('/__e2e/shares/revoke-all', { userId });
     },
     async readPublic(slug) {
       if (!isShareSlug(slug)) return { found: false };
@@ -290,7 +356,7 @@ export async function createShareLink(
       target: input.target,
       shelfId,
       title: input.title,
-      books: input.books,
+      books: toPublicBooks(input.books),
     });
   } catch (error) {
     const again = await directory.findActive({ userId: input.userId, target: input.target, shelfId });
@@ -321,4 +387,26 @@ export async function fetchPublicShare(
   directory: ShareDirectory = activeShareDirectory(),
 ): Promise<PublicShareResult> {
   return parsePublicShare(await directory.readPublic(slug));
+}
+
+export async function refreshPublishedShareBooks(
+  query: PublishedShareBooks,
+  directory: ShareDirectory = activeShareDirectory(),
+): Promise<void> {
+  await directory.replacePublishedBooks({
+    ...query,
+    books: query.books.map((book) => ({
+      title: book.title,
+      author: book.author,
+      coverImg: book.coverImg,
+      ...(isHiddenFromShare(book) ? { hideFromShare: true } : {}),
+    })),
+  });
+}
+
+export async function revokeAllActiveShares(
+  userId: string,
+  directory: ShareDirectory = activeShareDirectory(),
+): Promise<void> {
+  await directory.revokeAllActive(userId);
 }

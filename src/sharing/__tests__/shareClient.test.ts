@@ -68,6 +68,42 @@ describe('share links', () => {
     expect(Object.keys(payload.books[0]).sort()).toEqual(['author', 'coverImg', 'title']);
   });
 
+  it('omits hidden books from the public share read', async () => {
+    const directory = createMemoryShareDirectory();
+    const created = await createShareLink({
+      userId: 'ada',
+      target: 'shelf',
+      shelfId: 'sf',
+      title: 'Sci-Fi',
+      books: [
+        dune,
+        { title: 'Hidden Shelf Title', author: 'Private Author', coverImg: '', hideFromShare: true },
+      ],
+      shelf,
+      ownedBooks: [],
+    }, directory);
+    expect(await fetchPublicShare(created.slug, directory)).toMatchObject({
+      found: true,
+      books: [dune],
+    });
+    await directory.replacePublishedBooks({
+      userId: 'ada',
+      target: 'shelf',
+      shelfId: 'sf',
+      books: [
+        { ...dune, hideFromShare: true },
+        { title: 'Hyperion', author: 'Dan Simmons', coverImg: '' },
+      ],
+    });
+    const visible = await fetchPublicShare(created.slug, directory);
+    expect(visible).toMatchObject({
+      found: true,
+      books: [{ title: 'Hyperion', author: 'Dan Simmons', coverImg: '' }],
+    });
+    expect(JSON.stringify(visible)).not.toContain('Dune');
+    expect(JSON.stringify(visible)).not.toContain('Hidden Shelf Title');
+  });
+
   it('explains a missing migration without repeating the database error', () => {
     expect(friendlyShareError({ message: 'Could not find the share_links relation in the schema cache' }))
       .toMatch(/database update/);

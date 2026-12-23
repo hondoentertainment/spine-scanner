@@ -20,10 +20,19 @@ export interface BookEntry {
   lastProgressAt?: string | null;
   /** Optional series / collection label (e.g. "The Expanse"). */
   seriesName?: string;
-  /** Volume number within the series, when known. */
-  seriesIndex?: number;
+  /**
+   * Volume number within the series, when known.
+   * `null` means this device cleared the volume. An omitted key means it was never stored.
+   */
+  seriesIndex?: number | null;
   /** Short quotes or reading notes kept as separate lines. */
   highlights?: string[];
+  /**
+   * Whole-star rating from 1 to 5.
+   * `null` means this device cleared the rating. An omitted key means it was never stored.
+   * Older cloud rows have no rating.
+   */
+  rating?: number | null;
   /** Which provider supplied this book's metadata (Phase 26). */
   metadataSource?: MetadataSource;
   /** Fields that Google Books and Open Library disagreed on at lookup time. */
@@ -60,6 +69,11 @@ export interface BookEntry {
   locationCase?: string;
   /** Shelf number or label within the case. Empty when unassigned. */
   locationShelf?: string;
+  /**
+   * When true, public share links omit this book.
+   * Missing on older libraries means the book is still shared.
+   */
+  hideFromShare?: boolean;
 }
 
 export interface BookLoan {
@@ -210,9 +224,9 @@ export const SHELF_COLORS = [
 /** User profile preferences stored per-profile (local or cloud). */
 export interface ProfilePreferences {
   theme: 'light' | 'dark' | 'system' | 'high-contrast';
-  librarySortBy: 'title' | 'author' | 'dateAdded' | 'pageCount';
+  librarySortBy: 'title' | 'author' | 'dateAdded' | 'pageCount' | 'rating';
   librarySortAsc: boolean;
-  libraryViewMode: 'grid' | 'list' | 'masonry';
+  libraryViewMode: 'grid' | 'list' | 'masonry' | 'bookshelf';
   libraryStatusFilter: 'all' | 'to-read' | 'reading' | 'read' | 'dnf';
   batchModeDefault: boolean;
   showStatsDefault: boolean;

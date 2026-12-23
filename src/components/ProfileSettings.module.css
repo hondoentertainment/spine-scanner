@@ -178,6 +178,12 @@
   border: 1px solid rgba(255, 255, 255, 0.08);
 }
 
+button.profileBadge {
+  min-height: 44px;
+  color: var(--text-main);
+  cursor: pointer;
+}
+
 .profileSpotlight {
   border-radius: 1rem;
   padding: 1.25rem;
