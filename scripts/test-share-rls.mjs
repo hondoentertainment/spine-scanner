@@ -6,11 +6,11 @@ const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const files = [
   'supabase/tests/rls_bootstrap.sql',
   'supabase/migrations/010_want_to_read_and_share_links.sql',
+  'supabase/migrations/012_delete_own_account.sql',
+  'supabase/tests/012_delete_own_account.sql',
   'supabase/tests/010_share_rls.sql',
   'supabase/migrations/013_hide_books_from_share.sql',
   'supabase/tests/013_hide_from_share.sql',
-  'supabase/migrations/012_delete_own_account.sql',
-  'supabase/tests/012_delete_own_account.sql',
 ];
 
 function run(command, args) {
