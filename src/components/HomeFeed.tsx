@@ -13,6 +13,7 @@ import { formatLocaleDate } from '../utils/formatDate.ts';
 import { formatRelativeTime } from '../utils/formatRelativeTime.ts';
 import { pluralize } from '../utils/plural.ts';
 import BackupReminder from './BackupReminder.tsx';
+import ReadNextFromShelf from './ReadNextFromShelf.tsx';
 import { formatLoanDue, isLoanDueSoon, isLoanOverdue, isOnLoan } from '../utils/loans.ts';
 import { getYearInBooksStats, type YearInBooksStats } from '../sharing/yearInBooks.ts';
 import {
@@ -463,6 +464,7 @@ export default function HomeFeed() {
           <span className={s.statLabel}>Done</span>
         </div>
       </section>
+      <ReadNextFromShelf onOpenBook={(book) => navigate(`/library?isbn=${encodeURIComponent(book.isbn)}`)} />
       {books.some(countsTowardShelf) && (
         <section className={`glass ${s.discover}`} aria-label="Recommended for your shelves">
           <div className={s.discoverTop}>

@@ -1,6 +1,6 @@
 import React from 'react';
 import { describe, it, expect, beforeEach, vi } from 'vitest';
-import { render, screen, fireEvent, waitFor } from '@testing-library/react';
+import { render, screen, fireEvent, waitFor, within } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import HomeFeed from '../HomeFeed';
 import { ToastProvider } from '../Toast';
@@ -271,7 +271,7 @@ describe('HomeFeed', () => {
     });
     renderFeed();
     expect(screen.getByLabelText('Continue a series')).toBeInTheDocument();
-    expect(screen.getByText('The Expanse')).toBeInTheDocument();
+    expect(screen.getByLabelText('Continue a series')).toHaveTextContent('The Expanse');
     fireEvent.click(screen.getByRole('button', { name: /View series/ }));
     expect(navigate).toHaveBeenCalledWith(`/series?name=${encodeURIComponent('The Expanse')}`);
   });
@@ -452,7 +452,7 @@ describe('HomeFeed', () => {
     });
     renderFeed();
     expect(screen.getAllByText('Shelf Book 0').length).toBeGreaterThan(0);
-    expect(screen.queryByText('Shelf Book 15')).not.toBeInTheDocument();
+    expect(within(screen.getByRole('region', { name: 'Activity' })).queryByText('Shelf Book 15')).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: /See all 16 books in your library/ }));
     expect(navigate).toHaveBeenCalledWith('/library');
   });

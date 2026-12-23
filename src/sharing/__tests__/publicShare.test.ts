@@ -89,6 +89,13 @@ describe('public share projection', () => {
     expect(preview.description).toContain('2 books');
     expect(preview.description).toContain('Dune');
     expect(preview.image).toBe('https://covers.example/dune.jpg');
+    expect(buildSharePreview({
+      found: true,
+      kind: 'shelf',
+      title: 'Sci-Fi',
+      books: [{ title: 'Dune', author: 'Frank Herbert', coverImg: 'https://covers.example/dune.jpg' }],
+    }, 'https://spine-scanner.vercel.app/s/abc', 'https://spine-scanner.vercel.app/social-preview.svg', 'https://spine-scanner.vercel.app/api/share-og?slug=abc').image)
+      .toBe('https://spine-scanner.vercel.app/api/share-og?slug=abc');
     expect(buildSharePreview({ found: false }, 'https://example.com/s/x', 'https://example.com/fallback.svg').description)
       .toContain('no longer available');
   });
@@ -110,17 +117,74 @@ describe('public share html', () => {
       pageUrl: 'https://spine-scanner.vercel.app/s/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa',
       appUrl: 'https://spine-scanner.vercel.app/',
       fallbackImage: 'https://spine-scanner.vercel.app/social-preview.svg',
+      previewImage: 'https://spine-scanner.vercel.app/api/share-og?slug=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa',
     });
     expect(html).toContain('property="og:title"');
     expect(html).toContain('property="og:description"');
-    expect(html).toContain('property="og:image" content="https://covers.example/dune.jpg"');
+    expect(html).toContain('property="og:image" content="https://spine-scanner.vercel.app/api/share-og?slug=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"');
+    expect(html).toContain('name="twitter:image" content="https://spine-scanner.vercel.app/api/share-og?slug=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"');
     expect(html).toContain('name="twitter:card" content="summary_large_image"');
     expect(html).toContain('Try Spine Scanner');
     expect(html).toContain('Sci-Fi &lt;script&gt;');
-    expect(html).not.toContain('<script>');
+    expect(html).toContain('data-view="grid"');
+    expect(html).toContain('Cover grid');
+    expect(html).toContain('Save to Want to Read');
+    expect(html).not.toContain('<script>alert');
     expect(html).not.toContain('E2E_PRIVATE_NOTE');
     expect(html).toContain('Dune');
     expect(html).toContain('Frank Herbert');
+  });
+
+  it('draws a title and author fallback when a shared book has no cover', () => {
+    const html = renderPublicShareDocument({
+      result: {
+        found: true,
+        kind: 'shelf',
+        title: 'Sci-Fi',
+        books: [{ title: 'Hyperion', author: 'Dan Simmons', coverImg: '' }],
+      },
+      pageUrl: 'https://spine-scanner.vercel.app/s/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa',
+      appUrl: 'https://spine-scanner.vercel.app/',
+      fallbackImage: 'https://spine-scanner.vercel.app/social-preview.svg',
+    });
+    expect(html).toContain('class="fallback"');
+    expect(html).toContain('Hyperion');
+    expect(html).toContain('Dan Simmons');
+    expect(html).not.toContain('<img ');
+  });
+
+  it('saves a shared book from the static page once', () => {
+    localStorage.clear();
+    const html = renderPublicShareDocument({
+      result: {
+        found: true,
+        kind: 'shelf',
+        title: 'Sci-Fi',
+        books: [{
+          title: 'Dune',
+          author: 'Frank Herbert',
+          coverImg: 'https://covers.example/dune.jpg',
+        }],
+      },
+      pageUrl: 'https://spine-scanner.vercel.app/s/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa',
+      appUrl: 'https://spine-scanner.vercel.app/',
+      fallbackImage: 'https://spine-scanner.vercel.app/social-preview.svg',
+      libraryUrl: 'https://spine-scanner.vercel.app/want',
+    });
+    document.documentElement.innerHTML = html.replace('<!doctype html>', '');
+    const script = document.querySelector('script');
+    expect(script?.textContent).toBeTruthy();
+    window.eval(script?.textContent ?? '');
+    const save = document.querySelector('[data-save]') as HTMLButtonElement;
+    save.click();
+    expect(save.textContent).toBe('Saved ✓');
+    save.click();
+    const stored = JSON.parse(localStorage.getItem('spine-scanner-want') ?? '{}') as { state?: { items?: Array<{ title: string }> } };
+    expect(stored.state?.items?.map((item) => item.title)).toEqual(['Dune']);
+    const library = document.querySelector('[data-library-link]') as HTMLAnchorElement;
+    expect(library.hidden).toBe(false);
+    expect(library.getAttribute('href')).toBe('https://spine-scanner.vercel.app/want');
+    localStorage.clear();
   });
 
   it('says the link is gone without inventing books', () => {

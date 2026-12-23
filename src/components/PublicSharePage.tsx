@@ -1,25 +1,68 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { upsertMetaTag } from '../app/documentHead.ts';
+import { useBookStore } from '../store/useBookStore.ts';
+import { useWantStore } from '../store/useWantStore.ts';
 import { getBookCoverSrc, hasRealCover } from '../utils/bookPresentation.ts';
 import {
   buildSharePreview,
   defaultShareImage,
+  isShareSlug,
+  shareOgImageUrl,
   sharePageUrl,
+  type PublicBook,
   type PublicShareResult,
 } from '../sharing/publicShare.ts';
 import { fetchPublicShare } from '../sharing/shareClient.ts';
 import s from './share.module.css';
 
+type ShareView = 'grid' | 'list';
+type SaveState = 'idle' | 'saved' | 'owned';
+
+function bookKey(book: { title: string; author: string }): string {
+  return `${book.title.trim().toLowerCase()}|${book.author.trim().toLowerCase()}`;
+}
+
+function previewImageFor(slug: string, found: boolean): string | undefined {
+  if (!found || !isShareSlug(slug)) return undefined;
+  if ((import.meta.env.BASE_URL ?? '/') !== '/') return undefined;
+  const origin = typeof window === 'undefined' ? '' : window.location.origin;
+  if (!origin) return undefined;
+  return shareOgImageUrl(slug, origin);
+}
+
+function CoverArt({ book, large }: { book: PublicBook; large: boolean }) {
+  if (hasRealCover(book.coverImg)) {
+    return <img src={getBookCoverSrc(book.coverImg)} alt="" className={large ? s.gridCover : s.cover} />;
+  }
+  return (
+    <span className={large ? s.gridFallback : s.fallbackCover} aria-hidden>
+      <strong>{book.title}</strong>
+      <em>{book.author}</em>
+    </span>
+  );
+}
+
 export default function PublicSharePage() {
   const { slug = '' } = useParams();
   const [result, setResult] = useState<PublicShareResult | null>(null);
   const [failed, setFailed] = useState(false);
+  const [view, setView] = useState<ShareView>('grid');
+  const [savedKeys, setSavedKeys] = useState<Record<string, SaveState>>({});
+  const books = useBookStore((state) => state.books);
+  const wanted = useWantStore((state) => state.items);
+  const addWanted = useWantStore((state) => state.addWanted);
+
+  const library = useMemo(
+    () => books.map((book) => ({ title: book.title, author: book.author, isbn: book.isbn })),
+    [books],
+  );
 
   useEffect(() => {
     let cancelled = false;
     setResult(null);
     setFailed(false);
+    setSavedKeys({});
     void fetchPublicShare(slug).then((next) => {
       if (!cancelled) setResult(next);
     }).catch(() => {
@@ -36,6 +79,7 @@ export default function PublicSharePage() {
       result ?? { found: false },
       pageUrl,
       defaultShareImage(),
+      previewImageFor(slug, Boolean(result?.found)),
     );
     document.title = preview.title;
     upsertMetaTag('property', 'og:title', preview.title);
@@ -69,6 +113,29 @@ export default function PublicSharePage() {
         ? 'The owner turned this link off, or it never existed.'
         : 'Loading the shared list.';
 
+  const saveStateFor = (book: PublicBook): SaveState => {
+    const key = bookKey(book);
+    if (savedKeys[key]) return savedKeys[key];
+    const owned = library.some((entry) => bookKey(entry) === key);
+    if (owned) return 'owned';
+    const alreadyWanted = wanted.some((entry) => bookKey(entry) === key);
+    if (alreadyWanted) return 'saved';
+    return 'idle';
+  };
+
+  const saveBook = (book: PublicBook) => {
+    const status = addWanted({
+      title: book.title,
+      author: book.author,
+      coverImg: book.coverImg,
+      source: 'search',
+    }, library);
+    const next: SaveState = status === 'owned' ? 'owned' : status === 'invalid' ? 'idle' : 'saved';
+    setSavedKeys((current) => ({ ...current, [bookKey(book)]: next }));
+  };
+
+  const showLibraryLink = result?.found && result.books.some((book) => saveStateFor(book) !== 'idle');
+
   return (
     <article className={s.publicPage} data-testid="public-share">
       <header className={`glass ${s.hero}`}>
@@ -79,23 +146,60 @@ export default function PublicSharePage() {
         <p className={`glass ${s.panel} ${s.empty}`}>Nothing is on this list yet.</p>
       )}
       {result?.found && result.books.length > 0 && (
-        <ul className={s.list} aria-label="Shared books">
-          {result.books.map((book) => (
-            <li key={`${book.title}-${book.author}`} className={`glass ${s.card}`}>
-              {hasRealCover(book.coverImg) ? (
-                <img src={getBookCoverSrc(book.coverImg)} alt="" className={s.cover} />
-              ) : (
-                <span className={s.placeholder} aria-hidden />
-              )}
-              <div className={s.body}>
-                <h2 className={s.bookTitle}>{book.title}</h2>
-                <p className={s.author}>{book.author}</p>
-              </div>
-            </li>
-          ))}
-        </ul>
+        <>
+          <div className={s.viewToggle} role="group" aria-label="Shared list layout">
+            <button
+              type="button"
+              className={`${s.viewBtn} ${view === 'grid' ? s.viewBtnActive : ''}`}
+              aria-pressed={view === 'grid'}
+              onClick={() => setView('grid')}
+            >
+              Cover grid
+            </button>
+            <button
+              type="button"
+              className={`${s.viewBtn} ${view === 'list' ? s.viewBtnActive : ''}`}
+              aria-pressed={view === 'list'}
+              onClick={() => setView('list')}
+            >
+              List
+            </button>
+          </div>
+          <ul
+            className={view === 'grid' ? s.grid : s.list}
+            aria-label="Shared books"
+            data-view={view}
+          >
+            {result.books.map((book) => {
+              const state = saveStateFor(book);
+              const label = state === 'saved' ? 'Saved ✓' : state === 'owned' ? 'In library' : 'Save to Want to Read';
+              return (
+                <li key={`${book.title}-${book.author}`} className={`glass ${view === 'grid' ? s.gridCard : s.card}`}>
+                  <CoverArt book={book} large={view === 'grid'} />
+                  <div className={s.body}>
+                    <h2 className={s.bookTitle}>{book.title}</h2>
+                    <p className={s.author}>{book.author}</p>
+                    <button
+                      type="button"
+                      className={s.primary}
+                      disabled={state !== 'idle'}
+                      onClick={() => saveBook(book)}
+                    >
+                      {label}
+                    </button>
+                  </div>
+                </li>
+              );
+            })}
+          </ul>
+        </>
       )}
-      <Link className={`${s.primary} ${s.cta}`} to="/home">Try Spine Scanner</Link>
+      <div className={s.publicActions}>
+        {showLibraryLink && (
+          <Link className={`${s.secondary} ${s.cta}`} to="/want">Open Want to Read</Link>
+        )}
+        <Link className={`${s.primary} ${s.cta}`} to="/home">Try Spine Scanner</Link>
+      </div>
     </article>
   );
 }
