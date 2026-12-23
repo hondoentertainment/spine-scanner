@@ -6,7 +6,9 @@ import { pushBooks } from '../lib/syncBooks.ts';
 import { isConnectivityError, type ScanCaptureSource } from '../offline/scanQueueLogic.ts';
 import { photoBlobForQueue } from '../offline/scanQueuePhoto.ts';
 import { queueCapturedScan } from '../offline/scanQueueService.ts';
+import { titleAuthorExists } from '../shelf/liveAutoAdd.ts';
 import { importShelfBooks } from '../shelf/reviewImport.ts';
+import { lookupShelfByTitleAuthor } from '../shelf/shelfLookup.ts';
 import type { ShelfReviewItem } from '../shelf/types.ts';
 import { useAnalyticsStore } from '../store/useAnalyticsStore.ts';
 import { useAuthStore } from '../store/useAuthStore.ts';
@@ -30,12 +32,26 @@ export type ScanRequestOptions = {
 
 export type ScanHandlerResult = 'queued' | 'full' | void;
 
+export type LiveAutoAddRequest = {
+  title: string;
+  author: string;
+  isbn: string;
+  confidence: number;
+  previewUrl?: string;
+};
+
+export type LiveAutoAddResult =
+  | { status: 'added'; book: BookEntry }
+  | { status: 'duplicate' }
+  | { status: 'skipped' }
+  | { status: 'queued' };
+
 /** Scan, photo, and shelf-import handlers. Stays mounted so a batch summary can fire after leaving /scan. */
 export function useScanCapture(online: boolean) {
   const navigate = useNavigate();
   const location = useLocation();
   const { lookupByIsbn, takeLookupMiss, loading, error } = useBookLookup();
-  const { addBook, books } = useBookStore();
+  const { addBook, books, removeBook } = useBookStore();
   const { user } = useAuthStore();
   const { preferences } = useProfileStore();
   const { toast, confirm } = useToast();
@@ -86,6 +102,181 @@ export function useScanCapture(online: boolean) {
     }
     return true;
   }, [addBook, navigate, online, toast, track, user]);
+
+  const handleLiveAutoAdd = useCallback(async (request: LiveAutoAddRequest): Promise<LiveAutoAddResult> => {
+    const current = useBookStore.getState().books;
+    const rawIsbn = request.isbn.replace(/[^0-9Xx]/g, '').replace(/x$/i, 'X');
+    const validIsbn = (rawIsbn.length === 10 || rawIsbn.length === 13) && isValidIsbn(rawIsbn)
+      ? normalizeToIsbn13(rawIsbn)
+      : '';
+
+    if (validIsbn && isbnExistsInLibrary(validIsbn, current)) {
+      toast('Already in your library. Keep scanning.', 'info');
+      return { status: 'duplicate' };
+    }
+    if (!validIsbn && titleAuthorExists(request.title, request.author, current)) {
+      toast('Already in your library. Keep scanning.', 'info');
+      return { status: 'duplicate' };
+    }
+
+    const createId = () => (
+      typeof crypto.randomUUID === 'function' ? crypto.randomUUID() : Math.random().toString(36).substring(2)
+    );
+
+    const finishAdd = (book: BookEntry): LiveAutoAddResult => {
+      addBook(book);
+      track('book_added', { method: 'live_spine', isbn: book.isbn });
+      if (batchMode) batchBooksAddedRef.current += 1;
+      setRecentAdd({ title: book.title, isbn: book.isbn });
+      if (user && online) {
+        const next = useBookStore.getState().books;
+        void pushBooks(user.id, next).catch(() => toast('Cloud sync failed. Changes saved locally.', 'warning'));
+      }
+      return { status: 'added', book };
+    };
+
+    if (validIsbn && (!online || !isOnline())) {
+      const photo = await photoBlobForQueue(request.previewUrl).catch(() => undefined);
+      const queued = await queueCapturedScan({
+        isbn: validIsbn,
+        source: 'ocr',
+        photo,
+        alreadyFailed: false,
+      });
+      if (queued.status === 'full') {
+        toast('Offline queue is full. Discard a failed scan, or connect and try again.', 'error');
+        return { status: 'skipped' };
+      }
+      if (queued.status === 'duplicate') {
+        toast('That scan is already waiting to sync.', 'info');
+        return { status: 'duplicate' };
+      }
+      toast('Saved on this device. We\'ll add it when you\'re back online.', 'info');
+      return { status: 'queued' };
+    }
+
+    if (validIsbn) {
+      try {
+        const metadata = await lookupByIsbn(validIsbn);
+        if (metadata) {
+          const storedIsbn = normalizeToIsbn13(metadata.isbn);
+          if (isbnExistsInLibrary(storedIsbn, useBookStore.getState().books)) {
+            toast('Already in your library. Keep scanning.', 'info');
+            return { status: 'duplicate' };
+          }
+          return finishAdd({
+            id: createId(),
+            isbn: storedIsbn,
+            title: metadata.title,
+            author: metadata.authors.join(', '),
+            pageCount: metadata.pageCount,
+            amazonLink: generateAmazonLink(storedIsbn),
+            coverImg: metadata.thumbnail,
+            status: 'to-read',
+            notes: '',
+            dateAdded: new Date().toISOString(),
+            shelfIds: [],
+            metadataSource: metadata.source,
+          });
+        }
+      } catch (err) {
+        if (isConnectivityError(err) || !isOnline()) {
+          const photo = await photoBlobForQueue(request.previewUrl).catch(() => undefined);
+          const queued = await queueCapturedScan({
+            isbn: validIsbn,
+            source: 'ocr',
+            photo,
+            alreadyFailed: true,
+          });
+          return queued.status === 'queued' ? { status: 'queued' } : { status: 'skipped' };
+        }
+      }
+    }
+
+    let title = request.title.trim() || 'Unknown Title';
+    let author = request.author.trim() || 'Unknown Author';
+    let isbn = validIsbn;
+    let pageCount = 0;
+    let coverImg = request.previewUrl || '';
+    let metadataSource: BookEntry['metadataSource'] = 'manual';
+
+    if (!isbn && title !== 'Unknown Title' && online && isOnline()) {
+      try {
+        const hit = await lookupShelfByTitleAuthor(title, author === 'Unknown Author' ? '' : author);
+        if (hit) {
+          title = hit.title || title;
+          author = hit.author || author;
+          pageCount = hit.pageCount || 0;
+          if (hit.thumbnail) coverImg = hit.thumbnail;
+          metadataSource = hit.source;
+          const hitIsbn = hit.isbn.replace(/[^0-9Xx]/g, '');
+          if ((hitIsbn.length === 10 || hitIsbn.length === 13) && isValidIsbn(hitIsbn)) {
+            isbn = normalizeToIsbn13(hitIsbn);
+            if (isbnExistsInLibrary(isbn, useBookStore.getState().books)) {
+              toast('Already in your library. Keep scanning.', 'info');
+              return { status: 'duplicate' };
+            }
+          }
+        }
+      } catch {
+        /* Keep the on-device read when lookup is unreachable. */
+      }
+    }
+
+    if (isbn) {
+      return finishAdd({
+        id: createId(),
+        isbn,
+        title,
+        author,
+        pageCount,
+        amazonLink: generateAmazonLink(isbn),
+        coverImg,
+        status: 'to-read',
+        notes: '',
+        dateAdded: new Date().toISOString(),
+        shelfIds: [],
+        needsReview: title === 'Unknown Title' || author === 'Unknown Author',
+        reviewReason: title === 'Unknown Title' || author === 'Unknown Author'
+          ? 'Added from a live spine. Confirm the details.'
+          : '',
+        metadataSource,
+      });
+    }
+
+    if (title === 'Unknown Title') return { status: 'skipped' };
+
+    const id = createId();
+    return finishAdd({
+      id,
+      isbn: `photo-${id}`,
+      isPhotoOnly: true,
+      title,
+      author,
+      pageCount,
+      amazonLink: '',
+      coverImg,
+      status: 'to-read',
+      notes: '',
+      dateAdded: new Date().toISOString(),
+      shelfIds: [],
+      needsReview: true,
+      reviewReason: 'Live spine had no confirmed ISBN. Add details when you can.',
+      metadataSource: 'manual',
+    });
+  }, [addBook, batchMode, lookupByIsbn, online, toast, track, user]);
+
+  const handleUndoLiveAdd = useCallback((bookId: string) => {
+    const book = useBookStore.getState().books.find((entry) => entry.id === bookId);
+    if (!book) return;
+    removeBook(bookId);
+    setRecentAdd((current) => (current?.isbn === book.isbn ? null : current));
+    toast(`Removed ${book.title}`, 'info');
+    if (user && online) {
+      const next = useBookStore.getState().books;
+      void pushBooks(user.id, next).catch(() => toast('Cloud sync failed. Changes saved locally.', 'warning'));
+    }
+  }, [online, removeBook, toast, user]);
 
   useEffect(() => {
     if (!batchMode) batchBooksAddedRef.current = 0;
@@ -266,5 +457,7 @@ export function useScanCapture(online: boolean) {
     handleScan,
     handlePhotoCapture,
     handleShelfImport,
+    handleLiveAutoAdd,
+    handleUndoLiveAdd,
   };
 }
