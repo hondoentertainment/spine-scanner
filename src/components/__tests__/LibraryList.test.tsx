@@ -1,6 +1,6 @@
 import React from 'react';
 import { describe, it, expect, beforeEach, vi } from 'vitest';
-import { render, screen, fireEvent, act } from '@testing-library/react';
+import { render, screen, fireEvent, act, within } from '@testing-library/react';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import LibraryList from '../LibraryList';
 import { ToastProvider } from '../Toast';
@@ -155,7 +155,7 @@ describe('LibraryList', () => {
 
     renderLibraryList(<LibraryList />);
 
-    const recentButtons = screen.getAllByRole('button').filter((button) =>
+    const recentButtons = within(screen.getByLabelText('Recently added')).getAllByRole('button').filter((button) =>
       button.textContent?.includes('Newest') || button.textContent?.includes('Middle') || button.textContent?.includes('Oldest')
     );
 
