@@ -5,7 +5,7 @@ import { ErrorBoundary } from '../components/ErrorBoundary.tsx';
 import PublicInfoPage from '../components/PublicInfoPage.tsx';
 import type { PublicPage } from '../components/PublicInfoPage.tsx';
 import type { ManualIsbnFormHandle } from '../components/ManualIsbnForm.tsx';
-import type { ScanHandlerResult, ScanRequestOptions } from '../hooks/useScanCapture.ts';
+import type { LiveAutoAddRequest, LiveAutoAddResult, ScanHandlerResult, ScanRequestOptions } from '../hooks/useScanCapture.ts';
 import { isMvpMode } from '../lib/appMode.ts';
 import type { ShelfReviewItem } from '../shelf/types.ts';
 import type { SupportDiagnosticsSnapshot } from '../utils/supportDiagnostics.ts';
@@ -29,6 +29,8 @@ type AppRoutesProps = {
   onScan: (isbn: string, options?: ScanRequestOptions) => Promise<ScanHandlerResult> | ScanHandlerResult;
   onPhotoCapture: (imageDataUrl: string) => void;
   onShelfImport: (items: ShelfReviewItem[]) => boolean;
+  onLiveAutoAdd?: (request: LiveAutoAddRequest) => Promise<LiveAutoAddResult>;
+  onUndoLiveAdd?: (bookId: string) => void;
   goToMain: (path: MainPath, announcement: string) => void;
   openPublicPage: (page: PublicPage) => void;
 };
@@ -47,6 +49,8 @@ export default function AppRoutes({
   onScan,
   onPhotoCapture,
   onShelfImport,
+  onLiveAutoAdd,
+  onUndoLiveAdd,
   goToMain,
   openPublicPage,
 }: AppRoutesProps) {
@@ -124,6 +128,8 @@ export default function AppRoutes({
               onScan={onScan}
               onPhotoCapture={onPhotoCapture}
               onShelfImport={onShelfImport}
+              onLiveAutoAdd={onLiveAutoAdd}
+              onUndoLiveAdd={onUndoLiveAdd}
               goToMain={goToMain}
               openPublicPage={openPublicPage}
             />

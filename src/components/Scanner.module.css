@@ -548,6 +548,90 @@
   z-index: 20;
 }
 
+/* ── Live spine outlines ───────────────────── */
+
+.liveSpineOverlay {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: 12;
+}
+
+.liveSpineBox {
+  position: absolute;
+  box-sizing: border-box;
+  border: 2px solid rgba(255, 255, 255, 0.92);
+  border-radius: 0.3rem;
+  background: rgba(34, 197, 94, 0.12);
+}
+
+.liveSpineBoxPending {
+  border-style: dashed;
+  border-color: rgba(251, 191, 36, 0.95);
+  background: rgba(251, 191, 36, 0.1);
+}
+
+.liveSpineBoxRead {
+  border-color: #4ade80;
+  background: rgba(34, 197, 94, 0.16);
+}
+
+.liveSpineBoxAdded {
+  border-color: #22c55e;
+  box-shadow: 0 0 0 1px rgba(34, 197, 94, 0.7);
+}
+
+.liveSpineTitle {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 0;
+  padding: 0.15rem 0.25rem;
+  background: rgba(13, 17, 23, 0.78);
+  color: #fff;
+  font-size: 0.62rem;
+  font-weight: 700;
+  line-height: 1.2;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.liveAddBanner {
+  position: absolute;
+  left: 0.75rem;
+  right: 0.75rem;
+  bottom: 0.75rem;
+  z-index: 22;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  padding: 0.65rem 0.75rem;
+  border-radius: 0.85rem;
+  background: rgba(13, 17, 23, 0.88);
+  color: #fff;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+}
+
+.liveAddBanner p {
+  margin: 0.15rem 0 0;
+  font-size: 0.75rem;
+  color: rgba(255, 255, 255, 0.72);
+}
+
+.liveAddUndo {
+  min-height: 44px;
+  min-width: 72px;
+  padding: 0 0.9rem;
+  border: 0;
+  border-radius: 0.7rem;
+  background: #fff;
+  color: #0d1117;
+  font-weight: 800;
+  cursor: pointer;
+}
+
 /* ── Viewfinder overlay ────────────────────── */
 
 .viewfinderOverlay {
