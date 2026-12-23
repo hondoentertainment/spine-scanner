@@ -263,10 +263,6 @@ function warnForMissingColumns(missing: readonly string[]): void {
   }
 }
 
-/** True when a write still has a book the owner hid from public share links. */
-export function rowsHideBooksFromShare(rows: Array<{ hide_from_share?: boolean | null }>): boolean {
-  return rows.some((row) => row.hide_from_share === true);
-}
 
 /** Columns to omit when the database has not been migrated yet. A named column strips its whole group. */
 export function missingOptionalBookColumns(error: unknown): string[] {
@@ -282,6 +278,11 @@ export function missingOptionalBookColumns(error: unknown): string[] {
 /** True when PostgREST or Postgres rejected the write because location columns are not migrated yet. */
 export function isMissingLocationColumnError(error: unknown): boolean {
   return missingOptionalBookColumns(error).some((column) => column.startsWith('location_'));
+}
+
+/** True when a write still has a book the owner hid from public share links. */
+export function rowsHideBooksFromShare(rows: Array<{ hide_from_share?: boolean | null }>): boolean {
+  return rows.some((row) => row.hide_from_share === true);
 }
 
 type BookUpsertRow = Omit<BookRow, 'updated_at'> & { updated_at: string };

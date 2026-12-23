@@ -111,6 +111,19 @@ describe('upsertUserBook', () => {
     expect(second.title).toBe('Test Book');
   });
 
+
+  it('returns the provider error message', async () => {
+    const client = {
+      from: () => ({
+        upsert: vi.fn().mockResolvedValue({ error: { message: 'row level security' } }),
+      }),
+    } as unknown as SupabaseClient;
+
+    await expect(upsertUserBook(client, 'user-1', book)).resolves.toEqual({
+      message: 'row level security',
+    });
+  });
+
   it('retries without hide_from_share when nothing is hidden, and refuses to drop a hidden book', async () => {
     const missing = {
       code: 'PGRST204',
@@ -136,16 +149,4 @@ describe('upsertUserBook', () => {
     expect(upsertHidden).toHaveBeenCalledTimes(1);
   });
 
-
-  it('returns the provider error message', async () => {
-    const client = {
-      from: () => ({
-        upsert: vi.fn().mockResolvedValue({ error: { message: 'row level security' } }),
-      }),
-    } as unknown as SupabaseClient;
-
-    await expect(upsertUserBook(client, 'user-1', book)).resolves.toEqual({
-      message: 'row level security',
-    });
-  });
 });
