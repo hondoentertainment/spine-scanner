@@ -51,6 +51,8 @@ describe('shelf scan → review → import', () => {
     expect(detected.every((item) => item.decision === 'accept')).toBe(true);
     expect(detected[0].metadataSource).toBe('google_books');
     expect(detected[0].coverImg).toContain('9780441478125');
+    expect(detected.every((item) => item.box && item.box.width > 0 && item.box.height > 0)).toBe(true);
+    expect(detected[0].box?.x).toBeGreaterThanOrEqual(0);
 
     const reviewed: ShelfReviewItem[] = detected.map((item) => {
       if (item.id === 'spine-1-2') return { ...item, decision: 'reject' };
@@ -153,6 +155,36 @@ describe('shelf scan → review → import', () => {
       title: 'Handwritten notebook',
       coverImg: 'data:image/jpeg;base64,crop',
       needsReview: true,
+    });
+  });
+
+  it('imports the status and shelf chosen during review', () => {
+    const items: ShelfReviewItem[] = [{
+      id: 'spine-1-1',
+      title: 'Kindred',
+      author: 'Octavia Butler',
+      isbn: '9780807083697',
+      pageCount: 264,
+      coverImg: '',
+      previewUrl: '',
+      confidence: 0.91,
+      decision: 'accept',
+      metadataSource: 'open_library',
+      detectionMethod: 'ocr',
+      needsReview: false,
+      reviewReason: '',
+      rawText: 'Kindred',
+      status: 'reading',
+      shelfIds: ['shelf-fiction'],
+    }];
+    const { books } = shelfItemsToBooks(items, [], {
+      now: '2026-10-12T00:00:00.000Z',
+      createId: () => 'kindred-1',
+    });
+    expect(books[0]).toMatchObject({
+      title: 'Kindred',
+      status: 'reading',
+      shelfIds: ['shelf-fiction'],
     });
   });
 

@@ -1,8 +1,18 @@
-import React, { useEffect, useRef, useState } from 'react';
-import { Camera, Check, Pencil, Search, X } from 'lucide-react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { Camera, Check, Pencil, Plus, Search, Trash2, X } from 'lucide-react';
 import { lookupReplacementByIsbn } from '../barcode/lookupReplacement.ts';
+import {
+  boxAroundTap,
+  boxToPercent,
+  createMissedSpineItem,
+  isUsableBox,
+  photoPointFromEvent,
+  type PhotoSize,
+} from '../shelf/overlayLayout.ts';
 import { searchShelfMatches } from '../shelf/shelfLookup.ts';
 import type { ShelfMetadataHit, ShelfReviewItem } from '../shelf/types.ts';
+import { useBookStore } from '../store/useBookStore.ts';
+import type { BookEntry, Shelf } from '../types.ts';
 import { normalizeToIsbn13 } from '../utils/isbnValidation.ts';
 import IsbnBarcodeFallback from './IsbnBarcodeFallback.tsx';
 import s from './ShelfScanReview.module.css';
@@ -12,6 +22,10 @@ interface ShelfScanReviewProps {
   onChange: (items: ShelfReviewItem[]) => void;
   onConfirm: (items: ShelfReviewItem[]) => void;
   onCancel: () => void;
+  /** Captured whole-shelf photo. Overlay boxes need this image. */
+  photoUrl?: string;
+  /** Named shelves for inline assignment. Defaults to the library store. */
+  shelves?: Shelf[];
   /** Alternate matches when a spine was paired with the wrong book. */
   searchMatches?: (query: string) => Promise<ShelfMetadataHit[]>;
   /** ISBN lookup for the barcode fallback. Defaults to the scanner's metadata resolver. */
@@ -20,16 +34,28 @@ interface ShelfScanReviewProps {
   readBarcode?: () => Promise<string | null>;
 }
 
+const STATUS_OPTIONS: { value: BookEntry['status']; label: string }[] = [
+  { value: 'to-read', label: 'Want to read' },
+  { value: 'reading', label: 'Reading' },
+  { value: 'read', label: 'Read' },
+  { value: 'dnf', label: 'Did Not Finish' },
+];
+
 function offerIsbnBarcode(item: ShelfReviewItem, editing: boolean): boolean {
   if (editing) return true;
   return item.needsReview || item.confidence < 0.85;
 }
 
 function confidenceHint(item: ShelfReviewItem): string {
+  if (item.detectionMethod === 'manual') return 'Added by hand. Confirm the title and author.';
   if (item.confidence >= 0.85 && !item.needsReview) return 'Looks right';
   if (item.confidence >= 0.6) return 'Check this match';
   if (item.reviewReason) return item.reviewReason;
   return 'Low confidence. Confirm or skip.';
+}
+
+function bookLabel(item: ShelfReviewItem, index: number): string {
+  return item.title.trim() || `spine ${index + 1}`;
 }
 
 const ShelfScanReview: React.FC<ShelfScanReviewProps> = ({
@@ -37,19 +63,34 @@ const ShelfScanReview: React.FC<ShelfScanReviewProps> = ({
   onChange,
   onConfirm,
   onCancel,
+  photoUrl,
+  shelves: shelvesProp,
   searchMatches = searchShelfMatches,
   lookupIsbn = lookupReplacementByIsbn,
   readBarcode,
 }) => {
   const headingRef = useRef<HTMLHeadingElement>(null);
+  const photoFrameRef = useRef<HTMLDivElement>(null);
+  const itemNodes = useRef<Record<string, HTMLLIElement | null>>({});
+  const storeShelves = useBookStore((state) => state.shelves);
+  const shelves = shelvesProp ?? storeShelves;
   const [editingId, setEditingId] = useState<string | null>(null);
+  const [selectedId, setSelectedId] = useState<string | null>(null);
   const [barcodeId, setBarcodeId] = useState<string | null>(null);
   const [matches, setMatches] = useState<ShelfMetadataHit[]>([]);
   const [searching, setSearching] = useState(false);
   const [searchNote, setSearchNote] = useState('');
   const [noteForId, setNoteForId] = useState<string | null>(null);
+  const [photoSize, setPhotoSize] = useState<PhotoSize | null>(null);
+  const [liveNote, setLiveNote] = useState('');
   const kept = items.filter((item) => item.decision === 'accept').length;
   const skipped = items.length - kept;
+  const boxedItems = useMemo(
+    () => items.filter((item) => isUsableBox(item.box, photoSize)),
+    [items, photoSize],
+  );
+  const hasPhoto = Boolean(photoUrl);
+  const hasBoxes = boxedItems.length > 0;
 
   useEffect(() => {
     headingRef.current?.focus();
@@ -59,7 +100,21 @@ const ShelfScanReview: React.FC<ShelfScanReviewProps> = ({
     onChange(items.map((item) => (item.id === id ? { ...item, ...patch } : item)));
   };
 
+  const revealItem = (id: string, openEditor: boolean) => {
+    setSelectedId(id);
+    if (openEditor) {
+      setEditingId(id);
+      setBarcodeId(null);
+      setMatches([]);
+      setSearchNote('');
+    }
+    const node = itemNodes.current[id];
+    node?.scrollIntoView?.({ block: 'nearest', behavior: 'smooth' });
+    node?.focus?.();
+  };
+
   const toggleEdit = (id: string) => {
+    setSelectedId(id);
     setEditingId((current) => (current === id ? null : id));
     setBarcodeId(null);
     setMatches([]);
@@ -71,6 +126,55 @@ const ShelfScanReview: React.FC<ShelfScanReviewProps> = ({
     setMatches([]);
     setSearchNote('');
     setBarcodeId(id);
+  };
+
+  const removeItem = (id: string) => {
+    const next = items.filter((item) => item.id !== id);
+    onChange(next);
+    if (editingId === id) setEditingId(null);
+    if (barcodeId === id) setBarcodeId(null);
+    if (selectedId === id) setSelectedId(null);
+    setLiveNote('Removed that detection.');
+  };
+
+  const addMissedSpine = (box?: ShelfReviewItem['box']) => {
+    const item = createMissedSpineItem(items, box);
+    onChange([...items, item]);
+    setSelectedId(item.id);
+    setEditingId(item.id);
+    setBarcodeId(null);
+    setMatches([]);
+    setSearchNote('');
+    setLiveNote('Added a missed spine. Enter the title and author.');
+    queueMicrotask(() => {
+      itemNodes.current[item.id]?.scrollIntoView?.({ block: 'nearest', behavior: 'smooth' });
+    });
+  };
+
+  const startAddMissed = () => {
+    if (hasPhoto && photoSize) {
+      const neighbors = items.flatMap((item) => (isUsableBox(item.box, photoSize) ? [item.box] : []));
+      addMissedSpine(boxAroundTap(photoSize.width / 2, photoSize.height / 2, photoSize, neighbors));
+      return;
+    }
+    addMissedSpine();
+  };
+
+  const placeMissedFromPhoto = (event: React.MouseEvent<HTMLDivElement>) => {
+    if (!photoSize || !photoFrameRef.current) return;
+    const image = photoFrameRef.current.querySelector('img');
+    const frame = (image ?? photoFrameRef.current).getBoundingClientRect();
+    const point = photoPointFromEvent(event, frame, photoSize);
+    if (!point) return;
+    const neighbors = items.flatMap((item) => (isUsableBox(item.box, photoSize) ? [item.box] : []));
+    addMissedSpine(boxAroundTap(point.x, point.y, photoSize, neighbors));
+  };
+
+  const onPhotoPointer = (event: React.MouseEvent<HTMLDivElement>) => {
+    const target = event.target as HTMLElement;
+    if (target.closest('[data-spine-box]')) return;
+    if (!hasPhoto) return;
+    placeMissedFromPhoto(event);
   };
 
   const findMatch = async (item: ShelfReviewItem) => {
@@ -110,169 +214,300 @@ const ShelfScanReview: React.FC<ShelfScanReviewProps> = ({
   };
 
   return (
-    <section className={s.panel} aria-labelledby="shelf-review-heading">
+    <section className={`${s.panel} ${hasPhoto ? s.panelWide : ''}`} aria-labelledby="shelf-review-heading">
       <div className={s.header}>
         <h2 id="shelf-review-heading" ref={headingRef} tabIndex={-1} className={s.title}>
           Check these books
         </h2>
         <p className={s.lead}>
-          {items.length === 1 ? '1 book' : `${items.length} books`} from this photo.
-          Keep the ones you want. Nothing is saved until you add them.
+          {items.length === 0
+            ? 'No books left from this photo. Add a missed spine, or scan another photo.'
+            : `${items.length === 1 ? '1 book' : `${items.length} books`} from this photo. Keep the ones you want. Nothing is saved until you add them.`}
         </p>
         <p className={s.tally} role="status">
           {kept} kept · {skipped} skipped
         </p>
       </div>
 
-      <ul className={s.list} data-testid="shelf-review-list">
-        {items.map((item) => {
-          const skippedRow = item.decision === 'reject';
-          const editing = editingId === item.id;
-          const scanningBarcode = barcodeId === item.id;
-          const cover = item.coverImg || item.previewUrl;
-          const inputId = `shelf-${item.id}`;
-          const bookName = item.title || 'this book';
-          return (
-            <li
-              key={item.id}
-              className={`${s.card} ${skippedRow ? s.cardSkipped : ''}`}
-              data-testid={`shelf-review-${item.id}`}
-            >
-              <div className={s.row}>
-                {cover ? (
-                  <img className={s.cover} alt="" src={cover} />
-                ) : (
-                  <span className={s.coverFallback} aria-hidden="true">
-                    {(item.title || '?').slice(0, 1).toUpperCase()}
-                  </span>
-                )}
-                <div className={s.copy}>
-                  <h3 className={s.bookTitle}>{item.title || 'Untitled'}</h3>
-                  <p className={s.author}>{item.author || 'Unknown author'}</p>
-                  <p className={s.hint}>{confidenceHint(item)}</p>
+      <div className={s.reviewBody}>
+        <div className={s.photoColumn}>
+          {hasPhoto ? (
+            <div className={s.photoBlock}>
+              <div
+                ref={photoFrameRef}
+                className={s.photoFrame}
+                data-testid="shelf-photo-stage"
+                onClick={onPhotoPointer}
+              >
+                <div className={s.photoInner}>
+                  <img
+                    className={s.photo}
+                    src={photoUrl}
+                    alt="Captured bookshelf"
+                    onLoad={(event) => {
+                      const image = event.currentTarget;
+                      const width = image.naturalWidth || image.width;
+                      const height = image.naturalHeight || image.height;
+                      if (width > 0 && height > 0) setPhotoSize({ width, height });
+                    }}
+                  />
+                  {photoSize && hasBoxes ? (
+                    <div className={s.overlay} role="group" aria-label="Detected spines on the shelf photo">
+                      {items.map((item, index) => {
+                        if (!isUsableBox(item.box, photoSize)) return null;
+                        const box = boxToPercent(item.box, photoSize);
+                        const selected = selectedId === item.id;
+                        const skippedBox = item.decision === 'reject';
+                        const label = bookLabel(item, index);
+                        return (
+                          <button
+                            key={item.id}
+                            type="button"
+                            data-spine-box={item.id}
+                            data-testid={`shelf-box-${item.id}`}
+                            className={`${s.spineBox} ${selected ? s.spineBoxSelected : ''} ${skippedBox ? s.spineBoxSkipped : ''}`}
+                            style={{
+                              left: `${box.left}%`,
+                              top: `${box.top}%`,
+                              width: `${box.width}%`,
+                              height: `${box.height}%`,
+                            }}
+                            aria-pressed={selected}
+                            aria-label={`Spine ${index + 1}: ${label}`}
+                            onClick={(event) => {
+                              event.stopPropagation();
+                              revealItem(item.id, true);
+                            }}
+                          >
+                            <span className={s.spineNumber} aria-hidden="true">{index + 1}</span>
+                          </button>
+                        );
+                      })}
+                    </div>
+                  ) : null}
                 </div>
               </div>
-
-              <div className={s.choices} role="group" aria-label={`Actions for ${item.title || 'this book'}`}>
-                <button
-                  type="button"
-                  className={`${s.choice} ${item.decision === 'accept' ? s.choiceOn : ''}`}
-                  aria-pressed={item.decision === 'accept'}
-                  aria-label={`Keep ${item.title}`}
-                  onClick={() => update(item.id, { decision: 'accept' })}
-                >
-                  <Check size={18} aria-hidden />
-                  Keep
-                </button>
-                <button
-                  type="button"
-                  className={`${s.choice} ${editing ? s.choiceOn : ''}`}
-                  aria-expanded={editing}
-                  aria-label={`Edit ${item.title}`}
-                  onClick={() => toggleEdit(item.id)}
-                >
-                  <Pencil size={18} aria-hidden />
-                  Edit
-                </button>
-                <button
-                  type="button"
-                  className={`${s.choice} ${skippedRow ? s.choiceSkipOn : ''}`}
-                  aria-pressed={skippedRow}
-                  aria-label={`Skip ${item.title}`}
-                  onClick={() => {
-                    update(item.id, { decision: 'reject' });
-                    if (editingId === item.id) toggleEdit(item.id);
-                    else if (barcodeId === item.id) setBarcodeId(null);
-                  }}
-                >
-                  <X size={18} aria-hidden />
-                  Skip
-                </button>
-              </div>
-
-              {offerIsbnBarcode(item, editing) && !scanningBarcode && (
-                <button
-                  type="button"
-                  className={s.searchBtn}
-                  aria-label={`Scan ISBN barcode for ${bookName}`}
-                  onClick={() => openBarcode(item.id)}
-                >
-                  <Camera size={18} aria-hidden />
-                  Scan ISBN barcode
-                </button>
+              {!hasBoxes ? (
+                <p className={s.fallbackNote} data-testid="shelf-box-fallback">
+                  Spine outlines are not available for this scan. Review and edit the list, or add a missed spine.
+                </p>
+              ) : (
+                <p className={s.photoHint}>
+                  Tap a numbered spine to edit it, or tap an empty spot to add a book the scan missed.
+                </p>
               )}
+            </div>
+          ) : (
+            <p className={s.fallbackNote} data-testid="shelf-photo-fallback">
+              This review has no shelf photo to mark up. Use the list to keep, edit, or remove each book.
+            </p>
+          )}
 
-              {scanningBarcode && (
-                <IsbnBarcodeFallback
-                  bookTitle={bookName}
-                  lookupIsbn={lookupIsbn}
-                  readBarcode={readBarcode}
-                  onClose={() => setBarcodeId(null)}
-                  onReplace={(hit) => applyMatch(item, hit, true)}
-                />
-              )}
+          <button
+            type="button"
+            className={s.addMissed}
+            onClick={startAddMissed}
+          >
+            <Plus size={18} aria-hidden />
+            Add missed spine
+          </button>
+          {liveNote ? <p className={s.note} role="status">{liveNote}</p> : null}
+        </div>
 
-              {noteForId === item.id && searchNote && !editing && !scanningBarcode ? (
-                <p className={s.note} role="status">{searchNote}</p>
-              ) : null}
+        <ul className={s.list} data-testid="shelf-review-list">
+          {items.map((item, index) => {
+            const skippedRow = item.decision === 'reject';
+            const editing = editingId === item.id;
+            const selected = selectedId === item.id;
+            const scanningBarcode = barcodeId === item.id;
+            const cover = item.coverImg || item.previewUrl;
+            const inputId = `shelf-${item.id}`;
+            const bookName = item.title || 'this book';
+            const shelfId = item.shelfIds?.[0] ?? '';
+            return (
+              <li
+                key={item.id}
+                ref={(node) => { itemNodes.current[item.id] = node; }}
+                className={`${s.card} ${skippedRow ? s.cardSkipped : ''} ${selected ? s.cardSelected : ''}`}
+                data-testid={`shelf-review-${item.id}`}
+                tabIndex={-1}
+              >
+                <button
+                  type="button"
+                  className={s.rowButton}
+                  aria-pressed={selected}
+                  aria-label={`Show spine ${index + 1}, ${bookLabel(item, index)}, on the photo`}
+                  onClick={() => revealItem(item.id, false)}
+                >
+                  <span className={s.spineBadge} aria-hidden="true">{index + 1}</span>
+                  {cover ? (
+                    <img className={s.cover} alt="" src={cover} />
+                  ) : (
+                    <span className={s.coverFallback} aria-hidden="true">
+                      {(item.title || '?').slice(0, 1).toUpperCase()}
+                    </span>
+                  )}
+                  <span className={s.copy}>
+                    <h3 className={s.bookTitle}>{item.title || 'Untitled'}</h3>
+                    <span className={s.author}>{item.author || 'Unknown author'}</span>
+                    <span className={s.hint}>{confidenceHint(item)}</span>
+                  </span>
+                </button>
 
-              {editing && (
-                <div className={s.editor}>
-                  <div className={s.fields}>
-                    <label htmlFor={`${inputId}-title`}>Title</label>
-                    <input
-                      id={`${inputId}-title`}
-                      value={item.title}
-                      onChange={(event) => update(item.id, { title: event.target.value })}
-                    />
-                    <label htmlFor={`${inputId}-author`}>Author</label>
-                    <input
-                      id={`${inputId}-author`}
-                      value={item.author}
-                      onChange={(event) => update(item.id, { author: event.target.value })}
-                    />
-                    <label htmlFor={`${inputId}-isbn`}>ISBN</label>
-                    <input
-                      id={`${inputId}-isbn`}
-                      value={item.isbn}
-                      inputMode="text"
-                      spellCheck={false}
-                      onChange={(event) => update(item.id, { isbn: event.target.value })}
-                    />
-                  </div>
+                <div className={s.choices} role="group" aria-label={`Actions for ${item.title || 'this book'}`}>
+                  <button
+                    type="button"
+                    className={`${s.choice} ${item.decision === 'accept' ? s.choiceOn : ''}`}
+                    aria-pressed={item.decision === 'accept'}
+                    aria-label={`Keep ${bookLabel(item, index)}`}
+                    onClick={() => update(item.id, { decision: 'accept' })}
+                  >
+                    <Check size={18} aria-hidden />
+                    Keep
+                  </button>
+                  <button
+                    type="button"
+                    className={`${s.choice} ${editing ? s.choiceOn : ''}`}
+                    aria-expanded={editing}
+                    aria-label={`Edit ${bookLabel(item, index)}`}
+                    onClick={() => toggleEdit(item.id)}
+                  >
+                    <Pencil size={18} aria-hidden />
+                    Edit
+                  </button>
+                  <button
+                    type="button"
+                    className={`${s.choice} ${skippedRow ? s.choiceSkipOn : ''}`}
+                    aria-pressed={skippedRow}
+                    aria-label={`Skip ${bookLabel(item, index)}`}
+                    onClick={() => {
+                      update(item.id, { decision: 'reject' });
+                      if (editingId === item.id) toggleEdit(item.id);
+                      else if (barcodeId === item.id) setBarcodeId(null);
+                    }}
+                  >
+                    <X size={18} aria-hidden />
+                    Skip
+                  </button>
+                </div>
+
+                <button
+                  type="button"
+                  className={s.removeBtn}
+                  aria-label={`Remove ${item.title || `spine ${index + 1}`}`}
+                  onClick={() => removeItem(item.id)}
+                >
+                  <Trash2 size={16} aria-hidden />
+                  Remove detection
+                </button>
+
+                {offerIsbnBarcode(item, editing) && !scanningBarcode && (
                   <button
                     type="button"
                     className={s.searchBtn}
-                    onClick={() => { void findMatch(item); }}
-                    disabled={searching || item.title.trim().length < 2}
+                    aria-label={`Scan ISBN barcode for ${bookName}`}
+                    onClick={() => openBarcode(item.id)}
                   >
-                    <Search size={18} aria-hidden />
-                    {searching ? 'Looking…' : 'Find a different match'}
+                    <Camera size={18} aria-hidden />
+                    Scan ISBN barcode
                   </button>
-                  {searchNote ? <p className={s.note} role="status">{searchNote}</p> : null}
-                  {matches.length > 0 && (
-                    <ul className={s.matchList} aria-label={`Other matches for ${item.title}`}>
-                      {matches.map((hit) => (
-                        <li key={`${hit.source}-${hit.isbn || hit.title}`}>
-                          <button
-                            type="button"
-                            className={s.matchBtn}
-                            aria-label={`Use ${hit.title} by ${hit.author}`}
-                            onClick={() => applyMatch(item, hit)}
-                          >
-                            <span className={s.matchTitle}>{hit.title}</span>
-                            <span className={s.matchAuthor}>{hit.author}</span>
-                          </button>
-                        </li>
-                      ))}
-                    </ul>
-                  )}
-                </div>
-              )}
-            </li>
-          );
-        })}
-      </ul>
+                )}
+
+                {scanningBarcode && (
+                  <IsbnBarcodeFallback
+                    bookTitle={bookName}
+                    lookupIsbn={lookupIsbn}
+                    readBarcode={readBarcode}
+                    onClose={() => setBarcodeId(null)}
+                    onReplace={(hit) => applyMatch(item, hit, true)}
+                  />
+                )}
+
+                {noteForId === item.id && searchNote && !editing && !scanningBarcode ? (
+                  <p className={s.note} role="status">{searchNote}</p>
+                ) : null}
+
+                {editing && (
+                  <div className={s.editor}>
+                    <div className={s.fields}>
+                      <label htmlFor={`${inputId}-title`}>Title</label>
+                      <input
+                        id={`${inputId}-title`}
+                        value={item.title}
+                        onChange={(event) => update(item.id, { title: event.target.value })}
+                      />
+                      <label htmlFor={`${inputId}-author`}>Author</label>
+                      <input
+                        id={`${inputId}-author`}
+                        value={item.author}
+                        onChange={(event) => update(item.id, { author: event.target.value })}
+                      />
+                      <label htmlFor={`${inputId}-isbn`}>ISBN</label>
+                      <input
+                        id={`${inputId}-isbn`}
+                        value={item.isbn}
+                        inputMode="text"
+                        spellCheck={false}
+                        onChange={(event) => update(item.id, { isbn: event.target.value })}
+                      />
+                      <label htmlFor={`${inputId}-status`}>Status</label>
+                      <select
+                        id={`${inputId}-status`}
+                        value={item.status ?? 'to-read'}
+                        onChange={(event) => update(item.id, { status: event.target.value as BookEntry['status'] })}
+                      >
+                        {STATUS_OPTIONS.map((option) => (
+                          <option key={option.value} value={option.value}>{option.label}</option>
+                        ))}
+                      </select>
+                      <label htmlFor={`${inputId}-shelf`}>Shelf</label>
+                      <select
+                        id={`${inputId}-shelf`}
+                        value={shelfId}
+                        onChange={(event) => update(item.id, {
+                          shelfIds: event.target.value ? [event.target.value] : [],
+                        })}
+                      >
+                        <option value="">No shelf</option>
+                        {shelves.map((shelf) => (
+                          <option key={shelf.id} value={shelf.id}>{shelf.name}</option>
+                        ))}
+                      </select>
+                    </div>
+                    <button
+                      type="button"
+                      className={s.searchBtn}
+                      onClick={() => { void findMatch(item); }}
+                      disabled={searching || item.title.trim().length < 2}
+                    >
+                      <Search size={18} aria-hidden />
+                      {searching ? 'Looking…' : 'Find a different match'}
+                    </button>
+                    {searchNote ? <p className={s.note} role="status">{searchNote}</p> : null}
+                    {matches.length > 0 && (
+                      <ul className={s.matchList} aria-label={`Other matches for ${item.title}`}>
+                        {matches.map((hit) => (
+                          <li key={`${hit.source}-${hit.isbn || hit.title}`}>
+                            <button
+                              type="button"
+                              className={s.matchBtn}
+                              aria-label={`Use ${hit.title} by ${hit.author}`}
+                              onClick={() => applyMatch(item, hit)}
+                            >
+                              <span className={s.matchTitle}>{hit.title}</span>
+                              <span className={s.matchAuthor}>{hit.author}</span>
+                            </button>
+                          </li>
+                        ))}
+                      </ul>
+                    )}
+                  </div>
+                )}
+              </li>
+            );
+          })}
+        </ul>
+      </div>
 
       <div className={s.actions}>
         <button type="button" className={s.secondary} onClick={onCancel}>
