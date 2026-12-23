@@ -290,7 +290,7 @@ describe('HomeFeed', () => {
     expect(screen.getByLabelText('Continue a series')).toBeInTheDocument();
     expect(screen.getByLabelText('Continue a series')).toHaveTextContent('The Expanse');
     fireEvent.click(screen.getByRole('button', { name: /View series/ }));
-    expect(navigate).toHaveBeenCalledWith(`/library?series=${encodeURIComponent('The Expanse')}`);
+    expect(navigate).toHaveBeenCalledWith(`/series?name=${encodeURIComponent('The Expanse')}`);
   });
 
   it('renders year-in-books stats including a singular busiest month', () => {

@@ -82,6 +82,16 @@ describe('filterLibraryBooks', () => {
     expect(filterLibraryBooks(library, { searchTerm: 'ada' }).map((book) => book.id)).toEqual(['out']);
   });
 
+  it('filters to books at or above a minimum rating', () => {
+    const library = [
+      makeBook({ id: 'five', title: 'Five', rating: 5 }),
+      makeBook({ id: 'three', title: 'Three', rating: 3 }),
+      makeBook({ id: 'none', title: 'Unrated' }),
+    ];
+    expect(filterLibraryBooks(library, { minRating: 4 }).map((book) => book.id)).toEqual(['five']);
+    expect(filterLibraryBooks(library, { minRating: 3 }).map((book) => book.id)).toEqual(['five', 'three']);
+  });
+
   it('matches notes, highlights, and series names without case sensitivity', () => {
     const library = [
       makeBook({

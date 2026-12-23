@@ -2,6 +2,7 @@ import type { SupabaseClient } from '@supabase/supabase-js';
 import type { BookEntry, LoanLedgerEntry, MetadataSource, Shelf, UserEditedFields } from './types';
 import { lendingFields } from './loans';
 import { cleanLocation } from './physicalLocation';
+import { parseBookRating } from './rating';
 
 /** Row shape in the Supabase `books` table */
 interface BookRow {
@@ -31,6 +32,10 @@ interface BookRow {
   location_room?: string | null;
   location_case?: string | null;
   location_shelf?: string | null;
+  series_name?: string | null;
+  series_index?: number | string | null;
+  highlights?: unknown;
+  rating?: number | string | null;
   updated_at: string;
 }
 
@@ -69,6 +74,26 @@ function withLendingDefaults(book: BookEntry): BookEntry {
   return { ...book, ...lendingFields(book) };
 }
 
+function readSeriesName(value: unknown): string | undefined {
+  if (typeof value !== 'string') return undefined;
+  const trimmed = value.trim();
+  return trimmed || undefined;
+}
+
+function readSeriesIndex(value: unknown): number | undefined {
+  if (value == null || value === '') return undefined;
+  const numeric = typeof value === 'number' ? value : typeof value === 'string' ? Number(value) : NaN;
+  return Number.isFinite(numeric) ? numeric : undefined;
+}
+
+function readHighlights(value: unknown): string[] {
+  if (!Array.isArray(value)) return [];
+  return value
+    .filter((entry): entry is string => typeof entry === 'string')
+    .map((entry) => entry.trim())
+    .filter(Boolean);
+}
+
 export function toBookEntry(row: BookRow): BookEntry {
   return withLendingDefaults({
     id: row.id,
@@ -98,6 +123,10 @@ export function toBookEntry(row: BookRow): BookEntry {
     locationRoom: cleanLocation(row.location_room),
     locationCase: cleanLocation(row.location_case),
     locationShelf: cleanLocation(row.location_shelf),
+    seriesName: readSeriesName(row.series_name),
+    seriesIndex: readSeriesIndex(row.series_index),
+    highlights: readHighlights(row.highlights),
+    rating: parseBookRating(row.rating),
   });
 }
 
@@ -130,6 +159,10 @@ export function toBookRow(book: BookEntry, userId: string): Omit<BookRow, 'updat
     location_room: cleanLocation(book.locationRoom),
     location_case: cleanLocation(book.locationCase),
     location_shelf: cleanLocation(book.locationShelf),
+    series_name: readSeriesName(book.seriesName) ?? null,
+    series_index: readSeriesIndex(book.seriesIndex) ?? null,
+    highlights: readHighlights(book.highlights),
+    rating: parseBookRating(book.rating) ?? null,
   };
 }
 
@@ -152,6 +185,7 @@ const OPTIONAL_BOOK_COLUMN_GROUPS = [
   ['loan'],
   ['loan_ledger'],
   ['location_room', 'location_case', 'location_shelf'],
+  ['series_name', 'series_index', 'highlights', 'rating'],
 ] as const;
 
 function schemaErrorMessage(error: unknown): { message: string; schemaMiss: boolean } {
@@ -211,6 +245,11 @@ function warnForMissingColumns(missing: readonly string[]): void {
   if (missing.some((column) => column.startsWith('location_'))) {
     console.warn(
       '[sync] books.location_room/location_case/location_shelf are missing. Synced without physical location. Run supabase/migrations/007_books_physical_location.sql or 009_books_app_columns.sql.',
+    );
+  }
+  if (missing.includes('series_name') || missing.includes('rating') || missing.includes('highlights')) {
+    console.warn(
+      '[sync] books.series_name/series_index/highlights/rating are missing. Synced without series, highlights, or rating. Run supabase/migrations/011_sync_series_highlights_rating.sql.',
     );
   }
 }
