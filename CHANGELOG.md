@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+### Read next from your shelf
+
+- **Pick a book you already own.** Library For you, and Home, suggest 3–5 unread copies with a reason: a short quick win, the next unread book in a series you started, the longest-waiting book, or a match for what you have been reading. Quick read, Next in series, Longest waiting, Surprise me, and Shuffle change the list. Start reading marks the copy as currently reading.
+- **Unread backlog.** The same card counts unread books, estimates hours and days from page counts and your pace (40 pages a day until there is reading history), names the oldest unread book, and counts quick wins under 250 pages. Books without a page count stay in the unread total and are left out of the time estimate.
+
 ### Year in books image
 
 - **Share the year.** On Home, the year-in-books card can make a picture of the year: the book count, pages, busiest month, and a few covers. Phones that can share a file open the share sheet. Every other browser downloads the PNG.
