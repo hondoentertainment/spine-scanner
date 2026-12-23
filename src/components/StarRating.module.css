@@ -1,0 +1,63 @@
+.group {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.15rem;
+}
+
+.starBtn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  border: none;
+  border-radius: 0.55rem;
+  background: transparent;
+  color: var(--text-muted);
+  cursor: pointer;
+}
+
+.starBtn:hover,
+.starBtn:focus-visible {
+  background: color-mix(in srgb, var(--glass-border) 55%, transparent);
+  color: #fbbf24;
+}
+
+.starBtnFilled {
+  color: #fbbf24;
+}
+
+.starFilled {
+  color: #fbbf24;
+}
+
+.starEmpty {
+  color: var(--text-muted);
+}
+
+.readOnly {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.08rem;
+  color: #fbbf24;
+}
+
+.clearBtn {
+  margin-left: 0.35rem;
+  padding: 0.3rem 0.55rem;
+  border: none;
+  border-radius: 0.45rem;
+  background: transparent;
+  color: var(--text-muted);
+  font: inherit;
+  font-size: 0.8rem;
+  cursor: pointer;
+}
+
+.clearBtn:hover,
+.clearBtn:focus-visible {
+  color: var(--text-main);
+  background: color-mix(in srgb, var(--glass-border) 55%, transparent);
+}
