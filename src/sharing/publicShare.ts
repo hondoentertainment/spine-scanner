@@ -49,10 +49,24 @@ export function safeCoverUrl(value: string | null | undefined): string {
   }
 }
 
+/** True when a share payload or library row asked to stay off public links. */
+export function isHiddenFromShare(value: unknown): boolean {
+  if (!value || typeof value !== 'object') return false;
+  const row = value as Record<string, unknown>;
+  return row.hideFromShare === true || row.hide_from_share === true;
+}
+
 export function toPublicBooks(
-  books: Array<{ title?: string | null; author?: string | null; coverImg?: string | null }>,
+  books: Array<{
+    title?: string | null;
+    author?: string | null;
+    coverImg?: string | null;
+    hideFromShare?: boolean | null;
+    hide_from_share?: boolean | null;
+  }>,
 ): PublicBook[] {
   return books.flatMap((book) => {
+    if (isHiddenFromShare(book)) return [];
     const title = book.title?.trim() ?? '';
     const author = book.author?.trim() ?? '';
     if (!title && !author) return [];
@@ -66,6 +80,7 @@ export function toPublicBooks(
 
 function publicBook(value: unknown): PublicBook | null {
   if (!value || typeof value !== 'object') return null;
+  if (isHiddenFromShare(value)) return null;
   const row = value as Record<string, unknown>;
   const title = typeof row.title === 'string' ? row.title.trim() : '';
   const author = typeof row.author === 'string' ? row.author.trim() : '';

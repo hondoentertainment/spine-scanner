@@ -1,6 +1,7 @@
 import type { BookEntry, Shelf } from '../types.ts';
 import { isValidIsbn, isbn10To13, isbn13To10, normalizeToIsbn13 } from '../utils/isbnValidation.ts';
 import { parseSpineLibraryCsv } from '../utils/spineLibraryCsv.ts';
+import { parseBookRating } from '../../packages/shared/src/rating.ts';
 
 /**
  * Goodreads, StoryGraph, and Spine Scanner library CSV import.
@@ -345,6 +346,7 @@ function makeBook(fields: {
   finishedAt?: string | null;
   seriesName?: string;
   seriesIndex?: number;
+  rating?: number;
 }): BookEntry {
   return {
     id: crypto.randomUUID(),
@@ -363,6 +365,7 @@ function makeBook(fields: {
     metadataSource: 'manual',
     ...(fields.seriesName ? { seriesName: fields.seriesName } : {}),
     ...(fields.seriesIndex !== undefined ? { seriesIndex: fields.seriesIndex } : {}),
+    ...(fields.rating != null ? { rating: fields.rating } : {}),
   };
 }
 
@@ -429,6 +432,7 @@ function rowToBook(
         }),
         dateAdded,
         finishedAt,
+        rating: parseBookRating(col(row, 'My Rating')),
       }),
     };
   }
@@ -455,6 +459,7 @@ function rowToBook(
       dateAdded: parseImportDate(col(row, 'Date Added')) ?? new Date().toISOString(),
       startedAt: dates.startedAt,
       finishedAt: dates.finishedAt ?? (status === 'read' || status === 'dnf' ? lastRead : null),
+      rating: parseBookRating(col(row, 'Star Rating') || col(row, 'My Rating')),
       ...series,
     }),
   };

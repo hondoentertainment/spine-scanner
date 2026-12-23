@@ -39,7 +39,7 @@ export function selectYearCoverSrcs(finishedNewestFirst: BookEntry[]): string[] 
   }
   return finishedNewestFirst
     .slice(0, Math.min(3, finishedNewestFirst.length))
-    .map((book) => getBookCoverSrc(book.coverImg));
+    .map((book) => getBookCoverSrc(book.coverImg, book.title, book.author));
 }
 
 /**

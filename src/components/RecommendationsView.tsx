@@ -3,7 +3,7 @@ import { useNavigate } from 'react-router-dom';
 import { BookmarkPlus, RefreshCw, ScanLine, Sparkles } from 'lucide-react';
 import { useBookStore } from '../store/useBookStore.ts';
 import { useOnlineStatus } from '../hooks/useOnlineStatus.ts';
-import { getBookCoverSrc } from '../utils/bookPresentation.ts';
+import BookCover from './BookCover.tsx';
 import { loadRecommendations, peekRecommendations } from '../recommendations/engine.ts';
 import { countsTowardShelf, isAlreadyInLibrary, matchesReaderLanguage } from '../recommendations/rank.ts';
 import { useWantStore } from '../store/useWantStore.ts';
@@ -249,8 +249,10 @@ export default function RecommendationsView() {
             return (
               <li key={recommendation.id} className={`glass ${s.card}`}>
                 <article className={s.book} aria-labelledby={titleId} aria-describedby={reasonId}>
-                  <img
-                    src={getBookCoverSrc(recommendation.coverImg)}
+                  <BookCover
+                    coverImg={recommendation.coverImg}
+                    title={recommendation.title}
+                    author={recommendation.author}
                     alt=""
                     className={s.cover}
                     loading="lazy"

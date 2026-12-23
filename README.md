@@ -21,7 +21,7 @@ A progressive web app for digitizing and managing your personal book library. Sc
 - **Edit Book Metadata** -- Fix incorrect titles, authors, page counts, and cover images inline. The **Refresh metadata** action re-queries APIs but never overwrites fields you've manually edited. **Recover missing covers** re-fetches artwork for books without a cover and updates only the cover field.
 - **Accessibility & Theming** -- Light, dark, system, and high-contrast (WCAG AAA) themes; full reduced-motion support; skip link, focus traps, and screen-reader announcements throughout.
 - **Onboarding & Support** -- A four-step welcome tour for new users, an in-app "What's new" changelog, and a one-click diagnostics bundle download for support requests.
-- **Privacy Controls** -- Client-side analytics are opt-in (off by default), and a "Delete all my data" action wipes cloud rows, local storage, and signs you out.
+- **Privacy Controls** -- Client-side analytics are opt-in (off by default). "Delete all my data" wipes cloud rows, local storage, and signs you out. A signed-in user can also delete their own account from Profile after confirming.
 
 ## Tech Stack
 
@@ -207,7 +207,7 @@ alter table books
   add column if not exists location_shelf text not null default '';
 ```
 
-Empty string means that part of the location is unset. Sync still uploads the rest of each book when these columns are missing; the location stays on this device until the migration is applied. The iOS app uses that same save. Review, metadata, loan, and location columns can be added in one step with [`supabase/migrations/009_books_app_columns.sql`](supabase/migrations/009_books_app_columns.sql). That file is safe when migrations 004–008 already ran. Until they exist, a save leaves the missing columns off that write and keeps the values on the device.
+Empty string means that part of the location is unset. Sync still uploads the rest of each book when these columns are missing; the location stays on this device until the migration is applied. The iOS app uses that same save. Review, metadata, loan, and location columns can be added in one step with [`supabase/migrations/009_books_app_columns.sql`](supabase/migrations/009_books_app_columns.sql). That file is safe when migrations 004–008 already ran. Until they exist, a save leaves the missing columns off that write and keeps the values on the device. Series, highlights, and star ratings need [`supabase/migrations/011_sync_series_highlights_rating.sql`](supabase/migrations/011_sync_series_highlights_rating.sql). Apply that file only with an explicit production OK. Until those columns exist, a save keeps series, highlights, and ratings on the device.
 
 7. Restart the dev server. When both Supabase variables are set, Profile and the header show **Continue with Google**. Email sign-in stays available as "Use email instead". If either variable is missing, the app stays local-only and explains that cloud sign-in isn't set up.
 

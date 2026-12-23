@@ -7,7 +7,7 @@ type StoredShare = {
   target: string;
   shelfId: string | null;
   title: string;
-  books: Array<{ title: string; author: string; coverImg: string }>;
+  books: Array<{ title: string; author: string; coverImg: string; hideFromShare?: boolean }>;
   revokedAt: string | null;
 };
 
@@ -38,6 +38,40 @@ function installShareRoutes(context: BrowserContext, records: StoredShare[]) {
       return json(200, { ok: true });
     }
 
+    if (request.method() === 'POST' && url.pathname.endsWith('/revoke-all')) {
+      const body = request.postDataJSON() as { userId?: string };
+      const revokedAt = new Date().toISOString();
+      for (const row of records) {
+        if (row.userId === body.userId && row.revokedAt === null) row.revokedAt = revokedAt;
+      }
+      return json(200, { ok: true });
+    }
+
+    if (request.method() === 'POST' && url.pathname.endsWith('/books')) {
+      const body = request.postDataJSON() as {
+        userId?: string;
+        target?: string;
+        shelfId?: string | null;
+        books?: StoredShare['books'];
+      };
+      for (const row of records) {
+        if (
+          row.revokedAt === null
+          && row.userId === body.userId
+          && row.target === body.target
+          && (row.shelfId ?? '') === (body.shelfId ?? '')
+        ) {
+          row.books = (body.books ?? []).map((book) => ({
+            title: book.title,
+            author: book.author,
+            coverImg: book.coverImg,
+            ...(book.hideFromShare ? { hideFromShare: true } : {}),
+          }));
+        }
+      }
+      return json(200, { ok: true });
+    }
+
     if (request.method() === 'POST' && url.pathname === '/__e2e/shares') {
       const body = request.postDataJSON() as StoredShare;
       const serialized = JSON.stringify(body);
@@ -61,6 +95,7 @@ function installShareRoutes(context: BrowserContext, records: StoredShare[]) {
           title: book.title,
           author: book.author,
           coverImg: book.coverImg,
+          ...(book.hideFromShare ? { hideFromShare: true } : {}),
         })),
         revokedAt: null,
       });
@@ -75,7 +110,11 @@ function installShareRoutes(context: BrowserContext, records: StoredShare[]) {
         found: true,
         kind: match.target,
         title: match.title,
-        books: match.books,
+        books: match.books.filter((book) => !book.hideFromShare).map((book) => ({
+          title: book.title,
+          author: book.author,
+          coverImg: book.coverImg,
+        })),
       });
     }
 
@@ -156,6 +195,12 @@ test('owner creates a shelf link, a logged-out viewer opens it, and revoke hides
   await expect(guest.getByText('E2E_PRIVATE_BORROWER')).toHaveCount(0);
   await expect(guest.getByText('Not Shared Title')).toHaveCount(0);
   await expect(guest.getByRole('button', { name: /sign out/i })).toHaveCount(0);
+
+  await owner.getByRole('switch', { name: 'Hide Dune from shared links' }).click();
+  await expect(owner.getByText(/Dune is hidden from shared links/)).toBeVisible();
+  await guest.reload();
+  await expect(guest.getByRole('heading', { name: 'Dune' })).toHaveCount(0);
+  await expect(guest.getByText('Nothing is on this list yet.')).toBeVisible();
 
   await owner.getByRole('button', { name: 'Revoke link' }).click();
   await expect(owner.getByText(/Link revoked/)).toBeVisible();

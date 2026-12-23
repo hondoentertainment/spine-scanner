@@ -59,6 +59,22 @@ describe('BookCard', () => {
     expect(open.querySelector('button, a')).toBeNull();
   });
 
+  it('shows a cloth placeholder cover with the title and author', () => {
+    const book = makeBook({ coverImg: '' });
+    useBookStore.setState({ books: [book] });
+    renderWithToast(<BookCard book={book} />);
+    const placeholder = document.querySelector('img[data-cloth-cover="true"]');
+    expect(placeholder).toBeTruthy();
+    expect(decodeURIComponent(placeholder?.getAttribute('src') ?? '')).toContain('1984');
+  });
+
+  it('shows a star rating on the card when the book is rated', () => {
+    const book = makeBook({ rating: 4 });
+    useBookStore.setState({ books: [book] });
+    renderWithToast(<BookCard book={book} />);
+    expect(screen.getByLabelText('Rating for 1984: 4 of 5 stars')).toBeInTheDocument();
+  });
+
   it('shows edit form when Edit button is clicked', () => {
     const book = makeBook();
     useBookStore.setState({ books: [book] });

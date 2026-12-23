@@ -3,6 +3,7 @@ export * from './isbn';
 export * from './formatDate';
 export * from './physicalLocation';
 export * from './loans';
+export * from './rating';
 export * from './bookState';
 export * from './schemaMigrations';
 export * from './metadataCompare';

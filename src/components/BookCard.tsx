@@ -6,11 +6,12 @@ import type { BookEntry } from '../types.ts';
 import { Trash2, ExternalLink, BookOpen, CheckCircle, Clock, XCircle, Pencil, X, Save, Tag, Share2, Square, Play, MapPin } from 'lucide-react';
 import { generateAmazonLink } from '../utils/amazonLink.ts';
 import { shareBook } from '../utils/shareBook.ts';
-import { getBookCoverSrc } from '../utils/bookPresentation.ts';
+import BookCover from './BookCover.tsx';
 import { getReadingProgressPercent } from '../utils/bookState.ts';
 import { formatPhysicalLocation } from '../utils/physicalLocation.ts';
 import { HighlightedText, SearchMatchLines } from './SearchHighlight.tsx';
 import { formatLentSince, isOnLoan, loanBadgeText } from '../utils/loans.ts';
+import StarRating from './StarRating.tsx';
 import s from './BookCard.module.css';
 
 export interface BookCardProps {
@@ -47,6 +48,7 @@ function bookVisualEqual(a: BookEntry, b: BookEntry): boolean {
         && (a.loan?.dueAt ?? '') === (b.loan?.dueAt ?? '')
         && (a.loan?.lentAt ?? '') === (b.loan?.lentAt ?? '')
         && (a.seriesName ?? '') === (b.seriesName ?? '')
+        && (a.rating ?? 0) === (b.rating ?? 0)
         && highlightsEqual(a.highlights, b.highlights)
     );
 }
@@ -297,8 +299,10 @@ const BookCardInner: React.FC<BookCardProps> = ({ book, searchQuery = '', onClic
         <div className={`book-card glass ${s.card}`}>
             <button type="button" className={s.openBtn} onClick={openCard}>
             <span className={s.cardInner}>
-                <img
-                    src={getBookCoverSrc(book.coverImg)}
+                <BookCover
+                    coverImg={book.coverImg}
+                    title={book.title}
+                    author={book.author}
                     alt=""
                     className={s.coverImg}
                     loading="lazy"
@@ -312,6 +316,11 @@ const BookCardInner: React.FC<BookCardProps> = ({ book, searchQuery = '', onClic
                     <span className={s.bookAuthor}>
                         <HighlightedText text={book.author} query={searchQuery} />
                     </span>
+                    {book.rating != null && (
+                        <span className={s.ratingLine}>
+                            <StarRating value={book.rating} readOnly size={13} label={`Rating for ${book.title}`} />
+                        </span>
+                    )}
                     {formatPhysicalLocation(book) && (
                         <span className={s.locationLine}>
                             <MapPin size={12} aria-hidden />

@@ -27,6 +27,8 @@ describe('public page routing helpers', () => {
 
   it('builds route titles and the line under the logo', () => {
     expect(getDocumentTitle('/library', null)).toMatch(/Library/);
+    expect(getDocumentTitle('/stats', null)).toMatch(/Reading stats/);
+    expect(getDocumentTitle('/series', null)).toMatch(/Series shelf/);
     expect(getDocumentTitle('/scan', null)).toBe('SpineScanner');
     expect(getDocumentTitle('/recommendations', null)).toMatch(/Recommended/);
     expect(getDocumentTitle('/calendar', null)).toMatch(/Calendar/);
@@ -38,6 +40,8 @@ describe('public page routing helpers', () => {
     expect(getBrandingSubtitle('/home', null)).toMatch(/reading feed/);
     expect(getBrandingSubtitle('/scan', null)).toMatch(/ISBN/);
     expect(getBrandingSubtitle('/library', null)).toMatch(/Browse/);
+    expect(getBrandingSubtitle('/stats', null)).toMatch(/Heatmap/);
+    expect(getBrandingSubtitle('/series', null)).toMatch(/Series you own/);
     expect(getBrandingSubtitle('/recommendations', null)).toMatch(/shelves/);
     expect(getBrandingSubtitle('/calendar', null)).toMatch(/sessions/);
     expect(getBrandingSubtitle('/data', null)).toMatch(/back up/);

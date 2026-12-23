@@ -11,7 +11,7 @@ import type { ShelfReviewItem } from '../shelf/types.ts';
 import type { SupportDiagnosticsSnapshot } from '../utils/supportDiagnostics.ts';
 import LibraryRoute from '../views/LibraryRoute.tsx';
 import RouteFallback from './RouteFallback.tsx';
-import { DataManagement, HomeFeed, ProfileSettings, PublicSharePage, ReadingCalendarPage, RecommendationsView, ScanView, WantToReadPage } from './lazyViews.ts';
+import { DataManagement, HomeFeed, ProfileSettings, PublicSharePage, ReadingCalendarPage, ReadingStatsPage, RecommendationsView, ScanView, SeriesShelfPage, WantToReadPage } from './lazyViews.ts';
 import { SUPPORT_EMAIL, type MainPath } from './publicPages.ts';
 
 type AppRoutesProps = {
@@ -175,6 +175,26 @@ export default function AppRoutes({
         element={(
           <ErrorBoundary>
             <LibraryRoute onStartScanning={() => goToMain('/scan', 'Scanner view')} />
+          </ErrorBoundary>
+        )}
+      />
+      <Route
+        path="/stats"
+        element={(
+          <ErrorBoundary>
+            <Suspense fallback={<RouteFallback />}>
+              <ReadingStatsPage />
+            </Suspense>
+          </ErrorBoundary>
+        )}
+      />
+      <Route
+        path="/series"
+        element={(
+          <ErrorBoundary>
+            <Suspense fallback={<RouteFallback />}>
+              <SeriesShelfPage />
+            </Suspense>
           </ErrorBoundary>
         )}
       />
