@@ -29,6 +29,7 @@ import { downloadDiagnosticsBundle } from '../utils/supportDiagnostics.ts';
 import { readClientAppMeta } from '../lib/appRelease.ts';
 import { useToast } from './Toast.tsx';
 import ChangelogModal from './ChangelogModal.tsx';
+import BookCover from './BookCover.tsx';
 import s from './ProfileSettings.module.css';
 
 const { release: appRelease, environment: appEnvironment } = readClientAppMeta();
@@ -372,13 +373,13 @@ const ProfileSettings: React.FC<ProfileSettingsProps> = ({ onClose, inline = fal
             {summary.recentBooks.map((book) => (
               <article key={book.id} className={s.recentCard}>
                 <div className={s.recentCover}>
-                  {book.coverImg ? (
-                    <img src={book.coverImg} alt="" />
-                  ) : (
-                    <div className={s.recentFallback}>
-                      {book.title.slice(0, 1).toUpperCase()}
-                    </div>
-                  )}
+                  <BookCover
+                    coverImg={book.coverImg}
+                    title={book.title}
+                    author={book.author}
+                    alt=""
+                    className={s.recentCoverArt}
+                  />
                 </div>
                 <div className={s.recentInfo}>
                   <div className={s.recentTitle}>{book.title}</div>

@@ -228,8 +228,8 @@ export function imageIsCanvasSafe(image: CanvasImageSource): boolean {
 export async function loadDrawableCover(src: string, timeoutMs = COVER_LOAD_TIMEOUT_MS): Promise<HTMLImageElement | null> {
   const trimmed = src.trim();
   const candidates: string[] = [];
-  if (trimmed && trimmed !== FALLBACK_COVER_DATA_URL) candidates.push(trimmed);
-  candidates.push(FALLBACK_COVER_DATA_URL);
+  if (trimmed) candidates.push(trimmed);
+  if (trimmed !== FALLBACK_COVER_DATA_URL) candidates.push(FALLBACK_COVER_DATA_URL);
 
   for (const candidate of candidates) {
     const image = await loadImageElement(candidate, coverNeedsAnonymousCors(candidate), timeoutMs);

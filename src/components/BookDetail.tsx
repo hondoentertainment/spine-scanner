@@ -8,7 +8,8 @@ import { useBookLookup } from '../hooks/useBookLookup.ts';
 import type { BookEntry, UserEditedFields } from '../types.ts';
 import { METADATA_SOURCE_LABEL } from '../types.ts';
 import { generateAmazonLink } from '../utils/amazonLink.ts';
-import { getBookCoverSrc } from '../utils/bookPresentation.ts';
+import BookCover from './BookCover.tsx';
+import CoverPhotoControls from './CoverPhotoControls.tsx';
 import { shareBook } from '../utils/shareBook.ts';
 import { isBookPhotoOnly } from '../utils/libraryUtils.ts';
 import { getReadingProgressPercent } from '../utils/bookState.ts';
@@ -232,6 +233,26 @@ const BookDetail: React.FC<BookDetailProps> = ({ book, onClose }) => {
     }
   };
 
+  const persistCoverPhoto = (coverImg: string) => {
+    updateBook(book.id, {
+      coverImg,
+      userEditedFields: { ...(book.userEditedFields ?? {}), coverImg: true },
+    });
+    setDraft((current) => ({ ...current, coverImg }));
+    toast('Cover photo saved on this device', 'success');
+  };
+
+  const clearOwnCoverPhoto = () => {
+    const edited = { ...(book.userEditedFields ?? {}) };
+    delete edited.coverImg;
+    updateBook(book.id, {
+      coverImg: '',
+      userEditedFields: edited,
+    });
+    setDraft((current) => ({ ...current, coverImg: '' }));
+    toast('Cover photo removed', 'info');
+  };
+
   const handleCancel = () => setEditing(false);
 
   const handleRemove = async () => {
@@ -284,8 +305,10 @@ const BookDetail: React.FC<BookDetailProps> = ({ book, onClose }) => {
         <div ref={scrollBodyRef} className={styles.scrollBody}>
           {editing ? (
             <div className={styles.editTop}>
-              <img
-                src={getBookCoverSrc(book.coverImg)}
+              <BookCover
+                coverImg={draft.coverImg || book.coverImg}
+                title={draft.title || book.title}
+                author={draft.author || book.author}
                 alt=""
                 className={styles.coverSmall}
               />
@@ -374,11 +397,17 @@ const BookDetail: React.FC<BookDetailProps> = ({ book, onClose }) => {
                     placeholder="2"
                   />
                 </fieldset>
+                <CoverPhotoControls
+                  coverImg={draft.coverImg || book.coverImg}
+                  onCoverPhoto={persistCoverPhoto}
+                  onClearOwnPhoto={clearOwnCoverPhoto}
+                  onError={(message) => toast(message, 'error')}
+                />
                 <label className={styles.label}>Cover URL</label>
                 <input
                   className={styles.input}
                   type="url"
-                  value={draft.coverImg}
+                  value={draft.coverImg.startsWith('data:') ? '' : draft.coverImg}
                   onChange={(e) => setDraft({ ...draft, coverImg: e.target.value })}
                   placeholder="https://..."
                 />
@@ -418,10 +447,18 @@ const BookDetail: React.FC<BookDetailProps> = ({ book, onClose }) => {
                 </p>
               )}
               <div className={styles.coverHero}>
-                <img
-                  src={getBookCoverSrc(book.coverImg)}
+                <BookCover
+                  coverImg={book.coverImg}
+                  title={book.title}
+                  author={book.author}
                   alt={book.title}
                   className={styles.coverHeroImg}
+                />
+                <CoverPhotoControls
+                  coverImg={book.coverImg}
+                  onCoverPhoto={persistCoverPhoto}
+                  onClearOwnPhoto={clearOwnCoverPhoto}
+                  onError={(message) => toast(message, 'error')}
                 />
               </div>
               <div className={styles.metaBelow}>

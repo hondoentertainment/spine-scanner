@@ -5,7 +5,7 @@ import { useBookStore } from '../store/useBookStore.ts';
 import { useWantStore } from '../store/useWantStore.ts';
 import { useBookLookup } from '../hooks/useBookLookup.ts';
 import { isValidIsbn } from '../utils/isbnValidation.ts';
-import { getBookCoverSrc } from '../utils/bookPresentation.ts';
+import BookCover from './BookCover.tsx';
 import { searchBooksToWant } from '../want/searchWantedBooks.ts';
 import { toLibraryBook } from '../want/wantList.ts';
 import { toPublicBooks } from '../sharing/publicShare.ts';
@@ -161,7 +161,7 @@ export default function WantToReadPage() {
         <ul className={s.results} aria-label="Search results">
           {hits.map((hit) => (
             <li key={`${hit.source}-${hit.isbn || hit.title}`} className={`glass ${s.result}`}>
-              <img src={getBookCoverSrc(hit.coverImg)} alt="" className={s.cover} />
+              <BookCover coverImg={hit.coverImg} title={hit.title} author={hit.author} alt="" className={s.cover} />
               <div className={s.body}>
                 <h2 className={s.bookTitle}>{hit.title}</h2>
                 <p className={s.author}>{hit.author}</p>
@@ -180,7 +180,7 @@ export default function WantToReadPage() {
         <ul className={s.list} aria-label="Want to read">
           {items.map((item) => (
             <li key={item.id} className={`glass ${s.card}`}>
-              <img src={getBookCoverSrc(item.coverImg)} alt="" className={s.cover} />
+              <BookCover coverImg={item.coverImg} title={item.title} author={item.author} alt="" className={s.cover} />
               <div className={s.body}>
                 <h2 className={s.bookTitle}>{item.title}</h2>
                 <p className={s.author}>{item.author}</p>

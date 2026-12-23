@@ -278,6 +278,7 @@
   object-fit: cover;
   border-radius: 0.5rem;
   flex-shrink: 0;
+  display: block;
 }
 
 .recentMeta {
@@ -627,6 +628,7 @@
   border-radius: 0.35rem;
   object-fit: cover;
   flex-shrink: 0;
+  display: block;
 }
 
 .listInfo {

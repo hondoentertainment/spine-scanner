@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+### Book covers
+
+- **Cloth placeholders.** A book without cover art shows a cloth-bound board with its title and author, instead of one generic icon. The same board appears in the library, on Home, in book details, and on Want to Read.
+- **A photo of your copy.** On a book's details you can photograph the cover or upload a picture of the copy you own. The photo is shrunk and kept with the library on this device. If you are signed in, it syncs with the rest of the book record. Catalog refreshes leave a cover you chose alone.
+
 ### Year in books image
 
 - **Share the year.** On Home, the year-in-books card can make a picture of the year: the book count, pages, busiest month, and a few covers. Phones that can share a file open the share sheet. Every other browser downloads the PNG.
