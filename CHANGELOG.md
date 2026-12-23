@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+### Live look and auto conversion
+
+- **Outlines on the live camera.** In Auto and Shelf, the scanner finds book spines in the live video and draws a box around each one. The boxes follow the spines as the camera moves. After a spine is read, its title sits on the outline.
+- **Adds confident books automatically.** A spine is added to the library once the read is stable and confident. A weak read stays outlined and is not added yet. The same spine is not added again while it stays in view, and a book already in the library is skipped. The scanner shows what was just added, with Undo.
+- **Captured shelf photos still review first.** Scan shelf still opens the review list for a photo. Barcode and single-spine capture are unchanged.
+
 ### Read next from your shelf
 
 - **Pick a book you already own.** Library For you, and Home, suggest 3–5 unread copies with a reason: a short quick win, the next unread book in a series you started, the longest-waiting book, or a match for what you have been reading. Quick read, Next in series, Longest waiting, Surprise me, and Shuffle change the list. Start reading marks the copy as currently reading.

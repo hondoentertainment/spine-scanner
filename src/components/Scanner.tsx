@@ -5,10 +5,13 @@ import { extractIsbnCandidates } from '../utils/ocr.ts';
 import { runBrowserShelfScan } from '../shelf/runBrowserShelfScan.ts';
 import type { ShelfReviewItem } from '../shelf/types.ts';
 import ShelfScanReview from './ShelfScanReview.tsx';
+import LiveSpineOverlay from './LiveSpineOverlay.tsx';
 import { useToast } from './Toast.tsx';
 import { useOcrEngine } from '../hooks/useOcrEngine.ts';
 import { useBarcodeScanner } from '../hooks/useBarcodeScanner.ts';
 import { useCameraStream } from '../hooks/useCameraStream.ts';
+import { useLiveSpineLook, type LiveAutoAddCandidate } from '../hooks/useLiveSpineLook.ts';
+import type { LiveAutoAddRequest, LiveAutoAddResult } from '../hooks/useScanCapture.ts';
 import { useFrameAveraging } from '../hooks/useFrameAveraging.ts';
 import { useScanPipeline, assessVideoFrameQuality, CROP_MEDIUM, type OcrLanguage, type ScanProgress, type RunPipelineOptions, type ScanConfidenceBand, type ScanDetectionMethod } from '../hooks/useScanPipeline.ts';
 import { buildErrorDiagnostics, formatDiagnostics } from '../utils/ocrDiagnostics.ts';
@@ -81,6 +84,8 @@ interface ScannerProps {
     onViewLibrary?: (isbn?: string) => void;
     /** Accepted shelf-photo rows. Return false to keep the review list open. */
     onShelfImport?: (items: ShelfReviewItem[]) => boolean | void;
+    onLiveAutoAdd?: (request: LiveAutoAddRequest) => Promise<LiveAutoAddResult>;
+    onUndoLiveAdd?: (bookId: string) => void;
     /** Pause live barcode detection while the reader is typing an ISBN. */
     liveScanPaused?: boolean;
     /** Focus the always-visible ISBN field after a miss. */
@@ -106,9 +111,9 @@ const SCAN_MODES: { mode: ScanMode; label: string; description: string }[] = [
 const SCAN_GUIDANCE: Record<ScanMode, { title: string; pointAt: string; next: string; ready: string }> = {
     auto: {
         title: 'Scan a book',
-        pointAt: 'Point at the barcode. If there is no barcode, point at the spine.',
-        next: 'Next, we look it up and add the book.',
-        ready: 'Ready. Point at the barcode or the spine.',
+        pointAt: 'Point at the barcode, or hold the camera on the spines.',
+        next: 'Live look outlines each spine. Confident reads are added automatically.',
+        ready: 'Ready. Point at the barcode or a row of spines.',
     },
     barcode: {
         title: 'Scan a barcode',
@@ -125,7 +130,7 @@ const SCAN_GUIDANCE: Record<ScanMode, { title: string; pointAt: string; next: st
     shelf: {
         title: 'Scan a shelf',
         pointAt: 'Point at a row of spines so they fill the frame.',
-        next: 'Next, you review each book before it is added.',
+        next: 'Live look outlines each spine. Confident reads are added automatically. Scan shelf still opens a review of a captured photo.',
         ready: 'Ready. Point at the shelf.',
     },
 };
@@ -142,6 +147,8 @@ const Scanner: React.FC<ScannerProps> = ({
     onOpenSupport,
     onOpenPrivacy,
     onShelfImport,
+    onLiveAutoAdd,
+    onUndoLiveAdd,
     liveScanPaused = false,
     onNeedManualIsbn,
     onEditIsbn,
@@ -179,6 +186,7 @@ const Scanner: React.FC<ScannerProps> = ({
     const [ocrElapsedSec, setOcrElapsedSec] = useState(0);
     const [shelfItems, setShelfItems] = useState<ShelfReviewItem[] | null>(null);
     const [shelfPhotoUrl, setShelfPhotoUrl] = useState<string | null>(null);
+    const [liveAdds, setLiveAdds] = useState<Array<{ id: string; title: string }>>([]);
     const previewActive = shelfItems === null;
     const {
         ready: cameraReady,
@@ -215,6 +223,7 @@ const Scanner: React.FC<ScannerProps> = ({
 
     const autoScan = scanMode === 'auto';
     const shelfMode = scanMode === 'shelf';
+    const liveLookEnabled = (autoScan || shelfMode) && previewActive;
     const liveBarcodeEnabled = scanMode !== 'ocr' && scanMode !== 'shelf';
 
     const submitScan = useCallback(async (
@@ -292,6 +301,41 @@ const Scanner: React.FC<ScannerProps> = ({
         addLog, setStatus,
         onOcrReady: useCallback(() => setOcrReady(true), []),
     });
+
+    const handleLiveCandidate = useCallback(async (candidate: LiveAutoAddCandidate): Promise<'added' | 'duplicate' | 'skipped'> => {
+        if (!onLiveAutoAdd) return 'skipped';
+        const result = await onLiveAutoAdd({
+            title: candidate.title,
+            author: candidate.author,
+            isbn: candidate.isbn,
+            confidence: candidate.confidence,
+            previewUrl: candidate.previewUrl,
+        });
+        if (result.status === 'added') {
+            hapticSuccess();
+            setLiveAdds((prev) => [{ id: result.book.id, title: result.book.title }, ...prev].slice(0, 6));
+            setStatus(`Added ${result.book.title}. Undo if that was a mistake.`);
+            return 'added';
+        }
+        if (result.status === 'duplicate' || result.status === 'queued') return 'duplicate';
+        return 'skipped';
+    }, [onLiveAutoAdd]);
+
+    const { tracks: liveTracks, sourceSize: liveSourceSize } = useLiveSpineLook({
+        enabled: liveLookEnabled,
+        cameraReady,
+        cameraError,
+        videoRef,
+        paused: processing || isScanning || liveScanPaused || submitting,
+        runOcr,
+        onAutoAdd: handleLiveCandidate,
+    });
+
+    const undoLiveAdd = useCallback((bookId: string, title: string) => {
+        onUndoLiveAdd?.(bookId);
+        setLiveAdds((prev) => prev.filter((entry) => entry.id !== bookId));
+        setStatus(`Removed ${title}. Point at the shelf again.`);
+    }, [onUndoLiveAdd]);
 
     const isBusy = useCallback(
         () => processingRef.current || submittingRef.current || isScanning || liveScanPaused || isbnSuggestions.length > 0,
@@ -664,13 +708,20 @@ const Scanner: React.FC<ScannerProps> = ({
 
     useEffect(() => {
         if (!autoScan || cameraError) return;
+        // Live look owns spine conversion in Auto mode. Keep the shutter and
+        // barcode reader; skip the old full-frame reread so the preview stays live.
+        if (liveLookEnabled && onLiveAutoAdd) {
+            addLog('Live look started');
+            setStatus('Hold the camera on the spines. Confident books are added automatically.');
+            return () => { addLog('Live look stopped'); };
+        }
         addLog('Auto-scan (OCR) started');
         setStatus('Hold still. Looking for a barcode or a spine.');
         const interval = setInterval(() => {
             if (!isBusy() && autoScan && liveQualityHintRef.current !== 'blurry' && liveQualityHintRef.current !== 'blurry-dark') capture();
         }, 2000);
         return () => { clearInterval(interval); addLog('Auto-scan (OCR) stopped'); };
-    }, [autoScan, cameraError, capture, addLog, isBusy]);
+    }, [autoScan, cameraError, capture, addLog, isBusy, liveLookEnabled, onLiveAutoAdd]);
 
     const containerRef = useRef<HTMLDivElement>(null);
     useEffect(() => {
@@ -741,7 +792,7 @@ const Scanner: React.FC<ScannerProps> = ({
     }, [zoomRange]);
 
     const getSimpleHint = (): string => {
-        if (shelfMode) return 'Point at the shelf';
+        if (shelfMode) return liveTracks.length > 0 ? 'Spines outlined. Hold steady.' : 'Point at the shelf';
         if (scanMode === 'ocr') {
             if (liveQualityHint === 'blurry' || liveQualityHint === 'blurry-dark') return 'Hold still. Point at the spine.';
             if (liveQualityHint === 'dark') return 'Too dark. Point at the spine in better light.';
@@ -751,6 +802,7 @@ const Scanner: React.FC<ScannerProps> = ({
         if (liveQualityHint === 'blurry') return 'Hold still.';
         if (liveQualityHint === 'dark') return hasTorch && !torchOn ? 'Too dark. Tap the flashlight.' : 'Too dark. Add light.';
         if (liveQualityHint === 'blurry-dark') return 'Hold still and add light.';
+        if (autoScan && liveTracks.length > 0) return 'Spines outlined. Hold steady.';
         return scanMode === 'barcode' ? 'Point at the barcode' : 'Point at the barcode or the spine';
     };
 
@@ -906,7 +958,7 @@ const Scanner: React.FC<ScannerProps> = ({
                                 <span className={s.ctaIcon}><Camera size={24} /></span>
                             )}
                             {processing ? 'Looking…' : shelfMode ? 'Scan shelf' : 'Scan'}
-                            {!processing && <span className={s.ctaSubtext}>{shelfMode ? 'Then you review each book' : 'Then we add the book'}</span>}
+                            {!processing && <span className={s.ctaSubtext}>{shelfMode ? 'Review a captured photo' : 'Then we add the book'}</span>}
                         </button>
 
                         <div className={s.secondaryRow}>
@@ -1066,19 +1118,45 @@ const Scanner: React.FC<ScannerProps> = ({
                     </div>
                 )}
 
+                {liveLookEnabled && cameraReady && !cameraError && (
+                    <LiveSpineOverlay
+                        tracks={liveTracks}
+                        sourceSize={liveSourceSize}
+                        panelRef={cameraPanelRef}
+                    />
+                )}
+
+                {liveAdds.length > 0 && (
+                    <div className={s.liveAddBanner} role="status" aria-live="polite" data-testid="live-auto-add-banner">
+                        <div>
+                            <strong>Added {liveAdds[0].title}</strong>
+                            <p>{liveAdds.length === 1 ? 'Undo if this was a mistake.' : `${liveAdds.length} books added from the live camera.`}</p>
+                        </div>
+                        <button
+                            type="button"
+                            className={s.liveAddUndo}
+                            onClick={() => undoLiveAdd(liveAdds[0].id, liveAdds[0].title)}
+                        >
+                            Undo
+                        </button>
+                    </div>
+                )}
+
                 {/* Viewfinder overlay */}
                 <div className={s.viewfinderOverlay} role="img" aria-label={cameraError ? 'Camera unavailable' : 'Camera viewfinder'}>
                     {cameraError ? (
                         <p className={s.cameraUnavailable} role="status">{cameraError}</p>
                     ) : (
                         <>
-                            <div className={s.barcodeGuide} aria-hidden="true">
-                                <div className={`${s.guideCorner} ${s.guideTopLeft}`} />
-                                <div className={`${s.guideCorner} ${s.guideTopRight}`} />
-                                <div className={`${s.guideCorner} ${s.guideBottomLeft}`} />
-                                <div className={`${s.guideCorner} ${s.guideBottomRight}`} />
-                                {cameraReady && <div className={s.scanLine} />}
-                            </div>
+                            {(!liveLookEnabled || liveTracks.length === 0) && (
+                                <div className={s.barcodeGuide} aria-hidden="true">
+                                    <div className={`${s.guideCorner} ${s.guideTopLeft}`} />
+                                    <div className={`${s.guideCorner} ${s.guideTopRight}`} />
+                                    <div className={`${s.guideCorner} ${s.guideBottomLeft}`} />
+                                    <div className={`${s.guideCorner} ${s.guideBottomRight}`} />
+                                    {cameraReady && <div className={s.scanLine} />}
+                                </div>
+                            )}
                             <p className={`${s.guideHint} ${liveQualityHint === 'ready' ? s.guideHintReady : (liveQualityHint === 'blurry' || liveQualityHint === 'dark' || liveQualityHint === 'blurry-dark') ? s.guideHintBlurry : ''}`} id="viewfinder-hint" aria-live="polite" aria-atomic="true">
                                 {cameraReady ? getSimpleHint() : 'Starting camera…'}
                             </p>
