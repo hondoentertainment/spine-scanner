@@ -95,8 +95,9 @@ const BookDetail: React.FC<BookDetailProps> = ({ book, onClose }) => {
     locationShelf: book.locationShelf ?? '',
   });
 
-  const liveBook = useBookStore((state) => state.books.find((entry) => entry.id === book.id) ?? book);
-  const liveRating = liveBook.rating;
+  const storedBook = useBookStore((state) => state.books.find((entry) => entry.id === book.id));
+  const liveRating = storedBook ? storedBook.rating : book.rating;
+  const liveBook = storedBook ?? book;
   const bookShelfIds = book.shelfIds || [];
   const bookShelves = shelves.filter((s) => bookShelfIds.includes(s.id));
   const availableShelves = shelves.filter((s) => !bookShelfIds.includes(s.id));
