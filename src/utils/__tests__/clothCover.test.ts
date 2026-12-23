@@ -36,6 +36,22 @@ describe('clothCover', () => {
     expect(wrapCoverText('One Two Three Four Five Six Seven Eight', 8, 2).at(-1)).toMatch(/…$/);
   });
 
+  it('keeps astral characters intact when wrapping and encoding a cover', () => {
+    const lines = wrapCoverText('1234567890📚 Extra', 11, 4);
+    expect(lines.join('')).toContain('📚');
+    expect(lines.every((line) => {
+      try {
+        encodeURIComponent(line);
+        return true;
+      } catch {
+        return false;
+      }
+    })).toBe(true);
+    expect(() => buildClothCoverDataUrl('1234567890📚', 'Author 📚')).not.toThrow();
+    const svg = decodeURIComponent(buildClothCoverDataUrl('1234567890📚', 'Author 📚'));
+    expect(svg).toContain('📚');
+  });
+
   it('does not treat a photograph data URL as a cloth cover', () => {
     expect(isClothCoverDataUrl('data:image/jpeg;base64,abc')).toBe(false);
     expect(isClothCoverDataUrl('https://covers.example/a.jpg')).toBe(false);

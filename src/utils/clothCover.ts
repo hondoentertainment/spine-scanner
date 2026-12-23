@@ -46,6 +46,32 @@ export function escapeXml(value: string): string {
     .replace(/'/g, '&apos;');
 }
 
+function codePoints(value: string): string[] {
+  return Array.from(value);
+}
+
+function codePointLength(value: string): number {
+  return codePoints(value).length;
+}
+
+function sliceCodePoints(value: string, end: number): string {
+  return codePoints(value).slice(0, Math.max(0, end)).join('');
+}
+
+function chunkCodePoints(value: string, size: number): string[] {
+  const points = codePoints(value);
+  const chunks: string[] = [];
+  for (let index = 0; index < points.length; index += size) {
+    chunks.push(points.slice(index, index + size).join(''));
+  }
+  return chunks;
+}
+
+/** Drop unpaired UTF-16 surrogates so a cover data URL can always be encoded. */
+export function replaceUnpairedSurrogates(value: string): string {
+  return value.replace(/[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/g, '\uFFFD');
+}
+
 /** Break a cover line into short rows that fit a 2:3 cloth board. */
 export function wrapCoverText(value: string, maxChars: number, maxLines: number): string[] {
   const words = value.trim().split(/\s+/).filter(Boolean);
@@ -62,13 +88,13 @@ export function wrapCoverText(value: string, maxChars: number, maxLines: number)
 
   for (const word of words) {
     if (lines.length >= maxLines) break;
-    const pieces = word.length > maxChars
-      ? word.match(new RegExp(`.{1,${maxChars}}`, 'g')) ?? [word]
+    const pieces = codePointLength(word) > maxChars
+      ? chunkCodePoints(word, maxChars)
       : [word];
     for (const piece of pieces) {
       if (lines.length >= maxLines) break;
       const next = current ? `${current} ${piece}` : piece;
-      if (next.length <= maxChars) {
+      if (codePointLength(next) <= maxChars) {
         current = next;
       } else {
         pushCurrent();
@@ -78,9 +104,9 @@ export function wrapCoverText(value: string, maxChars: number, maxLines: number)
   }
   if (lines.length < maxLines) pushCurrent();
 
-  if (words.join(' ').length > lines.join(' ').length && lines.length > 0) {
+  if (codePointLength(words.join(' ')) > codePointLength(lines.join(' ')) && lines.length > 0) {
     const last = lines[lines.length - 1];
-    lines[lines.length - 1] = `${last.slice(0, Math.max(1, maxChars - 1)).trimEnd()}…`;
+    lines[lines.length - 1] = `${sliceCodePoints(last, Math.max(1, maxChars - 1)).trimEnd()}…`;
   }
   return lines;
 }
@@ -98,7 +124,7 @@ export function isClothCoverDataUrl(value?: string | null): boolean {
 }
 
 function svgDataUrl(svg: string): string {
-  return `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`;
+  return `data:image/svg+xml;charset=utf-8,${encodeURIComponent(replaceUnpairedSurrogates(svg))}`;
 }
 
 /**
