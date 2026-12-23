@@ -12,15 +12,15 @@
 - **Reading stats.** A dedicated page charts the year as a calendar heatmap, monthly books and pages, page-length spread, and top authors and shelves. Empty shelves and books without finish dates get a short explanation instead of a blank chart.
 - **Series shelf.** Tagged series appear as cards, volumes ordered by number (including fractions such as 1.5). Each card shows how many books are read, marks the next unread volume, and opens that book's detail.
 
-### Visual bookshelf
-
-- **Stand the library on shelves.** Library view can switch to Bookshelf, beside Grid, Covers, and List. Books appear as standing spines on wooden shelves, with cloth colors from the title and author, heights and widths from page count, and a reading-status stripe. Tap a spine to open the book. Group by shelf or location, by series, or as one run of shelves. Search and filters still apply. The chosen layout is saved with the other library preferences.
-
 ### Year in books image
 
 - **Share the year.** On Home, the year-in-books card can make a picture of the year: the book count, pages, busiest month, and a few covers. Phones that can share a file open the share sheet. Every other browser downloads the PNG.
 - **Stays on the device.** The picture is drawn from the library already stored here. A cover from another site is used only when that site allows it; otherwise the card shows the usual placeholder or leaves the cover out. Nothing is uploaded.
 - **Share tap.** The picture is drawn when the card appears, so Share can open in that tap. If the phone still needs another tap, the card says so instead of downloading the file.
+
+### Visual bookshelf
+
+- **Stand the library on shelves.** Library view can switch to Bookshelf, beside Grid, Covers, and List. Books appear as standing spines on wooden shelves, with cloth colors from the title and author, heights and widths from page count, and a reading-status stripe. Tap a spine to open the book. Group by shelf or location, by series, or as one run of shelves. Search and filters still apply. The chosen layout is saved with the other library preferences.
 
 ### Backup reminder
 
