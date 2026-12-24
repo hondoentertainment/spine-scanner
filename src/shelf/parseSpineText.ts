@@ -48,13 +48,10 @@ const splitSingleLine = (line: string): { title: string; author: string } | null
   const lastOk = authorThenTitle.title.length >= 3
     && looksLikeAuthor(authorThenTitle.author);
 
+  // Split only when one reading is possible. If both look like names, keep the
+  // full line so a title such as "Brave New World" is not cut into a fake author.
   if (firstOk && !lastOk) return titleThenAuthor;
   if (lastOk && !firstOk) return authorThenTitle;
-  if (firstOk && lastOk) {
-    // A two-word remainder is the usual author form on a spine.
-    if (authorThenTitle.author.split(/\s+/).length === 2) return authorThenTitle;
-    if (titleThenAuthor.author.split(/\s+/).length === 2) return titleThenAuthor;
-  }
   return null;
 };
 

@@ -95,6 +95,31 @@ describe('live catalog match', () => {
     expect(cleaned.author).toBe('Octavia E. Butler');
   });
 
+  it('rejects a companion whose title borrows the novelist printed on the spine', () => {
+    const picked = pickVerifiedLiveHit(
+      [
+        hit("J.R.R. Tolkien's The hobbit", 'Patsey Gray'),
+        hit('The Hobbit', 'J.R.R. Tolkien', '9780547928227'),
+      ],
+      'J RR TOLKIEN THE HOBBIT',
+      { title: 'HOBBIT', author: 'Unknown Author' },
+    );
+    expect(picked?.title).toBe('The Hobbit');
+    expect(picked?.author).toBe('J.R.R. Tolkien');
+  });
+
+  it('prefers the complete title when a shorter series title is also a subset', () => {
+    const picked = pickVerifiedLiveHit(
+      [
+        hit('Dune', 'Frank Herbert', '9780441172719'),
+        hit('Dune Messiah', 'Frank Herbert', '9780593098233'),
+      ],
+      'DUNE MESSIAH\nFRANK HERBERT',
+      { title: 'DUNE MESSIAH', author: 'FRANK HERBERT' },
+    );
+    expect(picked?.title).toBe('Dune Messiah');
+  });
+
   it('returns null when no candidate agrees with the spine text', () => {
     expect(pickVerifiedLiveHit(
       [hit('Neuromancer', 'William Gibson')],

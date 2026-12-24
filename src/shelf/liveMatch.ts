@@ -47,7 +47,8 @@ export function scoreLiveCatalogHit(
   ocrText: string,
   parsed?: { title?: string; author?: string },
 ): LiveMatchScore {
-  const evidence = [ocrText, parsed?.title, parsed?.author].filter(Boolean).join(' ');
+  const parsedAuthor = parsed?.author && !/^unknown author$/i.test(parsed.author) ? parsed.author : '';
+  const evidence = [ocrText, parsed?.title, parsedAuthor].filter(Boolean).join(' ');
   const compactOcr = compactLiveText(evidence);
   const ocrTokens = liveTokens(evidence);
   const titleTokens = liveTokens(hit.title);
@@ -77,19 +78,45 @@ export function scoreLiveCatalogHit(
   const ocrHasAuthorEvidence = leadAuthor.some((token) => tokenAgrees(token, ocrTokens, compactOcr))
     || authorTokens.some((token) => tokenAgrees(token, ocrTokens, compactOcr));
   const studyGuide = STUDY_GUIDE.test(`${hit.title} ${hit.author}`) && !STUDY_GUIDE.test(evidence);
+  const leadAuthorCompact = compactLiveText(leadAuthor.join(' '));
+  const ocrTitleTokens = ocrTokens.filter((token) => {
+    if (authorTokens.some((authorToken) => (
+      tokenAgrees(authorToken, [token], token) || token.includes(authorToken) || authorToken.includes(token)
+    ))) return false;
+    if (leadAuthor.length > 0 && leadAuthor.every((authorToken) => token.includes(authorToken))) return false;
+    if (leadAuthorCompact.length >= 4 && (token.includes(leadAuthorCompact) || leadAuthorCompact.includes(token))) {
+      return false;
+    }
+    return token !== 'unknown' && token !== 'author';
+  });
+  const unmatchedOcrTitleTokens = ocrTitleTokens.filter((token) => (
+    token.length >= 4
+    && !titleTokens.some((titleToken) => tokenAgrees(titleToken, [token], token) || token.includes(titleToken) || titleToken.includes(token))
+    && !compactTitle.includes(token)
+  ));
+  const ocrTitleCoverage = ocrTitleTokens.length === 0
+    ? titleCoverage
+    : (ocrTitleTokens.length - unmatchedOcrTitleTokens.length) / ocrTitleTokens.length;
+  const leftoverAfterTitle = ocrTokens.filter((token) => (
+    token !== 'unknown'
+    && token !== 'author'
+    && !titleTokens.some((titleToken) => tokenAgrees(titleToken, [token], token) || token.includes(titleToken))
+  ));
   const ok = distinctiveTitle
     && extraTitleTokens === 0
+    && unmatchedOcrTitleTokens.length === 0
     && !studyGuide
     && (titleCoverage >= 0.99 || titleContained)
     && (
       authorTokens.length === 0
       || (ocrHasAuthorEvidence && leadAuthorCoverage >= 0.5)
-      || (!ocrHasAuthorEvidence && titleContained)
+      || (!ocrHasAuthorEvidence && leftoverAfterTitle.length === 0 && titleContained)
     );
 
-  const score = titleCoverage * 0.55
-    + leadAuthorCoverage * 0.25
-    + authorCoverage * 0.15
+  const score = titleCoverage * 0.4
+    + ocrTitleCoverage * 0.25
+    + leadAuthorCoverage * 0.2
+    + authorCoverage * 0.1
     + (titleContained ? 0.05 : 0)
     - extraAuthorTokens * 0.04;
   return { ok, score, titleCoverage, extraTitleTokens };

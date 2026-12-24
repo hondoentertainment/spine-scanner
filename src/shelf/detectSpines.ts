@@ -310,10 +310,13 @@ const mergeSandwichedLettering = (
       const touching = stripe.x - (left.x + left.width) <= 2
         && right.x - (stripe.x + stripe.width) <= 2;
       const combined = right.x + right.width - left.x;
-      const stripeNarrow = stripe.width <= Math.max(left.width, right.width);
+      const stripeNarrow = stripe.width <= Math.min(left.width, right.width) * 0.65;
+      const stripeContrasts = !similarSpineColor(stripe, left, colors)
+        && !similarSpineColor(stripe, right, colors);
       if (
         touching
         && stripeNarrow
+        && stripeContrasts
         && combined <= maxSpine
         && similarSpineColor(left, right, colors)
       ) {

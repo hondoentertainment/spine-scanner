@@ -23,9 +23,18 @@ describe('parseSpineText', () => {
     expect(parsed.isbn).toBeNull();
   });
 
-  it('splits a one-line all-caps spine into author and title', () => {
-    const parsed = parseSpineText('| FRANK HERBERT DUNE |');
-    expect(parsed.title).toBe('DUNE');
-    expect(parsed.author).toBe('FRANK HERBERT');
+  it('keeps an ambiguous one-line spine intact instead of guessing the title', () => {
+    expect(parseSpineText('| FRANK HERBERT DUNE |')).toMatchObject({
+      title: 'FRANK HERBERT DUNE',
+      author: 'Unknown Author',
+    });
+    expect(parseSpineText('DUNE FRANK HERBERT')).toMatchObject({
+      title: 'DUNE FRANK HERBERT',
+      author: 'Unknown Author',
+    });
+    expect(parseSpineText('BRAVE NEW WORLD')).toMatchObject({
+      title: 'BRAVE NEW WORLD',
+      author: 'Unknown Author',
+    });
   });
 });
