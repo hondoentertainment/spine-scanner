@@ -827,4 +827,33 @@ describe('Scanner', () => {
       expect(screen.getByRole('button', { name: 'Scan shelf' })).toBeInTheDocument();
     });
   });
+
+  describe('vision assist', () => {
+    beforeEach(() => {
+      localStorage.removeItem('spine-scanner.visionAssist');
+    });
+
+    it('keeps Vision Assist off by default on the scanner', async () => {
+      renderWithToast(<Scanner onScan={vi.fn()} isScanning={false} />);
+      const toggle = await screen.findByRole('button', { name: 'Vision Assist' });
+      expect(toggle).toHaveAttribute('aria-pressed', 'false');
+      expect(screen.getByText(/fast, private, and free/i)).toBeInTheDocument();
+      expect(screen.queryByText(/captured shelf frame is sent to the server/i)).not.toBeInTheDocument();
+    });
+
+    it('warns that the shelf frame is sent to the server after opting in', async () => {
+      vi.stubGlobal('fetch', vi.fn().mockResolvedValue({
+        ok: true,
+        status: 200,
+        json: async () => ({ configured: false, message: 'Vision Assist isn\'t configured on the server yet. On-device scanning still works.' }),
+      }));
+      renderWithToast(<Scanner onScan={vi.fn()} isScanning={false} />);
+      fireEvent.click(await screen.findByRole('button', { name: 'Vision Assist' }));
+      expect(screen.getByRole('button', { name: 'Vision Assist on' })).toHaveAttribute('aria-pressed', 'true');
+      expect(screen.getAllByText(/captured shelf frame is sent to the server/i).length).toBeGreaterThan(0);
+      await waitFor(() => {
+        expect(screen.getByTestId('vision-assist-notice')).toHaveTextContent(/isn't configured on the server yet/i);
+      });
+    });
+  });
 });

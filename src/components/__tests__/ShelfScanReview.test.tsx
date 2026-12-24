@@ -64,6 +64,7 @@ describe('ShelfScanReview', () => {
     expect(add).toHaveTextContent('Add all kept');
     expect(add).toHaveAccessibleName('Add all kept, 1 book');
     expect(add).toBeEnabled();
+    expect(screen.queryByTestId('vision-assist')).not.toBeInTheDocument();
 
     fireEvent.click(screen.getByRole('button', { name: 'Edit Kindred' }));
     fireEvent.change(screen.getByLabelText('Title'), { target: { value: 'Kindred: A Novel' } });
@@ -538,5 +539,27 @@ describe('ShelfScanReview photo overlay', () => {
     expect(screen.getByText(/No books left from this photo/)).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Add missed spine' })).toBeInTheDocument();
     expect(screen.getByTestId('shelf-import-btn')).toBeDisabled();
+  });
+
+  it('offers Boost with AI Vision on a difficult shelf review when Vision Assist is on', () => {
+    const onBoostVision = vi.fn();
+    render(
+      <ShelfScanReview
+        items={items}
+        photoUrl={PHOTO}
+        onChange={vi.fn()}
+        onConfirm={vi.fn()}
+        onCancel={vi.fn()}
+        visionAssistEnabled
+        onVisionAssistToggle={vi.fn()}
+        showVisionBoost
+        onBoostVision={onBoostVision}
+        visionNotice="Vision Assist isn't configured on the server yet. On-device scanning still works."
+      />,
+    );
+    expect(screen.getByText(/captured shelf frame is sent to the server/i)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: /boost with ai vision/i }));
+    expect(onBoostVision).toHaveBeenCalled();
+    expect(screen.getByTestId('vision-assist-notice')).toHaveTextContent(/isn't configured/i);
   });
 });

@@ -151,7 +151,7 @@ export default function PublicInfoPage({ page, supportEmail, diagnostics, onClos
           </article>
           <article className={styles.card}>
             <h3>Camera and photos</h3>
-            <p>The camera is only used while you scan. A photo stays on this device unless you save that book and turn on cloud sync.</p>
+            <p>The camera is only used while you scan. A photo stays on this device unless you save that book and turn on cloud sync. Vision Assist is off by default. If you turn it on and boost a shelf photo, that captured frame is sent to the server for AI reading.</p>
           </article>
           <article className={styles.card}>
             <h3>Optional cloud sync</h3>
@@ -159,7 +159,7 @@ export default function PublicInfoPage({ page, supportEmail, diagnostics, onClos
           </article>
           <article className={styles.card}>
             <h3>What leaves this device</h3>
-            <p>Looking up a barcode sends that ISBN to Google Books or Open Library. Suggestions can send titles, authors, and subjects from your shelves to those same services. An extra suggestions service runs only if the site operator turns it on, and then it receives that same summary. We do not sell your library.</p>
+            <p>Looking up a barcode sends that ISBN to Google Books or Open Library. Suggestions can send titles, authors, and subjects from your shelves to those same services. An extra suggestions service runs only if the site operator turns it on, and then it receives that same summary. Vision Assist sends a shelf photo to this site’s server only after you opt in. We do not sell your library.</p>
           </article>
           <article className={styles.card}>
             <h3>Monitoring</h3>

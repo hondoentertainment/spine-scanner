@@ -9,6 +9,9 @@
     },
     "api/share-og.ts": {
       "includeFiles": "src/sharing/publicShare*.ts"
+    },
+    "api/shelf-vision.ts": {
+      "maxDuration": 30
     }
   },
   "rewrites": [

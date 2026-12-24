@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+### AI Vision Shelf Assist
+
+- **Opt-in Vision Assist.** Scan has a Vision Assist toggle that stays off by default, so on-device scanning remains fast, private, and free. Turning it on explains that a captured shelf frame is sent to the server for AI reading.
+- **Boost a difficult shelf.** When on-device OCR struggles in Live Look or Shelf Photo Review, Boost with AI Vision reads the frame, checks each result against the catalog, and leaves unconfirmed titles in review.
+- **Works without a vision key.** If `/api/shelf-vision` is not configured, the scanner shows a clear notice and keeps the on-device result. API keys stay on the server.
+
 ### Loan reminder
 
 - **Remind the borrower.** A lent book has a Remind action on the card and in book details. It opens a ready-made message with the title and due date. Share uses the device share sheet. Text and Email open Messages or Mail with that message filled in, and you choose the borrower.

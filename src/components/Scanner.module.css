@@ -1224,3 +1224,93 @@
 .tipsChevronDown { display: none; }
 .tipsChevronUp { display: none; }
 .scanningTipsList { display: none; }
+
+/* ── Vision Assist ──────────────────────────── */
+
+.visionAssist {
+  display: flex;
+  flex-direction: column;
+  gap: 0.45rem;
+  margin: 0 0 1rem;
+  min-width: 0;
+}
+
+.visionAssistToggle,
+.visionAssistBoost {
+  min-height: 44px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.4rem;
+  padding: 0.55rem 0.85rem;
+  border-radius: 0.75rem;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.visionAssistToggle {
+  align-self: flex-start;
+  color: #f8fafc;
+  background: transparent;
+  border: 1px solid rgba(255, 255, 255, 0.16);
+}
+
+.visionAssistToggleOn {
+  background: rgba(56, 189, 248, 0.16);
+  border-color: rgba(56, 189, 248, 0.55);
+}
+
+.visionAssistBoost {
+  color: #0d1117;
+  background: #f8fafc;
+  border: 0;
+}
+
+.visionAssistBoost:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+.visionAssistPrivacy,
+.visionAssistHint,
+.visionAssistNotice {
+  margin: 0;
+  font-size: 0.78rem;
+  line-height: 1.4;
+}
+
+.visionAssistPrivacy {
+  color: #fde68a;
+}
+
+.visionAssistHint {
+  color: rgba(248, 250, 252, 0.7);
+}
+
+.visionAssistNotice {
+  color: #fda4af;
+}
+
+.visionAssistCompact .visionAssistToggle {
+  color: var(--text-main);
+  border-color: var(--input-border);
+}
+
+.visionAssistCompact .visionAssistToggleOn {
+  background: color-mix(in srgb, var(--accent-blue) 18%, transparent);
+  border-color: var(--accent-blue);
+}
+
+.visionAssistCompact .visionAssistBoost {
+  color: #fff;
+  background: var(--primary);
+}
+
+.visionAssistCompact .visionAssistPrivacy {
+  color: var(--text-main);
+}
+
+.visionAssistCompact .visionAssistHint,
+.visionAssistCompact .visionAssistNotice {
+  color: var(--text-muted);
+}

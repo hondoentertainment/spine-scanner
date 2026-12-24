@@ -1,4 +1,5 @@
 import { defineConfig, type Plugin } from 'vite';
+import type { IncomingMessage, ServerResponse } from 'node:http';
 import react from '@vitejs/plugin-react';
 import { VitePWA } from 'vite-plugin-pwa';
 import { releaseFromBuildEnv } from './src/lib/releaseFromBuildEnv.ts';
@@ -15,6 +16,64 @@ function normalizeBasePath(value?: string): string {
   if (!value) return '/';
   const withLeadingSlash = value.startsWith('/') ? value : `/${value}`;
   return withLeadingSlash.endsWith('/') ? withLeadingSlash : `${withLeadingSlash}/`;
+}
+
+function readRequestBody(req: IncomingMessage): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const chunks: Buffer[] = [];
+    req.on('data', (chunk) => { chunks.push(Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk)); });
+    req.on('end', () => resolve(Buffer.concat(chunks).toString('utf8')));
+    req.on('error', reject);
+  });
+}
+
+function createShelfVisionDevPlugin(): Plugin {
+  const attach = (server: { middlewares: { use: (fn: (req: IncomingMessage, res: ServerResponse, next: () => void) => void) => void } }) => {
+    server.middlewares.use((req, res, next) => {
+      const url = req.url?.split('?')[0] ?? '';
+      if (url !== '/api/shelf-vision') {
+        next();
+        return;
+      }
+      void (async () => {
+        const { handleShelfVision } = await import('./api/shelf-vision.ts');
+        const raw = req.method === 'POST' ? await readRequestBody(req) : '';
+        let body: unknown = raw;
+        if (raw) {
+          try { body = JSON.parse(raw); } catch { body = raw; }
+        }
+        const headers: Record<string, string> = {};
+        for (const [key, value] of Object.entries(req.headers)) {
+          if (typeof value === 'string') headers[key] = value;
+        }
+        const response = {
+          setHeader: (name: string, value: string) => { res.setHeader(name, value); },
+          status: (code: number) => {
+            res.statusCode = code;
+            return response;
+          },
+          json: (payload: unknown) => { res.end(JSON.stringify(payload)); },
+          send: (payload: string) => { res.end(payload); },
+        };
+        await handleShelfVision(
+          { method: req.method, body, headers, socket: { remoteAddress: req.socket.remoteAddress } },
+          response,
+        );
+      })().catch(() => {
+        if (!res.headersSent) {
+          res.statusCode = 500;
+          res.setHeader('Content-Type', 'application/json; charset=utf-8');
+        }
+        res.end(JSON.stringify({ error: 'Vision Assist failed.', books: [] }));
+      });
+    });
+  };
+
+  return {
+    name: 'spine-scanner-shelf-vision-dev',
+    configureServer: attach,
+    configurePreviewServer: attach,
+  };
 }
 
 function createSiteAssetsPlugin(base: string, siteUrl?: string): Plugin {
@@ -61,6 +120,7 @@ const siteUrl = process.env.VITE_SITE_URL;
 export default defineConfig({
   plugins: [
     react(),
+    createShelfVisionDevPlugin(),
     createSiteAssetsPlugin(base, siteUrl),
     VitePWA({
       registerType: 'autoUpdate',
