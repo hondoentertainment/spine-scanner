@@ -1,5 +1,4 @@
 import { canonicalIsbn } from '../recommendations/rank.ts';
-import { normalizeForMatching } from '../utils/editionDuplicates.ts';
 import {
   isShareSlug,
   parsePublicShare,
@@ -259,8 +258,6 @@ export async function followShareLink(
   if (!slug) throw new FollowShareError('Paste a Spine Scanner share link or its 32-character code.');
   const storage = options.storage ?? localStorage;
   const now = options.now ?? new Date();
-  const current = readFollowedShelves(storage);
-  const previous = current.shelves.find((shelf) => shelf.slug === slug);
   let share = options.cached ?? null;
   if (!share) {
     const fetchShare = options.fetchShare ?? fetchPublicShare;
@@ -272,11 +269,13 @@ export async function followShareLink(
     }
   }
   if (!share.found) throw new FollowShareError('This link is no longer available.');
+  const latest = readFollowedShelves(storage);
+  const previous = latest.shelves.find((shelf) => shelf.slug === slug);
   const nextShelf = shelfFromShare(slug, label, share, now, previous);
   const shelves = previous
-    ? current.shelves.map((shelf) => (shelf.slug === slug ? nextShelf : shelf))
-    : [nextShelf, ...current.shelves];
-  writeFollowedShelves({ ...current, shelves }, storage);
+    ? latest.shelves.map((shelf) => (shelf.slug === slug ? nextShelf : shelf))
+    : [nextShelf, ...latest.shelves];
+  writeFollowedShelves({ ...latest, shelves }, storage);
   return nextShelf;
 }
 
@@ -318,9 +317,10 @@ export async function refreshFollowedShelf(
   } = {},
 ): Promise<FollowedShelf> {
   const storage = options.storage ?? localStorage;
-  const current = readFollowedShelves(storage);
-  const previous = current.shelves.find((shelf) => shelf.slug === slug);
-  if (!previous) throw new FollowShareError('Follow this shelf before refreshing it.');
+  const started = readFollowedShelves(storage);
+  if (!started.shelves.some((shelf) => shelf.slug === slug)) {
+    throw new FollowShareError('Follow this shelf before refreshing it.');
+  }
   const fetchShare = options.fetchShare ?? fetchPublicShare;
   const now = options.now ?? new Date();
   let share: PublicShareResult;
@@ -330,6 +330,9 @@ export async function refreshFollowedShelf(
     const message = cause instanceof Error ? cause.message : 'Could not refresh this shelf.';
     throw new FollowShareError(message);
   }
+  const latest = readFollowedShelves(storage);
+  const previous = latest.shelves.find((shelf) => shelf.slug === slug);
+  if (!previous) throw new FollowShareError('Follow this shelf before refreshing it.');
   const nextShelf: FollowedShelf = share.found
     ? shelfFromShare(slug, previous.label, share, now, previous)
     : {
@@ -338,14 +341,59 @@ export async function refreshFollowedShelf(
       unavailable: true,
     };
   writeFollowedShelves({
-    ...current,
-    shelves: current.shelves.map((shelf) => (shelf.slug === slug ? nextShelf : shelf)),
+    ...latest,
+    shelves: latest.shelves.map((shelf) => (shelf.slug === slug ? nextShelf : shelf)),
   }, storage);
   return nextShelf;
 }
 
+const EDITION_SUFFIX_TOKENS = [
+  'anniversary edition',
+  'paperback',
+  'hardcover',
+  'hardback',
+  'unabridged',
+  'abridged',
+  'edition',
+];
+
+/** Lowercase and keep letters from every script so non-Latin titles stay distinct. */
+export function normalizeShareMatchText(value: string): string {
+  if (!value) return '';
+  let out = value.normalize('NFD').replace(/\p{M}/gu, '');
+  out = out.toLowerCase();
+  out = out.replace(/\([^)]*\)/g, ' ');
+  out = out.replace(/\[[^\]]*\]/g, ' ');
+  out = out.replace(/\{[^}]*\}/g, ' ');
+  out = out.replace(/[:,;\-–—_/\\.!?'"`]/g, ' ');
+  out = out.replace(/[^\p{L}\p{N}\s]/gu, ' ');
+  out = out.replace(/\s+/g, ' ').trim();
+  let changed = true;
+  while (changed) {
+    changed = false;
+    for (const token of EDITION_SUFFIX_TOKENS) {
+      if (out === token) {
+        out = '';
+        changed = true;
+        break;
+      }
+      const suffix = ` ${token}`;
+      if (out.endsWith(suffix)) {
+        out = out.slice(0, -suffix.length).trim();
+        changed = true;
+        break;
+      }
+    }
+  }
+  return out.replace(/\s+/g, ' ').trim();
+}
+
 export function bookMatchKey(title: string, author: string): string {
-  return `${normalizeForMatching(title)}|${normalizeForMatching(author)}`;
+  return `${normalizeShareMatchText(title)}|${normalizeShareMatchText(author)}`;
+}
+
+function hasMeaningfulMatchKey(title: string, author: string): boolean {
+  return Boolean(normalizeShareMatchText(title) && normalizeShareMatchText(author));
 }
 
 /** True when two books share a canonical ISBN, or the same normalized title and author. */
@@ -353,9 +401,10 @@ export function booksMatch(left: LibraryMatchBook, right: LibraryMatchBook): boo
   const leftIsbn = canonicalIsbn(left.isbn);
   const rightIsbn = canonicalIsbn(right.isbn);
   if (leftIsbn && rightIsbn && leftIsbn === rightIsbn) return true;
-  const leftKey = bookMatchKey(left.title, left.author);
-  const rightKey = bookMatchKey(right.title, right.author);
-  return leftKey !== '|' && leftKey === rightKey;
+  if (!hasMeaningfulMatchKey(left.title, left.author) || !hasMeaningfulMatchKey(right.title, right.author)) {
+    return false;
+  }
+  return bookMatchKey(left.title, left.author) === bookMatchKey(right.title, right.author);
 }
 
 export function isBookInCommon(book: LibraryMatchBook, library: LibraryMatchBook[]): boolean {

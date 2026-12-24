@@ -79,6 +79,24 @@ describe('follow and unfollow a share link', () => {
     expect(fetchShare).not.toHaveBeenCalled();
     expect(readFollowedShelves(storage).shelves[0]?.label).toBe('Sam');
   });
+
+  it('keeps shelves followed while another follow request is in flight', async () => {
+    const storage = memoryStorage();
+    let release: ((value: { found: true; kind: 'shelf'; title: string; books: Array<typeof dune> }) => void) | undefined;
+    const pending = followShareLink(SLUG, 'Ada', {
+      storage,
+      fetchShare: () => new Promise((resolve) => {
+        release = resolve;
+      }),
+    });
+    await followShareLink(OTHER, 'Sam', {
+      storage,
+      cached: { found: true, kind: 'shelf', title: 'Weekend reads', books: [hyperion] },
+    });
+    release?.({ found: true, kind: 'shelf', title: 'Sci-Fi', books: [dune] });
+    await pending;
+    expect(readFollowedShelves(storage).shelves.map((shelf) => shelf.label).sort()).toEqual(['Ada', 'Sam']);
+  });
 });
 
 describe('books in common', () => {
@@ -96,6 +114,21 @@ describe('books in common', () => {
     )).toBe(true);
     expect(isBookInCommon(dune, [{ title: 'Hyperion', author: 'Dan Simmons', isbn: '' }])).toBe(false);
     expect(booksInCommon([dune, hyperion], [{ title: 'Dune', author: 'Frank Herbert', isbn: '9780441172719' }])).toEqual([dune]);
+  });
+
+  it('keeps different non-Latin titles by the same author distinct', () => {
+    expect(booksMatch(
+      { title: '雪国', author: 'Yasunari Kawabata' },
+      { title: '千羽鶴', author: 'Yasunari Kawabata' },
+    )).toBe(false);
+    expect(booksMatch(
+      { title: '雪国', author: 'Yasunari Kawabata' },
+      { title: '雪国', author: 'Yasunari Kawabata' },
+    )).toBe(true);
+    expect(isBookInCommon(
+      { title: '千羽鶴', author: 'Yasunari Kawabata' },
+      [{ title: '雪国', author: 'Yasunari Kawabata', isbn: '' }],
+    )).toBe(false);
   });
 
   it('filters a followed shelf to books in common', () => {
@@ -152,6 +185,40 @@ describe('refresh a followed shelf', () => {
     });
     expect(refreshed.unavailable).toBe(true);
     expect(refreshed.books).toEqual([dune]);
+  });
+
+  it('merges a refresh into the latest stored shelves and borrow requests', async () => {
+    const storage = memoryStorage();
+    await followShareLink(SLUG, 'Ada', {
+      storage,
+      cached: { found: true, kind: 'shelf', title: 'Sci-Fi', books: [dune] },
+    });
+    await followShareLink(OTHER, 'Sam', {
+      storage,
+      cached: { found: true, kind: 'shelf', title: 'Weekend reads', books: [hyperion] },
+    });
+    let release: ((value: { found: true; kind: 'shelf'; title: string; books: Array<typeof dune> }) => void) | undefined;
+    const pending = refreshFollowedShelf(SLUG, {
+      storage,
+      fetchShare: () => new Promise((resolve) => {
+        release = resolve;
+      }),
+      now: new Date('2026-12-24T06:00:00.000Z'),
+    });
+    trackBorrowRequest({
+      slug: SLUG,
+      friendLabel: 'Ada',
+      title: 'Dune',
+      author: 'Frank Herbert',
+    }, { storage, now: new Date('2026-12-24T06:00:01.000Z') });
+    unfollowShareLink(OTHER, storage);
+    release?.({ found: true, kind: 'shelf', title: 'Sci-Fi', books: [dune, hyperion] });
+    await pending;
+    const latest = readFollowedShelves(storage);
+    expect(latest.shelves.map((shelf) => shelf.slug)).toEqual([SLUG]);
+    expect(latest.shelves[0]?.books.map((book) => book.title)).toEqual(['Dune', 'Hyperion']);
+    expect(latest.borrowRequests).toHaveLength(1);
+    expect(latest.borrowRequests[0]?.title).toBe('Dune');
   });
 });
 
