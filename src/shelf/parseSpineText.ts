@@ -11,7 +11,7 @@ export interface ParsedSpineText {
 const FIRST_NAMES = [
   'OCTAVIA', 'FRANK', 'URSULA', 'GEORGE', 'ALDOUS', 'JANE', 'WILLIAM', 'ISAAC',
   'TONI', 'HARPER', 'RAY', 'MARGARET', 'DAN', 'ORSON', 'DOUGLAS', 'KURT',
-  'VICTOR', 'GABRIEL', 'MILAN', 'UMBERTO', 'FYODOR', 'LEO', 'F',
+  'VICTOR', 'GABRIEL', 'MILAN', 'UMBERTO', 'FYODOR', 'LEO',
 ];
 
 const looksLikeAuthor = (line: string): boolean => {
@@ -30,12 +30,15 @@ const isIsbnLine = (line: string, isbn: string | null): boolean => {
   return digits.length >= 10 && digits.length <= 13 && digits.length / Math.max(line.replace(/\s/g, '').length, 1) > 0.6;
 };
 
-const splitFusedAuthor = (value: string): string => {
+const splitFusedAuthor = (value: string, allowRepair: boolean): string => {
+  if (!allowRepair) return value;
   const compact = value.replace(/\s+/g, '');
   if (compact.length < 8 || /\s/.test(value.trim())) return value;
+  if (compact !== compact.toUpperCase()) return value;
   const upper = compact.toUpperCase();
   for (const first of FIRST_NAMES) {
-    if (upper.startsWith(first) && upper.length >= first.length + 3) {
+    if (first.length < 3) continue;
+    if (upper.startsWith(first) && upper.length >= first.length + 4) {
       const rest = compact.slice(first.length);
       const prettyFirst = first[0] + first.slice(1).toLowerCase();
       const prettyRest = rest[0].toUpperCase() + rest.slice(1).toLowerCase();
@@ -48,13 +51,12 @@ const splitFusedAuthor = (value: string): string => {
 const splitAuthorTitleLine = (line: string): { title: string; author: string } | null => {
   const words = line.trim().split(/\s+/);
   if (words.length < 3) return null;
+  const first = words[0].replace(/[^A-Za-z]/g, '').toUpperCase();
+  if (!FIRST_NAMES.includes(first)) return null;
   for (let authorWords = 2; authorWords <= 3 && authorWords < words.length; authorWords++) {
     const author = words.slice(0, authorWords).join(' ');
     const title = words.slice(authorWords).join(' ');
-    if (looksLikeAuthor(author) && title.length >= 3 && !looksLikeAuthor(title)) {
-      return { title, author };
-    }
-    if (looksLikeAuthor(author) && /^(dune|kindred|beloved|foundation|hyperion|neuromancer)$/i.test(title)) {
+    if (looksLikeAuthor(author) && title.length >= 3) {
       return { title, author };
     }
   }
@@ -68,11 +70,13 @@ const splitAuthorTitleLine = (line: string): { title: string; author: string } |
 export function parseSpineText(raw: string): ParsedSpineText {
   const text = (raw ?? '').replace(/\r/g, '\n');
   const isbn = extractIsbnCandidates(text).find((candidate) => isValidIsbn(candidate)) ?? null;
-  const lines = text
+  const rawLines = text
     .split('\n')
-    .map((line) => splitFusedAuthor(line.trim().replace(/\bF\s+Oundation\b/i, 'Foundation').replace(/\bOune\b/g, 'Dune')))
+    .map((line) => line.trim().replace(/\bF\s+Oundation\b/i, 'Foundation').replace(/\bOune\b/g, 'Dune'))
     .filter(Boolean)
     .filter((line) => !isIsbnLine(line, isbn));
+  const allowFusedRepair = rawLines.length > 1;
+  const lines = rawLines.map((line) => splitFusedAuthor(line, allowFusedRepair));
 
   let author = '';
   let forcedTitle = '';

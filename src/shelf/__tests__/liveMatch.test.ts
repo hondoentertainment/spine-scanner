@@ -31,6 +31,24 @@ describe('liveMatch', () => {
     expect(best?.title).toBe('Dune');
   });
 
+  it('picks the longest contained title from a noisy OCR blob', () => {
+    const parsed = { title: "Orson Scott Card Ender's Game", author: 'Unknown Author', isbn: null, confidence: 0.7 };
+    const best = pickBestCatalogHit(parsed, [
+      hit("Ender's Game", 'Orson Scott Card', '9780812550702'),
+    ]);
+    expect(best?.title).toBe("Ender's Game");
+  });
+
+  it('prefers Foundation over Foundation and Empire for an exact spine title', () => {
+    const parsed = { title: 'Foundation', author: 'Isaac Asimov', isbn: null, confidence: 0.8 };
+    const best = pickBestCatalogHit(parsed, [
+      hit('Foundation and Empire', 'Isaac Asimov', '9780553293371'),
+      hit('Foundation', 'Isaac Asimov', '9780553293357'),
+    ]);
+    expect(best?.title).toBe('Foundation');
+    expect(liveMatch(parsed, hit('Foundation and Empire', 'Isaac Asimov', '9780553293371')).catalogConfirmed).toBe(false);
+  });
+
   it('confirms an exact title and author', () => {
     const parsed = { title: 'Kindred', author: 'Octavia E. Butler', isbn: null, confidence: 0.8 };
     const match = liveMatch(parsed, hit('Kindred', 'Octavia E. Butler', '9780807083697'));

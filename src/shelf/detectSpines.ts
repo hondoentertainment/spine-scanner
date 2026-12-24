@@ -362,7 +362,7 @@ const findSpinesInBand = (image: RgbaImage, band: Band, background: RGB): Unscal
       const avg = slice.reduce((acc, color) => mixColors(acc, 1, color, 1), slice[0]);
       if (isBackgroundColumn(avg, background)) continue;
       const greenish = avg.g > avg.r + 25 && avg.g > avg.b + 15;
-      if (greenish && (width < minSpine * 2.4 || band.height < image.height * 0.28)) continue;
+      if (greenish && (band.height < image.height * 0.28 || width < minSpine * 1.6)) continue;
       if (width < minSpine * 1.15 && band.height < width * 2.2) continue;
       const contrast = colorDistance(avg, background);
       spines.push({
