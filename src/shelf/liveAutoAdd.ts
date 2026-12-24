@@ -73,7 +73,7 @@ export function isConfidentLiveRead(track: LiveSpineTrack): boolean {
 
 /** Outlines stay up for a weak read. Auto-add waits until the read is stable. */
 export function isReadyToAutoAdd(track: LiveSpineTrack): boolean {
-  if (track.added || track.skippedDuplicate) return false;
+  if (track.added || track.skippedDuplicate || track.skippedSession) return false;
   if (track.misses > 0) return false;
   if (track.hits < LIVE_MIN_HITS) return false;
   if (track.stableReads < LIVE_MIN_STABLE_READS) return false;
@@ -86,7 +86,7 @@ export function isReadyToAutoAdd(track: LiveSpineTrack): boolean {
  */
 export function pickNextLiveOcrTrack(tracks: LiveSpineTrack[]): LiveSpineTrack | undefined {
   return tracks
-    .filter((track) => track.misses === 0 && track.hits >= 2 && !track.added)
+    .filter((track) => track.misses === 0 && track.hits >= 2 && !track.added && !track.skippedSession)
     .sort((a, b) => (
       a.lastOcrAt - b.lastOcrAt
       || a.stableReads - b.stableReads

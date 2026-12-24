@@ -55,6 +55,19 @@ describe('live auto conversion', () => {
     expect(isReadyToAutoAdd(track)).toBe(true);
   });
 
+  it('does not auto-add a spine the reader undid this session', () => {
+    let track = seedTrack();
+    const recognition = {
+      title: 'Kindred',
+      author: 'Octavia Butler',
+      isbn: '9780807083697',
+      confidence: 0.9,
+    };
+    track = applyLiveRecognition(applyLiveRecognition(track, recognition), recognition);
+    expect(isReadyToAutoAdd(track)).toBe(true);
+    expect(isReadyToAutoAdd({ ...track, skippedSession: true })).toBe(false);
+  });
+
   it('does not add the same spine again while it stays in view', () => {
     const guard = new LiveAddGuard();
     const key = recognitionKey({ isbn: '9780807083697', title: 'Kindred', author: 'Octavia Butler' });

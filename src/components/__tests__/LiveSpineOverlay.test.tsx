@@ -1,6 +1,6 @@
 import React, { useRef } from 'react';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { render, screen } from '@testing-library/react';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { fireEvent, render, screen } from '@testing-library/react';
 import LiveSpineOverlay from '../LiveSpineOverlay.tsx';
 import type { LiveSpineTrack } from '../../shelf/liveSpineLook.ts';
 
@@ -18,11 +18,20 @@ const track = (patch: Partial<LiveSpineTrack> = {}): LiveSpineTrack => ({
   stableReads: 2,
   added: false,
   skippedDuplicate: false,
+  skippedSession: false,
+  addedBookId: '',
+  previewUrl: '',
   lastOcrAt: 0,
   ...patch,
 });
 
-function Harness({ tracks }: { tracks: LiveSpineTrack[] }) {
+function Harness({
+  tracks,
+  onSelectTrack,
+}: {
+  tracks: LiveSpineTrack[];
+  onSelectTrack?: (track: LiveSpineTrack) => void;
+}) {
   const panelRef = useRef<HTMLDivElement>(null);
   return (
     <div ref={panelRef} data-testid="panel">
@@ -30,6 +39,7 @@ function Harness({ tracks }: { tracks: LiveSpineTrack[] }) {
         tracks={tracks}
         sourceSize={{ width: 320, height: 180 }}
         panelRef={panelRef}
+        onSelectTrack={onSelectTrack}
       />
     </div>
   );
@@ -58,5 +68,13 @@ describe('LiveSpineOverlay', () => {
     render(<Harness tracks={[track({ title: '', recognitionKey: '', stableReads: 0 })]} />);
     expect(screen.getByTestId('live-spine-live-1')).toBeInTheDocument();
     expect(screen.queryByText('Kindred')).not.toBeInTheDocument();
+  });
+
+  it('lets the reader tap an outlined spine, including one already added', () => {
+    const onSelectTrack = vi.fn();
+    render(<Harness tracks={[track({ added: true })]} onSelectTrack={onSelectTrack} />);
+    fireEvent.click(screen.getByRole('button', { name: /Fix added spine 1, Kindred/i }));
+    expect(onSelectTrack).toHaveBeenCalledOnce();
+    expect(onSelectTrack.mock.calls[0][0].trackId).toBe('live-1');
   });
 });

@@ -30,6 +30,12 @@ export interface LiveSpineTrack {
   stableReads: number;
   added: boolean;
   skippedDuplicate: boolean;
+  /** Undo marked this spine so Live Look will not auto-add it again this session. */
+  skippedSession: boolean;
+  /** Library id of the book this spine added, when it is still in the session. */
+  addedBookId: string;
+  /** Last cropped spine preview, used by tap-to-fix. */
+  previewUrl: string;
   /** Timestamp of the last live OCR attempt. 0 means this spine has not been read yet. */
   lastOcrAt: number;
 }
@@ -128,6 +134,9 @@ const emptyTrack = (trackId: string, region: SpineRegion): LiveSpineTrack => ({
   stableReads: 0,
   added: false,
   skippedDuplicate: false,
+  skippedSession: false,
+  addedBookId: '',
+  previewUrl: '',
   lastOcrAt: 0,
 });
 
