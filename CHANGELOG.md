@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Shelf scan eval
+
+- **Offline shelf scorecard.** `npm run eval:shelf` replays a labeled shelf corpus through on-device detection, OCR, catalog matching, and live auto-add. Nightly OCR checks run the same gate.
+
 ### Loan reminder
 
 - **Remind the borrower.** A lent book has a Remind action on the card and in book details. It opens a ready-made message with the title and due date. Share uses the device share sheet. Text and Email open Messages or Mail with that message filled in, and you choose the borrower.
