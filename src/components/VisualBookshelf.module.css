@@ -153,6 +153,22 @@
     inset 1px 0 0 rgba(255, 255, 255, 0.16);
 }
 
+.spineHighlight {
+  z-index: 2;
+  scroll-margin-top: 5rem;
+  scroll-margin-bottom: calc(var(--bottom-nav-bar-height, 5.5rem) + 1.25rem);
+  box-shadow:
+    0 0 0 3px #fbbf24,
+    0 0 18px rgba(251, 191, 36, 0.85),
+    inset 1px 0 0 rgba(255, 255, 255, 0.16);
+  animation: spinePulse 0.7s ease-in-out 3;
+}
+
+@keyframes spinePulse {
+  0%, 100% { transform: translateY(0) scale(1); }
+  50% { transform: translateY(-8px) scale(1.04); }
+}
+
 .spineAccent {
   position: absolute;
   top: 0;
@@ -273,5 +289,9 @@
 @media (prefers-reduced-motion: reduce) {
   .spine:hover {
     filter: none;
+  }
+
+  .spineHighlight {
+    animation: none;
   }
 }

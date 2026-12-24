@@ -1,6 +1,7 @@
 import React from 'react';
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { render, screen, fireEvent, act, waitFor } from '@testing-library/react';
+import { MemoryRouter } from 'react-router-dom';
 import BookDetail from '../BookDetail';
 import { ToastProvider } from '../Toast';
 import { useBookStore } from '../../store/useBookStore';
@@ -50,7 +51,11 @@ const makeShelf = (overrides: Partial<Shelf> = {}): Shelf => ({
 });
 
 const renderWithToast = (ui: React.ReactElement) =>
-  render(<ToastProvider>{ui}</ToastProvider>);
+  render(
+    <MemoryRouter>
+      <ToastProvider>{ui}</ToastProvider>
+    </MemoryRouter>,
+  );
 
 /* ================================================================
  *  Tests
@@ -446,5 +451,19 @@ describe('BookDetail', () => {
       expect(useBookStore.getState().books).toHaveLength(0);
       expect(onClose).toHaveBeenCalled();
     });
+  });
+
+  it('offers Locate on shelf when the book has a physical location', () => {
+    const book = makeBook({
+      locationRoom: 'Study',
+      locationCase: 'Oak',
+      locationShelf: '2',
+    });
+    const onClose = vi.fn();
+    useBookStore.setState({ books: [book] });
+    renderWithToast(<BookDetail book={book} onClose={onClose} />);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Locate on shelf: 1984' }));
+    expect(onClose).toHaveBeenCalled();
   });
 });

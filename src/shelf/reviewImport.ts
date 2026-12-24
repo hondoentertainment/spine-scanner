@@ -2,6 +2,8 @@ import type { BookEntry } from '../types.ts';
 import { generateAmazonLink } from '../utils/amazonLink.ts';
 import { isValidIsbn, normalizeToIsbn13 } from '../utils/isbnValidation.ts';
 import { isbnExistsInLibrary } from '../utils/libraryUtils.ts';
+import type { PhysicalLocation } from '../utils/physicalLocation.ts';
+import { stampPhysicalLocation } from '../utils/scanShelfLocations.ts';
 import type { ShelfReviewItem } from './types.ts';
 
 export interface ShelfImportResult {
@@ -12,6 +14,7 @@ export interface ShelfImportResult {
 export interface ShelfImportOptions {
   now?: string;
   createId?: () => string;
+  location?: Partial<PhysicalLocation> | null;
 }
 
 const createBookId = (): string => (
@@ -73,8 +76,8 @@ export function shelfItemsToBooks(
           : '',
         metadataSource: needsReview && item.metadataSource === 'manual' ? 'manual' : item.metadataSource,
       };
-      books.push(book);
-      library.push(book);
+      books.push(stampPhysicalLocation(book, options.location));
+      library.push(books[books.length - 1]);
       continue;
     }
 
@@ -96,8 +99,9 @@ export function shelfItemsToBooks(
       reviewReason: item.reviewReason || 'Shelf photo had no confirmed ISBN. Add details when you can.',
       metadataSource: 'manual',
     };
-    books.push(book);
-    library.push(book);
+    const placed = stampPhysicalLocation(book, options.location);
+    books.push(placed);
+    library.push(placed);
   }
 
   return { books, skippedDuplicates };

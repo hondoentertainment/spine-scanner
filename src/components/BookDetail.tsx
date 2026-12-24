@@ -18,7 +18,8 @@ import { getReadingProgressPercent } from '../utils/bookState.ts';
 import { formatLocaleDate } from '../utils/formatDate.ts';
 import { formatLentSince, formatLoanDue, isLoanOverdue, isOnLoan, returnedLoans } from '../utils/loans.ts';
 import LoanReminderPanel from './LoanReminderPanel.tsx';
-import { formatPhysicalLocation } from '../utils/physicalLocation.ts';
+import { formatPhysicalLocation, hasPhysicalLocation } from '../utils/physicalLocation.ts';
+import LocateOnShelfButton from './LocateOnShelfButton.tsx';
 import StarRating from './StarRating.tsx';
 import {
   X, ExternalLink, BookOpen, CheckCircle, Clock, XCircle,
@@ -485,6 +486,9 @@ const BookDetail: React.FC<BookDetailProps> = ({ book, onClose }) => {
                     <MapPin size={13} aria-hidden />
                     <span>{formatPhysicalLocation(book)}</span>
                   </p>
+                )}
+                {hasPhysicalLocation(liveBook) && (
+                  <LocateOnShelfButton book={liveBook} onBeforeNavigate={onClose} />
                 )}
                 <div className={styles.details}>
                   {!isBookPhotoOnly(book) && <span>ISBN: {book.isbn}</span>}
