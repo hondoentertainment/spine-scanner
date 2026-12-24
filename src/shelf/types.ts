@@ -64,9 +64,20 @@ export interface ShelfMetadataHit {
   source: MetadataSource;
 }
 
+/** Pixel box on the captured shelf photo, when the vision reader placed one. */
+export interface VisionShelfBox {
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+}
+
 /** Book proposed by an optional external vision endpoint. */
 export interface VisionShelfBook {
   title: string;
   author: string;
   isbn: string;
+  /** 0–1, when the vision reader supplied one. */
+  confidence?: number;
+  box?: VisionShelfBox;
 }

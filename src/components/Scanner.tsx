@@ -3,8 +3,20 @@ import { Camera, Loader2, Check, ImagePlus, Zap, X, Flashlight, Maximize2, HelpC
 import { isValidIsbn, formatIsbnForDisplay } from '../utils/isbnValidation.ts';
 import { extractIsbnCandidates } from '../utils/ocr.ts';
 import { runBrowserShelfScan } from '../shelf/runBrowserShelfScan.ts';
+import { probeShelfVisionAssist, requestShelfVisionAssist } from '../shelf/shelfVision.ts';
+import {
+  liveLookLooksDifficult,
+  mergeVerifiedVisionIntoReview,
+  prepareShelfVisionImage,
+  readVisionAssistEnabled,
+  shelfReviewLooksDifficult,
+  verifyVisionBooks,
+  writeVisionAssistEnabled,
+} from '../shelf/visionAssist.ts';
 import type { ShelfReviewItem } from '../shelf/types.ts';
+import { useAuthStore } from '../store/useAuthStore.ts';
 import ShelfScanReview from './ShelfScanReview.tsx';
+import VisionAssistControls from './VisionAssistControls.tsx';
 import LiveSpineOverlay from './LiveSpineOverlay.tsx';
 import { useToast } from './Toast.tsx';
 import { useOcrEngine } from '../hooks/useOcrEngine.ts';
@@ -187,6 +199,10 @@ const Scanner: React.FC<ScannerProps> = ({
     const [shelfItems, setShelfItems] = useState<ShelfReviewItem[] | null>(null);
     const [shelfPhotoUrl, setShelfPhotoUrl] = useState<string | null>(null);
     const [liveAdds, setLiveAdds] = useState<Array<{ id: string; title: string }>>([]);
+    const [visionAssistEnabled, setVisionAssistEnabled] = useState(() => readVisionAssistEnabled());
+    const [visionNotice, setVisionNotice] = useState('');
+    const [visionBoosting, setVisionBoosting] = useState(false);
+    const accessToken = useAuthStore((state) => state.session?.access_token ?? null);
     const previewActive = shelfItems === null;
     const {
         ready: cameraReady,
@@ -331,6 +347,83 @@ const Scanner: React.FC<ScannerProps> = ({
         onAutoAdd: handleLiveCandidate,
     });
 
+    const toggleVisionAssist = useCallback((enabled: boolean) => {
+        setVisionAssistEnabled(enabled);
+        writeVisionAssistEnabled(enabled);
+        if (!enabled) {
+            setVisionNotice('');
+            return;
+        }
+        setVisionNotice('When you use Vision Assist, the captured shelf frame is sent to the server for AI reading.');
+        void probeShelfVisionAssist().then((probe) => {
+            if (!probe.configured) setVisionNotice(probe.message);
+        });
+    }, []);
+
+    const captureLiveFrame = useCallback((): string | null => {
+        const video = videoRef.current;
+        const canvas = canvasRef.current;
+        if (!video || !canvas || video.readyState < 2) return null;
+        canvas.width = video.videoWidth || 1280;
+        canvas.height = video.videoHeight || 720;
+        const ctx = canvas.getContext('2d');
+        if (!ctx) return null;
+        ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
+        return canvas.toDataURL('image/jpeg', 0.86);
+    }, []);
+
+    const boostWithVision = useCallback(async (imageSrc: string | null, mode: 'live' | 'review') => {
+        if (!visionAssistEnabled) {
+            setVisionNotice('Turn on Vision Assist first. The shelf frame is sent to the server only after you opt in.');
+            return;
+        }
+        if (!imageSrc) {
+            setVisionNotice('Capture a shelf photo first, then boost with AI Vision.');
+            return;
+        }
+        setVisionBoosting(true);
+        setVisionNotice('Sending the captured shelf frame to the server for AI reading…');
+        try {
+            const prepared = await prepareShelfVisionImage(imageSrc);
+            const result = await requestShelfVisionAssist(prepared, {
+                accessToken,
+            });
+            if (!result.ok) {
+                setVisionNotice(result.message);
+                return;
+            }
+            const verified = await verifyVisionBooks(result.books);
+            if (mode === 'review') {
+                setShelfItems((current) => mergeVerifiedVisionIntoReview(current ?? [], verified));
+                const confirmed = verified.filter((book) => book.hit).length;
+                setVisionNotice(confirmed > 0
+                    ? `Vision Assist confirmed ${confirmed === 1 ? '1 book' : `${confirmed} books`} in the catalog. Review each row before adding.`
+                    : 'Vision Assist finished. Catalog lookup could not confirm those reads, so they stay marked for review.');
+                return;
+            }
+            let added = 0;
+            for (const book of verified) {
+                if (!book.hit) continue;
+                const outcome = await handleLiveCandidate({
+                    trackId: `vision-${book.hit.isbn || book.title}`,
+                    title: book.hit.title,
+                    author: book.hit.author,
+                    isbn: book.hit.isbn,
+                    confidence: 0.9,
+                    previewUrl: imageSrc,
+                });
+                if (outcome === 'added') added += 1;
+            }
+            setVisionNotice(added > 0
+                ? `Vision Assist added ${added === 1 ? '1 catalog-confirmed book' : `${added} catalog-confirmed books`}.`
+                : 'Vision Assist finished. No catalog-confirmed books were added. On-device scan is unchanged.');
+        } catch {
+            setVisionNotice('Vision Assist could not read that photo. On-device scan is unchanged.');
+        } finally {
+            setVisionBoosting(false);
+        }
+    }, [accessToken, handleLiveCandidate, visionAssistEnabled]);
+
     const undoLiveAdd = useCallback((bookId: string, title: string) => {
         onUndoLiveAdd?.(bookId);
         setLiveAdds((prev) => prev.filter((entry) => entry.id !== bookId));
@@ -431,6 +524,12 @@ const Scanner: React.FC<ScannerProps> = ({
             }
             if (items.length === 0) {
                 hapticFailure();
+                if (visionAssistEnabled) {
+                    setShelfPhotoUrl(imageSrc);
+                    setShelfItems([]);
+                    setStatus('On-device scan found no books. Boost with AI Vision, or scan another photo.');
+                    return;
+                }
                 setStatus('No books in that photo. Move closer, or scan one book.');
                 toast('No books in that photo.', 'warning');
                 return;
@@ -453,7 +552,7 @@ const Scanner: React.FC<ScannerProps> = ({
             processingRef.current = false;
             setProcessing(false);
         }
-    }, [addLog, isScanning, runOcr, toast]);
+    }, [addLog, isScanning, runOcr, toast, visionAssistEnabled]);
 
     const capture = useCallback(async () => {
         const video = videoRef.current;
@@ -830,9 +929,16 @@ const Scanner: React.FC<ScannerProps> = ({
                 items={shelfItems}
                 photoUrl={shelfPhotoUrl ?? undefined}
                 onChange={setShelfItems}
+                visionAssistEnabled={visionAssistEnabled}
+                onVisionAssistToggle={toggleVisionAssist}
+                visionBoosting={visionBoosting}
+                visionNotice={visionNotice}
+                showVisionBoost={visionAssistEnabled && (shelfReviewLooksDifficult(shelfItems) || shelfItems.length === 0)}
+                onBoostVision={() => { void boostWithVision(shelfPhotoUrl, 'review'); }}
                 onCancel={() => {
                     setShelfItems(null);
                     setShelfPhotoUrl(null);
+                    setVisionNotice('');
                     setStatus(SCAN_GUIDANCE.shelf.ready);
                 }}
                 onConfirm={(items) => {
@@ -879,6 +985,15 @@ const Scanner: React.FC<ScannerProps> = ({
                         </button>
                     ))}
                 </div>
+
+                <VisionAssistControls
+                    enabled={visionAssistEnabled}
+                    onToggle={toggleVisionAssist}
+                    showBoost={visionAssistEnabled && liveLookEnabled && liveLookLooksDifficult(liveTracks)}
+                    boosting={visionBoosting}
+                    notice={visionNotice}
+                    onBoost={() => { void boostWithVision(captureLiveFrame(), 'live'); }}
+                />
 
                 {ocrState === 'fallback' && !ocrFallbackDismissed && (
                     <div className={s.ocrFallbackBanner} role="alert">
