@@ -29,6 +29,7 @@ export interface LiveAutoAddCandidate {
   isbn: string;
   confidence: number;
   previewUrl: string;
+  ocrText: string;
 }
 
 interface UseLiveSpineLookOptions {
@@ -125,19 +126,37 @@ export function useLiveSpineLook({
       if (!video || video.readyState < 2) return;
       const candidate = pickNextLiveOcrTrack(tracksRef.current);
       if (!candidate) return;
-      const crop = cropVideoSpineToDataUrl(video, candidate.box);
+      const crop = cropVideoSpineToDataUrl(video, candidate.box, 90);
       if (!crop) return;
       ocrBusyRef.current = true;
       try {
-        const ocr = await runOcrRef.current(
-          crop,
-          `live-${candidate.trackId}`,
+        const readCrop = async (image: string, label: string) => runOcrRef.current(
+          image,
+          label,
           extractIsbnCandidates,
           isValidIsbn,
           { psm: '6' },
         );
+        let ocr = await readCrop(crop, `live-${candidate.trackId}`);
+        let recognition = readLiveRecognition(ocr.text ?? '', ocr.confidence);
+        const letterCount = (value: string) => value.replace(/[^a-zA-Z]/g, '').length;
+        const firstLetters = letterCount(ocr.text ?? '');
+        if (!recognition.isbn && (firstLetters < 8 || recognition.title === 'Unknown Title' || recognition.confidence < 0.62)) {
+          const flipped = cropVideoSpineToDataUrl(video, candidate.box, 270);
+          if (flipped) {
+            const alt = await readCrop(flipped, `live-${candidate.trackId}-flip`);
+            const altRecognition = readLiveRecognition(alt.text ?? '', alt.confidence);
+            const altLetters = letterCount(alt.text ?? '');
+            const altBetter = (altRecognition.isbn && !recognition.isbn)
+              || altLetters > firstLetters + 2
+              || (altLetters >= firstLetters && altRecognition.confidence > recognition.confidence + 0.05);
+            if (altBetter) {
+              ocr = alt;
+              recognition = altRecognition;
+            }
+          }
+        }
         if (cancelled || hidden()) return;
-        const recognition = readLiveRecognition(ocr.text ?? '', ocr.confidence);
         const attemptedAt = Date.now();
         const updated = tracksRef.current.map((track) => (
           track.trackId === candidate.trackId
@@ -166,15 +185,17 @@ export function useLiveSpineLook({
             isbn: ready.isbn,
             confidence: ready.readConfidence,
             previewUrl: crop,
+            ocrText: ocr.text ?? `${ready.title} ${ready.author}`,
           });
           if (cancelled) return;
+          if (outcome === 'skipped') return;
           guardRef.current.mark(key);
           publish(tracksRef.current.map((track) => (
             track.trackId === ready.trackId
               ? {
                   ...track,
                   added: outcome === 'added',
-                  skippedDuplicate: outcome !== 'added',
+                  skippedDuplicate: outcome === 'duplicate',
                 }
               : track
           )));

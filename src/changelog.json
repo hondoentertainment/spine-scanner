@@ -4,7 +4,7 @@
     "date": "2026-08-04",
     "items": [
       "Loan reminder: Remind on a lent book opens a ready-made message with the title and due date, for the share sheet, SMS, or email",
-      "Live look and auto conversion: outlines spines on the live camera and adds confident reads to the library, with undo",
+      "Live look and auto conversion: outlines spines on the live camera and adds a book only when the spine read matches that title and author",
       "Read next from your shelf: picks from unread books you already own, with backlog time estimates and one tap to start reading",
       "Reading stats: year heatmap, monthly books and pages, page-length spread, and top authors and shelves",
       "Series shelf: tagged series in volume order, with progress and the next unread book",

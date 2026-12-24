@@ -22,4 +22,10 @@ describe('parseSpineText', () => {
     expect(parsed.author).toBe('Unknown Author');
     expect(parsed.isbn).toBeNull();
   });
+
+  it('splits a one-line all-caps spine into author and title', () => {
+    const parsed = parseSpineText('| FRANK HERBERT DUNE |');
+    expect(parsed.title).toBe('DUNE');
+    expect(parsed.author).toBe('FRANK HERBERT');
+  });
 });

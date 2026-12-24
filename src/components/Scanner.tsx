@@ -310,6 +310,7 @@ const Scanner: React.FC<ScannerProps> = ({
             isbn: candidate.isbn,
             confidence: candidate.confidence,
             previewUrl: candidate.previewUrl,
+            ocrText: candidate.ocrText,
         });
         if (result.status === 'added') {
             hapticSuccess();

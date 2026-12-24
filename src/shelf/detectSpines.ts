@@ -250,7 +250,85 @@ const findSpinesInBand = (image: RgbaImage, band: Band): UnscaledSpine[] => {
       confidence: Math.max(0.5, Math.min(0.92, 0.5 + contrast / 320)),
     });
   }
-  return spines;
+  return mergeSandwichedLettering(mergeSpineFragments(spines, colors, maxSpine), colors, maxSpine);
+};
+
+const spineColor = (spine: UnscaledSpine, colors: RGB[]): RGB | null => (
+  averageRange(colors, spine.x, spine.x + spine.width)
+);
+
+const similarSpineColor = (a: UnscaledSpine, b: UnscaledSpine, colors: RGB[]): boolean => {
+  const left = spineColor(a, colors);
+  const right = spineColor(b, colors);
+  return Boolean(left && right && colorDistance(left, right) < SAME_COLOR_DISTANCE + 10);
+};
+
+/**
+ * Title lettering and the shaded edge of a cloth spine often split one book
+ * into two same-colored runs. Merge those fragments so OCR sees the whole spine.
+ */
+const mergeSpineFragments = (
+  spines: UnscaledSpine[],
+  colors: RGB[],
+  maxSpine: number,
+): UnscaledSpine[] => {
+  if (spines.length < 2) return spines;
+  const sorted = spines.slice().sort((a, b) => a.x - b.x);
+  const merged: UnscaledSpine[] = [];
+  for (const spine of sorted) {
+    const prev = merged[merged.length - 1];
+    if (!prev) {
+      merged.push({ ...spine });
+      continue;
+    }
+    const gap = spine.x - (prev.x + prev.width);
+    const combined = spine.x + spine.width - prev.x;
+    const close = gap >= 0 && gap <= Math.max(8, Math.round(Math.min(prev.width, spine.width) * 0.7));
+    if (similarSpineColor(prev, spine, colors) && close && combined <= maxSpine) {
+      prev.width = combined;
+      prev.confidence = Math.max(prev.confidence, spine.confidence);
+    } else {
+      merged.push({ ...spine });
+    }
+  }
+  return merged;
+};
+
+/** Rejoin cloth / title-stripe / cloth when the stripe is the lettering on one spine. */
+const mergeSandwichedLettering = (
+  spines: UnscaledSpine[],
+  colors: RGB[],
+  maxSpine: number,
+): UnscaledSpine[] => {
+  if (spines.length < 3) return spines;
+  const merged: UnscaledSpine[] = [];
+  for (let i = 0; i < spines.length; i++) {
+    const left = spines[i];
+    const stripe = spines[i + 1];
+    const right = spines[i + 2];
+    if (left && stripe && right) {
+      const touching = stripe.x - (left.x + left.width) <= 2
+        && right.x - (stripe.x + stripe.width) <= 2;
+      const combined = right.x + right.width - left.x;
+      const stripeNarrow = stripe.width <= Math.max(left.width, right.width);
+      if (
+        touching
+        && stripeNarrow
+        && combined <= maxSpine
+        && similarSpineColor(left, right, colors)
+      ) {
+        merged.push({
+          ...left,
+          width: combined,
+          confidence: Math.max(left.confidence, stripe.confidence, right.confidence),
+        });
+        i += 2;
+        continue;
+      }
+    }
+    merged.push({ ...left });
+  }
+  return merged;
 };
 
 const scaleRegion = (

@@ -28,6 +28,16 @@ describe('live auto conversion', () => {
     expect(recognitionKey(recognition)).toBe('isbn:9780441478125');
   });
 
+  it('does not auto-add a one-letter OCR fragment', () => {
+    const track = applyLiveRecognition(seedTrack(), {
+      title: 'a',
+      author: 'Unknown Author',
+      isbn: '',
+      confidence: 0.9,
+    });
+    expect(isReadyToAutoAdd({ ...track, stableReads: 2 })).toBe(false);
+  });
+
   it('does not auto-add a low-confidence outline', () => {
     const track = applyLiveRecognition(seedTrack(), {
       title: 'Unknown Title',
