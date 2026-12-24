@@ -389,16 +389,17 @@ const Scanner: React.FC<ScannerProps> = ({
         const { track, previewUrl } = liveFix;
         const existing = liveAdds.find((entry) => entry.trackId === track.trackId);
         const previousId = track.addedBookId || existing?.id;
-        if (previousId) {
-            onUndoLiveAdd?.(previousId);
-            setLiveAdds((prev) => prev.filter((entry) => entry.id !== previousId));
-        }
         const result = await onLiveAutoAdd({
             title: hit.title,
             author: hit.author,
             isbn: hit.isbn,
             confidence: 0.95,
             previewUrl,
+            confirmedMatch: true,
+            pageCount: hit.pageCount,
+            coverImg: hit.thumbnail || previewUrl,
+            metadataSource: hit.source,
+            replaceBookId: previousId,
         });
         if (result.status === 'added') {
             hapticSuccess();
@@ -409,11 +410,11 @@ const Scanner: React.FC<ScannerProps> = ({
                 isbn: result.book.isbn,
                 trackId: track.trackId,
                 recognitionKey: track.recognitionKey,
-            }, ...prev.filter((entry) => entry.id !== result.book.id)]);
+            }, ...prev.filter((entry) => entry.id !== result.book.id && entry.id !== previousId)]);
             setStatus(`Added ${result.book.title}. Undo if that was a mistake.`);
+            setLiveFix(null);
         }
-        setLiveFix(null);
-    }, [liveAdds, liveFix, markLiveTrackAdded, onLiveAutoAdd, onUndoLiveAdd]);
+    }, [liveAdds, liveFix, markLiveTrackAdded, onLiveAutoAdd]);
 
     const liveReviewTracks = liveTracks.filter(needsLiveReview);
 
