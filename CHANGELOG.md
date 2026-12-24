@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+### Batch shelf tagging and shelf locator
+
+- **Tag a shelf while scanning.** Scan has a sticky Tag shelf control for room, bookcase, and shelf. Existing locations from the library appear as quick-picks, and a new place can be typed in. Live look adds and a shelf-photo review batch pick up that tag automatically. After a batch lands, one tap applies or changes the tag on every just-scanned book.
+- **Locate on shelf.** Library search results and book details show Locate on shelf for a placed copy. It opens the visual bookshelf and physical shelf map, filters to that room, bookcase, and shelf, and briefly highlights the book's spine.
+
 ### Loan reminder
 
 - **Remind the borrower.** A lent book has a Remind action on the card and in book details. It opens a ready-made message with the title and due date. Share uses the device share sheet. Text and Email open Messages or Mail with that message filled in, and you choose the borrower.

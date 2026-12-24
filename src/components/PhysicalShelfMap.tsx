@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { MapPin } from 'lucide-react';
 import type { BookEntry } from '../types.ts';
 import { buildPhysicalShelfMap } from '../utils/physicalLocation.ts';
@@ -17,6 +17,7 @@ interface PhysicalShelfMapProps {
   locationShelf: string | null;
   onSelect: (next: PhysicalLocationFilter) => void;
   onOpenBook?: (bookId: string) => void;
+  highlightBookId?: string | null;
 }
 
 function pluralLabel(count: number): string {
@@ -86,10 +87,17 @@ const PhysicalShelfMap: React.FC<PhysicalShelfMapProps> = ({
   locationShelf,
   onSelect,
   onOpenBook,
+  highlightBookId = null,
 }) => {
   const rooms = buildPhysicalShelfMap(books);
   const current = { locationRoom, locationCase, locationShelf };
   const [announcement, setAnnouncement] = useState('');
+  const highlightRef = useRef<HTMLButtonElement | null>(null);
+
+  useEffect(() => {
+    if (!highlightBookId) return;
+    highlightRef.current?.scrollIntoView?.({ block: 'nearest', behavior: 'auto' });
+  }, [highlightBookId, books, locationRoom, locationCase, locationShelf]);
 
   const choose = (next: PhysicalLocationFilter, name: string) => {
     const clearing = sameFilter(current, next);
@@ -189,7 +197,10 @@ const PhysicalShelfMap: React.FC<PhysicalShelfMapProps> = ({
                                   <li key={book.id}>
                                     <button
                                       type="button"
-                                      className={s.bookBtn}
+                                      ref={book.id === highlightBookId ? highlightRef : undefined}
+                                      className={`${s.bookBtn} ${book.id === highlightBookId ? s.bookBtnHighlight : ''}`}
+                                      data-highlighted={book.id === highlightBookId ? 'true' : undefined}
+                                      aria-current={book.id === highlightBookId ? 'true' : undefined}
                                       aria-label={book.author ? `Open ${book.title} by ${book.author}` : `Open ${book.title}`}
                                       onClick={() => onOpenBook?.(book.id)}
                                     >

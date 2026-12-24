@@ -3,6 +3,8 @@
     "version": "Unreleased",
     "date": "2026-08-04",
     "items": [
+      "Batch shelf tagging: Tag shelf on Scan stamps live look and shelf-photo batches with a room, bookcase, and shelf, with quick-picks from the library",
+      "Locate on shelf: library search and book details jump to the visual shelf map and highlight that book's spine",
       "Loan reminder: Remind on a lent book opens a ready-made message with the title and due date, for the share sheet, SMS, or email",
       "Live look and auto conversion: outlines spines on the live camera and adds confident reads to the library, with undo",
       "Read next from your shelf: picks from unread books you already own, with backlog time estimates and one tap to start reading",
