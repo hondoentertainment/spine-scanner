@@ -5,6 +5,7 @@
     "items": [
       "Loan reminder: Remind on a lent book opens a ready-made message with the title and due date, for the share sheet, SMS, or email",
       "Live look and auto conversion: outlines spines on the live camera and adds confident reads to the library, with undo",
+      "Live look tap-to-fix, undo toast, and a session review tray for added books and spines that still need a match",
       "Read next from your shelf: picks from unread books you already own, with backlog time estimates and one tap to start reading",
       "Reading stats: year heatmap, monthly books and pages, page-length spread, and top authors and shelves",
       "Series shelf: tagged series in volume order, with progress and the next unread book",
