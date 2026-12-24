@@ -72,4 +72,30 @@ describe('ScanShelfTag', () => {
       book.locationRoom === 'Study' && book.locationCase === 'Oak' && book.locationShelf === '2'
     ))).toBe(true);
   });
+
+  it('ignores a canceled shelf edit when applying the batch tag', () => {
+    useScanShelfTagStore.getState().setLocation({
+      locationRoom: 'Study',
+      locationCase: 'Oak',
+      locationShelf: '2',
+    });
+    useScanShelfTagStore.getState().rememberBatch(['b1', 'b2'], 'replace');
+    render(<ScanShelfTag />);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Study · Oak · Shelf 2' }));
+    fireEvent.change(screen.getByLabelText('Room'), { target: { value: 'Attic' } });
+    fireEvent.change(screen.getByLabelText('Bookcase'), { target: { value: 'Cedar' } });
+    fireEvent.change(screen.getByLabelText('Shelf'), { target: { value: 'Top' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Apply to 2 just-scanned books' }));
+
+    expect(useScanShelfTagStore.getState().location).toEqual({
+      locationRoom: 'Study',
+      locationCase: 'Oak',
+      locationShelf: '2',
+    });
+    expect(useBookStore.getState().books.every((book) => (
+      book.locationRoom === 'Study' && book.locationCase === 'Oak' && book.locationShelf === '2'
+    ))).toBe(true);
+  });
 });

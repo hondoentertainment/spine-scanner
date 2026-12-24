@@ -41,6 +41,11 @@ export default function ScanShelfTag() {
     setNote('');
   };
 
+  const closeEditor = () => {
+    setDraft(location);
+    setOpen(false);
+  };
+
   const commitDraft = () => {
     if (!hasPhysicalLocation(draft)) {
       setNote('Enter a room, bookcase, or shelf.');
@@ -59,15 +64,16 @@ export default function ScanShelfTag() {
   };
 
   const applyBatch = () => {
-    const count = applyToLastBatch(hasPhysicalLocation(draft) ? draft : location);
+    const next = open && hasPhysicalLocation(draft) ? draft : location;
+    const count = applyToLastBatch(next);
     if (count === 0) {
       setNote('Set a shelf tag first, then apply it to this batch.');
       setOpen(true);
       return;
     }
-    const label = formatPhysicalLocation(hasPhysicalLocation(draft) ? draft : location);
-    if (hasPhysicalLocation(draft)) setLocation(draft);
-    setNote(`Tagged ${count} just-scanned ${count === 1 ? 'book' : 'books'} as ${label}.`);
+    if (open && hasPhysicalLocation(draft)) setLocation(draft);
+    setOpen(false);
+    setNote(`Tagged ${count} just-scanned ${count === 1 ? 'book' : 'books'} as ${formatPhysicalLocation(next)}.`);
   };
 
   return (
@@ -78,7 +84,7 @@ export default function ScanShelfTag() {
           className={`glass ${s.pill} ${tagged ? s.pillActive : ''}`}
           aria-expanded={open}
           aria-controls="scan-shelf-tag-panel"
-          onClick={() => (open ? setOpen(false) : openEditor())}
+          onClick={() => (open ? closeEditor() : openEditor())}
         >
           <MapPin size={16} aria-hidden />
           {tagged ? formatPhysicalLocation(location) : 'Tag shelf'}
@@ -168,7 +174,7 @@ export default function ScanShelfTag() {
             {shelfChoices.map((value) => <option key={value} value={value} />)}
           </datalist>
           <div className={s.actions}>
-            <button type="button" className={s.secondary} onClick={() => setOpen(false)}>
+            <button type="button" className={s.secondary} onClick={closeEditor}>
               Cancel
             </button>
             <button type="button" className={s.primary} onClick={commitDraft}>
