@@ -213,6 +213,7 @@ const Scanner: React.FC<ScannerProps> = ({
     } = useCameraStream(videoRef, facingMode, previewActive);
 
     const abortControllerRef = useRef<AbortController | null>(null);
+    const shelfReviewSessionRef = useRef(0);
     useEffect(() => {
         abortControllerRef.current = new AbortController();
         return () => { abortControllerRef.current?.abort(); };
@@ -221,6 +222,7 @@ const Scanner: React.FC<ScannerProps> = ({
     useEffect(() => {
         const seeded = readE2EShelfReview(e2eHooksEnabled());
         if (seeded && seeded.length > 0) {
+            shelfReviewSessionRef.current += 1;
             setShelfItems(seeded);
             setShelfPhotoUrl(readE2EShelfPhoto(e2eHooksEnabled()));
         }
@@ -381,6 +383,7 @@ const Scanner: React.FC<ScannerProps> = ({
             setVisionNotice('Capture a shelf photo first, then boost with AI Vision.');
             return;
         }
+        const reviewSession = shelfReviewSessionRef.current;
         setVisionBoosting(true);
         setVisionNotice('Sending the captured shelf frame to the server for AI reading…');
         try {
@@ -388,13 +391,17 @@ const Scanner: React.FC<ScannerProps> = ({
             const result = await requestShelfVisionAssist(prepared, {
                 accessToken,
             });
+            if (mode === 'review' && shelfReviewSessionRef.current !== reviewSession) return;
             if (!result.ok) {
                 setVisionNotice(result.message);
                 return;
             }
             const verified = await verifyVisionBooks(result.books);
             if (mode === 'review') {
-                setShelfItems((current) => mergeVerifiedVisionIntoReview(current ?? [], verified));
+                if (shelfReviewSessionRef.current !== reviewSession) return;
+                setShelfItems((current) => (
+                    current ? mergeVerifiedVisionIntoReview(current, verified) : current
+                ));
                 const confirmed = verified.filter((book) => book.hit).length;
                 setVisionNotice(confirmed > 0
                     ? `Vision Assist confirmed ${confirmed === 1 ? '1 book' : `${confirmed} books`} in the catalog. Review each row before adding.`
@@ -525,6 +532,7 @@ const Scanner: React.FC<ScannerProps> = ({
             if (items.length === 0) {
                 hapticFailure();
                 if (visionAssistEnabled) {
+                    shelfReviewSessionRef.current += 1;
                     setShelfPhotoUrl(imageSrc);
                     setShelfItems([]);
                     setStatus('On-device scan found no books. Boost with AI Vision, or scan another photo.');
@@ -535,6 +543,7 @@ const Scanner: React.FC<ScannerProps> = ({
                 return;
             }
             hapticSuccess();
+            shelfReviewSessionRef.current += 1;
             setShelfPhotoUrl(imageSrc);
             setShelfItems(items);
             setStatus(`Found ${items.length === 1 ? '1 book' : `${items.length} books`}. Keep, edit, or skip each one.`);
@@ -936,6 +945,7 @@ const Scanner: React.FC<ScannerProps> = ({
                 showVisionBoost={visionAssistEnabled && (shelfReviewLooksDifficult(shelfItems) || shelfItems.length === 0)}
                 onBoostVision={() => { void boostWithVision(shelfPhotoUrl, 'review'); }}
                 onCancel={() => {
+                    shelfReviewSessionRef.current += 1;
                     setShelfItems(null);
                     setShelfPhotoUrl(null);
                     setVisionNotice('');
@@ -944,6 +954,7 @@ const Scanner: React.FC<ScannerProps> = ({
                 onConfirm={(items) => {
                     const accepted = onShelfImport?.(items);
                     if (accepted !== false) {
+                        shelfReviewSessionRef.current += 1;
                         setShelfItems(null);
                         setShelfPhotoUrl(null);
                     }

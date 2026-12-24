@@ -4,6 +4,7 @@ import {
   mergeVerifiedVisionIntoReview,
   readVisionAssistEnabled,
   shelfReviewLooksDifficult,
+  shelfVisionImageFitsLimit,
   verifyVisionBooks,
   writeVisionAssistEnabled,
   VISION_ASSIST_STORAGE_KEY,
@@ -104,6 +105,59 @@ describe('vision assist client helpers', () => {
       needsReview: false,
       decision: 'accept',
     });
+  });
+
+  it('does not merge distinct books that only share a title substring', () => {
+    const merged = mergeVerifiedVisionIntoReview(
+      [item({
+        id: 'spine-1',
+        title: 'Dune',
+        author: 'Frank Herbert',
+        isbn: '9780441172719',
+        confidence: 0.9,
+        needsReview: false,
+        decision: 'accept',
+      })],
+      [{
+        title: 'Dune Messiah',
+        author: 'Frank Herbert',
+        isbn: '9780593098233',
+        hit: {
+          title: 'Dune Messiah',
+          author: 'Frank Herbert',
+          isbn: '9780593098233',
+          pageCount: 256,
+          thumbnail: '',
+          source: 'open_library',
+        },
+      }],
+    );
+    expect(merged).toHaveLength(2);
+    expect(merged[0].title).toBe('Dune');
+    expect(merged[0].isbn).toBe('9780441172719');
+    expect(merged[1].title).toBe('Dune Messiah');
+  });
+
+  it('allocates unique vision row ids across successive boosts', () => {
+    const first = mergeVerifiedVisionIntoReview([], [{
+      title: 'Kindred',
+      author: 'Octavia Butler',
+      isbn: '',
+      hit: null,
+    }]);
+    const second = mergeVerifiedVisionIntoReview(first, [{
+      title: 'Parable of the Sower',
+      author: 'Octavia Butler',
+      isbn: '',
+      hit: null,
+    }]);
+    expect(first[0].id).toBe('vision-1');
+    expect(second.map((row) => row.id)).toEqual(['vision-1', 'vision-2']);
+  });
+
+  it('rejects oversized shelf photos before they are posted', () => {
+    expect(shelfVisionImageFitsLimit('data:image/jpeg;base64,/9j/4AAQ')).toBe(true);
+    expect(shelfVisionImageFitsLimit(`data:image/jpeg;base64,${'A'.repeat(1_800_001)}`)).toBe(false);
   });
 
   it('keeps unconfirmed vision reads in review instead of accepting them', async () => {

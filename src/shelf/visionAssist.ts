@@ -62,17 +62,51 @@ export function liveLookLooksDifficult(tracks: LiveSpineTrack[]): boolean {
   return attempted.length >= 2 && attempted.every(isWeak);
 }
 
+/** Keep client uploads under the `/api/shelf-vision` decoded-byte and character caps. */
+export const SHELF_VISION_MAX_IMAGE_CHARS = 1_800_000;
+export const SHELF_VISION_MAX_DECODED_BYTES = 1_250_000;
+
+export function estimateDataUrlBytes(imageDataUrl: string): number {
+  const comma = imageDataUrl.indexOf(',');
+  const payload = comma >= 0 ? imageDataUrl.slice(comma + 1) : imageDataUrl;
+  const padding = payload.endsWith('==') ? 2 : payload.endsWith('=') ? 1 : 0;
+  return Math.max(0, Math.floor((payload.length * 3) / 4) - padding);
+}
+
+export function shelfVisionImageFitsLimit(imageDataUrl: string): boolean {
+  return imageDataUrl.length <= SHELF_VISION_MAX_IMAGE_CHARS
+    && estimateDataUrlBytes(imageDataUrl) <= SHELF_VISION_MAX_DECODED_BYTES;
+}
+
 export async function prepareShelfVisionImage(imageDataUrl: string): Promise<string> {
-  if (/^data:image\/(jpeg|jpg|webp);base64,/i.test(imageDataUrl)) return imageDataUrl;
+  const supported = /^data:image\/(jpeg|jpg|webp);base64,/i.test(imageDataUrl);
+  if (supported && shelfVisionImageFitsLimit(imageDataUrl)) return imageDataUrl;
   if (typeof document === 'undefined') return imageDataUrl;
   const image = await loadHtmlImage(imageDataUrl);
+  let width = image.naturalWidth || image.width || 1;
+  let height = image.naturalHeight || image.height || 1;
+  const maxSide = 1600;
+  if (Math.max(width, height) > maxSide) {
+    const scale = maxSide / Math.max(width, height);
+    width = Math.max(1, Math.round(width * scale));
+    height = Math.max(1, Math.round(height * scale));
+  }
   const canvas = document.createElement('canvas');
-  canvas.width = image.naturalWidth || image.width || 1;
-  canvas.height = image.naturalHeight || image.height || 1;
   const ctx = canvas.getContext('2d');
   if (!ctx) return imageDataUrl;
-  ctx.drawImage(image, 0, 0, canvas.width, canvas.height);
-  return canvas.toDataURL('image/jpeg', 0.86);
+  let quality = 0.86;
+  let prepared = imageDataUrl;
+  for (let attempt = 0; attempt < 6; attempt += 1) {
+    canvas.width = width;
+    canvas.height = height;
+    ctx.drawImage(image, 0, 0, width, height);
+    prepared = canvas.toDataURL('image/jpeg', quality);
+    if (shelfVisionImageFitsLimit(prepared)) return prepared;
+    quality = Math.max(0.5, quality - 0.1);
+    width = Math.max(1, Math.round(width * 0.85));
+    height = Math.max(1, Math.round(height * 0.85));
+  }
+  return prepared;
 }
 
 function loadHtmlImage(src: string): Promise<HTMLImageElement> {
@@ -84,11 +118,25 @@ function loadHtmlImage(src: string): Promise<HTMLImageElement> {
   });
 }
 
-const titlesClose = (left: string, right: string): boolean => {
-  const a = left.trim().toLowerCase();
-  const b = right.trim().toLowerCase();
+const normalizeTitle = (value: string): string => value.trim().toLowerCase().replace(/\s+/g, ' ');
+
+const titlesEqual = (left: string, right: string): boolean => {
+  const a = normalizeTitle(left);
+  const b = normalizeTitle(right);
   if (!a || !b || a === UNKNOWN_TITLE || b === UNKNOWN_TITLE) return false;
-  return a === b || a.includes(b) || b.includes(a);
+  return a === b;
+};
+
+const isbnKey = (value: string | undefined): string => {
+  const isbn = normalizeDetectedIsbn(value ?? '');
+  return isbn ? normalizeToIsbn13(isbn) : '';
+};
+
+const nextVisionId = (items: ShelfReviewItem[]): string => {
+  const used = new Set(items.map((item) => item.id));
+  let index = 1;
+  while (used.has(`vision-${index}`)) index += 1;
+  return `vision-${index}`;
 };
 
 export async function verifyVisionBooks(
@@ -153,8 +201,10 @@ export function mergeVerifiedVisionIntoReview(
   verified.forEach((book, bookIndex) => {
     const matchIndex = next.findIndex((item, index) => {
       if (used.has(index)) return false;
-      if (book.hit?.isbn && item.isbn && normalizeToIsbn13(item.isbn) === normalizeToIsbn13(book.hit.isbn)) return true;
-      if (titlesClose(item.title, book.hit?.title || book.title)) return true;
+      const itemIsbn = isbnKey(item.isbn);
+      const bookIsbn = isbnKey(book.hit?.isbn || book.isbn);
+      if (itemIsbn && bookIsbn) return itemIsbn === bookIsbn;
+      if (titlesEqual(item.title, book.hit?.title || book.title)) return true;
       const unknown = !item.title.trim() || item.title.trim().toLowerCase() === UNKNOWN_TITLE;
       return unknown && index === bookIndex;
     });
@@ -181,7 +231,7 @@ export function mergeVerifiedVisionIntoReview(
     }
 
     if (!book.hit && !book.title.trim() && !book.isbn.trim()) return;
-    const id = `vision-${bookIndex + 1}`;
+    const id = nextVisionId(next);
     if (book.hit) {
       next.push(applyHit({
         id,
