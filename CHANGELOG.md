@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+### Friends' shared shelves
+
+- **Follow a public share link.** On `/s/:slug`, Follow shelf saves a friend's public list on this device, with a name you choose. Friends, also reached from Home, Library, and Profile, lists those shelves. Refresh pulls the latest public share payload, so books hidden from sharing stay off the cached list.
+- **Browse and compare.** Open a followed shelf to search, filter to books in common with your library, and save a title to Want to Read. Matching uses ISBN when both copies have one, otherwise the normalized title and author.
+- **Ask to borrow.** Each book can open a ready-made message such as "Hey Ada, could I borrow Dune by Frank Herbert sometime?" Edit it, then Share, Text, Email, or Copy. Track as requested or borrowed keeps a local note so you remember you asked. Nothing is uploaded.
+
 ### Loan reminder
 
 - **Remind the borrower.** A lent book has a Remind action on the card and in book details. It opens a ready-made message with the title and due date. Share uses the device share sheet. Text and Email open Messages or Mail with that message filled in, and you choose the borrower.

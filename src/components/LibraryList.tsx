@@ -946,6 +946,13 @@ export default function LibraryList({ onStartScanning, initialOpenIsbn, initialO
         {insights.reviewCount > 0 && (
           <p className={s.compactHint}>Needs review means a title, author, or ISBN still needs a quick check.</p>
         )}
+        {mvp && (
+          <nav className={s.libraryTools} aria-label="Library sections">
+            <button type="button" onClick={() => navigate('/friends')} aria-label="Friends, shared shelves you follow">
+              Friends
+            </button>
+          </nav>
+        )}
         {!mvp && (
           <nav className={s.libraryTools} aria-label="Library sections">
             <button type="button" onClick={() => navigate('/recommendations')} aria-label="Recommended for your shelves">
@@ -953,6 +960,9 @@ export default function LibraryList({ onStartScanning, initialOpenIsbn, initialO
             </button>
             <button type="button" onClick={() => navigate('/want')} aria-label="Want to read, books you don't own yet">
               Want to read
+            </button>
+            <button type="button" onClick={() => navigate('/friends')} aria-label="Friends, shared shelves you follow">
+              Friends
             </button>
             <button type="button" onClick={() => navigate('/stats')} aria-label="Reading stats">
               Reading stats
