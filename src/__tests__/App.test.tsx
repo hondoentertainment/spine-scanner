@@ -1084,6 +1084,16 @@ describe('App', () => {
       locationCase: 'Oak',
       locationShelf: '2',
     });
+    expect(useScanShelfTagStore.getState().lastBatchIds.length).toBeGreaterThan(0);
+  });
+
+  it('clears the remembered scan batch after leaving the scanner', async () => {
+    useScanShelfTagStore.getState().rememberBatch(['book-1'], 'replace');
+    renderApp('/scan');
+    await screen.findByTestId('mock-scanner');
+    fireEvent.click(screen.getByRole('button', { name: 'view-library' }));
+    expect(await screen.findByTestId('mock-library')).toBeInTheDocument();
+    expect(useScanShelfTagStore.getState().lastBatchIds).toEqual([]);
   });
 
   it('opens the library from the scanner and prefills a near-miss ISBN', async () => {

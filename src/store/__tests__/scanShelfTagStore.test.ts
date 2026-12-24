@@ -63,4 +63,34 @@ describe('scan shelf tag store', () => {
       locationShelf: '1',
     });
   });
+
+  it('drops remembered batch ids at a scan-session boundary', () => {
+    useBookStore.getState().addBook(makeBook({
+      id: 'old',
+      locationRoom: 'Study',
+      locationCase: 'Oak',
+      locationShelf: '3',
+    }));
+    useBookStore.getState().addBook(makeBook({ id: 'new', title: 'Later scan' }));
+    useScanShelfTagStore.getState().rememberBatch(['old'], 'replace');
+    useScanShelfTagStore.getState().clearLastBatch();
+    useScanShelfTagStore.getState().rememberBatch(['new']);
+    useScanShelfTagStore.getState().setLocation({
+      locationRoom: 'Hall',
+      locationCase: 'Pine',
+      locationShelf: '1',
+    });
+
+    expect(useScanShelfTagStore.getState().applyToLastBatch()).toBe(1);
+    expect(useBookStore.getState().books.find((book) => book.id === 'old')).toMatchObject({
+      locationRoom: 'Study',
+      locationCase: 'Oak',
+      locationShelf: '3',
+    });
+    expect(useBookStore.getState().books.find((book) => book.id === 'new')).toMatchObject({
+      locationRoom: 'Hall',
+      locationCase: 'Pine',
+      locationShelf: '1',
+    });
+  });
 });

@@ -302,9 +302,12 @@ export function useScanCapture(online: boolean) {
   useEffect(() => {
     const prevPath = prevPathRef.current;
     prevPathRef.current = location.pathname;
-    if (prevPath === '/scan' && location.pathname !== '/scan' && batchBooksAddedRef.current > 0) {
-      toast(batchSummaryMessage(batchBooksAddedRef.current), 'success', 5000);
-      batchBooksAddedRef.current = 0;
+    if (prevPath === '/scan' && location.pathname !== '/scan') {
+      if (batchBooksAddedRef.current > 0) {
+        toast(batchSummaryMessage(batchBooksAddedRef.current), 'success', 5000);
+        batchBooksAddedRef.current = 0;
+      }
+      useScanShelfTagStore.getState().clearLastBatch();
     }
   }, [location.pathname, toast]);
 

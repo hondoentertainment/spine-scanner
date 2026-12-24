@@ -17,6 +17,7 @@ interface ScanShelfTagStore {
   clearLocation: () => void;
   rememberBatch: (ids: string[], mode?: 'append' | 'replace') => void;
   forgetBook: (id: string) => void;
+  clearLastBatch: () => void;
   applyToLastBatch: (location?: Partial<PhysicalLocation>) => number;
 }
 
@@ -33,6 +34,7 @@ export const useScanShelfTagStore = create<ScanShelfTagStore>((set, get) => ({
   forgetBook: (id) => set((state) => ({
     lastBatchIds: state.lastBatchIds.filter((bookId) => bookId !== id),
   })),
+  clearLastBatch: () => set({ lastBatchIds: [] }),
   applyToLastBatch: (location) => {
     const ids = get().lastBatchIds;
     const next = trimmedScanLocation(location ?? get().location);
