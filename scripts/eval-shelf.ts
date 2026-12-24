@@ -134,6 +134,16 @@ function titlesAgree(expected: string, actual: string): boolean {
     || normalizeMatchText(expected) === normalizeMatchText(actual);
 }
 
+function sameBookIdentity(
+  expected: { title: string; isbn?: string },
+  actual: { title: string; isbn?: string },
+): boolean {
+  const expectedIsbn = (expected.isbn ?? '').replace(/[^0-9X]/gi, '');
+  const actualIsbn = (actual.isbn ?? '').replace(/[^0-9X]/gi, '');
+  if (expectedIsbn && actualIsbn) return expectedIsbn === actualIsbn;
+  return normalizeMatchText(expected.title) === normalizeMatchText(actual.title);
+}
+
 function createReplayFetch(catalog: CatalogReplay): typeof fetch {
   const books = Object.values(catalog.books);
   const findBook = (raw: string): CatalogBook | null => {
@@ -141,23 +151,32 @@ function createReplayFetch(catalog: CatalogReplay): typeof fetch {
     if (!query) return null;
     const direct = catalog.queries[raw.toLowerCase()] ?? catalog.queries[query];
     if (direct && catalog.books[direct]) return catalog.books[direct];
+    const queryTokens = query.split(' ').filter(Boolean);
+    const fuzzyContains = (title: string): boolean => {
+      const titleTokens = normalizeMatchText(title).split(' ').filter((token) => token.length >= 3 && !['the', 'and', 'of'].includes(token));
+      if (titleTokens.length === 0) return ` ${query} `.includes(` ${normalizeMatchText(title)} `);
+      return titleTokens.every((token) => queryTokens.some((candidate) => (
+        candidate === token
+        || (token.length >= 4 && candidate.length >= 4 && titleSimilarity(candidate, token) >= 0.75)
+      )));
+    };
+    const sequenceHits = books
+      .filter((book) => ` ${query} `.includes(` ${normalizeMatchText(book.title)} `) || fuzzyContains(book.title))
+      .sort((a, b) => normalizeMatchText(b.title).length - normalizeMatchText(a.title).length);
+    if (sequenceHits[0]) return sequenceHits[0];
     let best: CatalogBook | null = null;
     let bestScore = 0;
     for (const book of books) {
-      const titleNorm = normalizeMatchText(book.title);
       const score = Math.max(
         titleSimilarity(query, book.title),
         titleSimilarity(query, `${book.title} ${book.author}`),
-        query.includes(titleNorm) ? 0.86 : 0,
-        titleNorm.split(' ').filter((token) => token.length > 3 && query.includes(token)).length
-          / Math.max(1, titleNorm.split(' ').filter((token) => token.length > 3).length) * 0.8,
       );
       if (score > bestScore) {
         best = book;
         bestScore = score;
       }
     }
-    return bestScore >= 0.38 ? best : null;
+    return bestScore >= 0.62 ? best : null;
   };
 
   return (async (input: RequestInfo | URL) => {
@@ -318,6 +337,9 @@ async function main() {
     }
 
     const caseStart = performance.now();
+    for (const spine of labels.spines) {
+      if (spine.legible) legible++;
+    }
     for (const match of matches) {
       const gt = labels.spines[match.gi];
       const region = detected[match.di];
@@ -357,7 +379,6 @@ async function main() {
       }
 
       if (gt.legible) {
-        legible++;
         const ocrNorm = normalizeMatchText(ocr.text);
         const titleTokens = normalizeMatchText(gt.title).split(' ').filter((token) => token.length > 2);
         const ocrHasTitle = titleTokens.length === 0
@@ -371,7 +392,9 @@ async function main() {
 
         const convertedTitle = matched.catalogConfirmed ? matched.title : (hit?.title || parsed.title);
         if (
-          titlesAgree(gt.title, convertedTitle)
+          sameBookIdentity(gt, { title: convertedTitle, isbn: matched.isbn || hit?.isbn })
+          || (hit && sameBookIdentity(gt, hit))
+          || titlesAgree(gt.title, convertedTitle)
           || (hit && titlesAgree(gt.title, hit.title))
           || titleSimilarity(ocr.text, gt.title) >= 0.68
         ) converted++;
@@ -398,7 +421,7 @@ async function main() {
       track = applyLiveRecognition(track, recognition);
       if (isReadyToAutoAdd(track) && matched.catalogConfirmed) {
         autoAdds++;
-        if (!titlesAgree(gt.title, matched.title)) {
+        if (!sameBookIdentity(gt, matched)) {
           wrongAutoAdds++;
           misses.push({ caseId: labels.id, bucket: 'false_auto_add', detail: `auto-added ${matched.title} for ${gt.title}` });
         }

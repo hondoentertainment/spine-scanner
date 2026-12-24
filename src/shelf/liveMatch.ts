@@ -49,16 +49,26 @@ export function titleSimilarity(a: string, b: string): number {
   const right = normalizeMatchText(b);
   if (!left || !right) return 0;
   if (left === right) return 1;
+  const aTokens = tokenSet(a);
+  const bTokens = tokenSet(b);
+  const leftSubset = [...aTokens].every((token) => bTokens.has(token));
+  const rightSubset = [...bTokens].every((token) => aTokens.has(token));
+  const lengthRatio = Math.min(left.length, right.length) / Math.max(left.length, right.length);
+  if ((leftSubset || rightSubset) && aTokens.size !== bTokens.size && lengthRatio >= 0.6) {
+    return Math.min(0.55, Math.min(aTokens.size, bTokens.size) / Math.max(aTokens.size, bTokens.size));
+  }
   const compactLeft = left.replace(/\s/g, '');
   const compactRight = right.replace(/\s/g, '');
   if (compactLeft.length > 3 && compactRight.length > 3) {
     const dist = levenshtein(compactLeft, compactRight);
     const edit = 1 - dist / Math.max(compactLeft.length, compactRight.length);
-    if (edit >= 0.68) return edit;
+    if (edit >= 0.68 && Math.min(compactLeft.length, compactRight.length) / Math.max(compactLeft.length, compactRight.length) >= 0.75) {
+      return edit;
+    }
     const [hay, needle] = compactLeft.length >= compactRight.length
       ? [compactLeft, compactRight]
       : [compactRight, compactLeft];
-    if (needle.length >= 5 && hay.length > needle.length + 2 && needle.length / hay.length >= 0.35) {
+    if (needle.length >= 5 && hay.length >= needle.length * 2.4) {
       let best = 0;
       for (let i = 0; i <= hay.length - needle.length; i++) {
         const window = hay.slice(i, i + needle.length);
@@ -73,18 +83,10 @@ export function titleSimilarity(a: string, b: string): number {
     const edit = 1 - dist / Math.max(left.length, right.length);
     if (edit >= 0.68) return edit;
   }
-  const aTokens = tokenSet(a);
-  const bTokens = tokenSet(b);
   let overlap = 0;
   for (const token of aTokens) if (bTokens.has(token)) overlap++;
   const union = new Set([...aTokens, ...bTokens]).size || 1;
-  const jaccard = overlap / union;
-  if (left.includes(right) || right.includes(left)) {
-    const shorter = Math.min(left.length, right.length);
-    const longer = Math.max(left.length, right.length);
-    return Math.max(jaccard, shorter / longer);
-  }
-  return jaccard;
+  return overlap / union;
 }
 
 export function authorSimilarity(a: string, b: string): number {
@@ -136,9 +138,10 @@ export function liveMatch(
   const titleScore = Math.max(
     titleSimilarity(parsed.title, hit.title),
     titleSimilarity(blob, hit.title),
-    normalizeMatchText(blob).includes(normalizeMatchText(hit.title)) ? 0.9 : 0,
   );
-  const confirmed = (score >= 0.68 || titleScore >= 0.68) && !isCompanionTitle(hit.title);
+  const exactTitle = normalizeMatchText(parsed.title) === normalizeMatchText(hit.title);
+  const confirmed = (exactTitle || score >= 0.68 || titleScore >= 0.72) && !isCompanionTitle(hit.title)
+    && titleSimilarity(parsed.title, hit.title) >= 0.55;
   return {
     title: confirmed ? hit.title : parsed.title,
     author: confirmed ? hit.author : parsed.author,
@@ -154,10 +157,27 @@ export function pickBestCatalogHit(
   parsed: ParsedSpineText,
   hits: ShelfMetadataHit[],
 ): ShelfMetadataHit | null {
+  const query = normalizeMatchText(`${parsed.title} ${parsed.author === 'Unknown Author' ? '' : parsed.author}`);
+  const queryTokens = query.split(' ').filter(Boolean);
+  const fuzzyContains = (title: string): boolean => {
+    const titleTokens = normalizeMatchText(title).split(' ').filter((token) => token.length >= 3 && !['the', 'and', 'of'].includes(token));
+    if (titleTokens.length === 0) return ` ${query} `.includes(` ${normalizeMatchText(title)} `);
+    return titleTokens.every((token) => queryTokens.some((candidate) => (
+      candidate === token || (token.length >= 4 && candidate.length >= 4 && 1 - levenshtein(candidate, token) / Math.max(candidate.length, token.length) >= 0.75)
+    )));
+  };
+  const contained = hits
+    .filter((hit) => !isCompanionTitle(hit.title) && (
+      ` ${query} `.includes(` ${normalizeMatchText(hit.title)} `) || fuzzyContains(hit.title)
+    ))
+    .sort((a, b) => normalizeMatchText(b.title).length - normalizeMatchText(a.title).length);
+  if (contained[0]) return contained[0];
+
   let best: ShelfMetadataHit | null = null;
   let bestScore = 0;
   for (const hit of hits) {
-    const score = scoreCatalogHit(parsed, hit) + Math.min(0.08, normalizeMatchText(hit.title).length / 200);
+    const exact = normalizeMatchText(parsed.title) === normalizeMatchText(hit.title) ? 0.2 : 0;
+    const score = scoreCatalogHit(parsed, hit) + exact;
     if (score > bestScore) {
       best = hit;
       bestScore = score;
