@@ -1,0 +1,170 @@
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import {
+  FOLLOWED_SHELVES_KEY,
+  booksInCommon,
+  booksMatch,
+  filterFollowedBooks,
+  followShareLink,
+  isBookInCommon,
+  parseShareSlugInput,
+  readFollowedShelves,
+  refreshFollowedShelf,
+  trackBorrowRequest,
+  unfollowShareLink,
+} from '../followedShelves';
+
+const SLUG = 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa';
+const OTHER = 'bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb';
+
+const dune = { title: 'Dune', author: 'Frank Herbert', coverImg: '' };
+const hyperion = { title: 'Hyperion', author: 'Dan Simmons', coverImg: '' };
+
+function memoryStorage(initial: Record<string, string> = {}) {
+  const data = { ...initial };
+  return {
+    getItem: (key: string) => (key in data ? data[key] : null),
+    setItem: (key: string, value: string) => {
+      data[key] = value;
+    },
+    data,
+  };
+}
+
+describe('parseShareSlugInput', () => {
+  it('accepts a raw slug or a public share URL', () => {
+    expect(parseShareSlugInput(SLUG)).toBe(SLUG);
+    expect(parseShareSlugInput(`https://books.example/s/${SLUG}`)).toBe(SLUG);
+    expect(parseShareSlugInput(`/spine-scanner/s/${SLUG}?from=chat`)).toBe(SLUG);
+    expect(parseShareSlugInput('not-a-share')).toBeNull();
+  });
+});
+
+describe('follow and unfollow a share link', () => {
+  it('stores the label, slug, timestamp, and cached books, then removes the shelf', async () => {
+    const storage = memoryStorage();
+    const fetchShare = vi.fn().mockResolvedValue({
+      found: true,
+      kind: 'shelf',
+      title: 'Sci-Fi',
+      books: [dune, hyperion],
+    });
+    const followed = await followShareLink(`https://books.example/s/${SLUG}`, 'Ada', {
+      storage,
+      fetchShare,
+      now: new Date('2026-12-24T01:00:00.000Z'),
+    });
+    expect(followed).toMatchObject({
+      slug: SLUG,
+      label: 'Ada',
+      shareTitle: 'Sci-Fi',
+      lastSyncedAt: '2026-12-24T01:00:00.000Z',
+    });
+    expect(followed.books.map((book) => book.title)).toEqual(['Dune', 'Hyperion']);
+    expect(readFollowedShelves(storage).shelves).toHaveLength(1);
+
+    unfollowShareLink(SLUG, storage);
+    expect(readFollowedShelves(storage).shelves).toEqual([]);
+    expect(storage.data[FOLLOWED_SHELVES_KEY]).toContain('"shelves":[]');
+  });
+
+  it('follows from a cached public payload without fetching again', async () => {
+    const storage = memoryStorage();
+    const fetchShare = vi.fn();
+    await followShareLink(SLUG, 'Sam', {
+      storage,
+      fetchShare,
+      cached: { found: true, kind: 'shelf', title: 'Weekend reads', books: [dune] },
+      now: new Date('2026-12-24T02:00:00.000Z'),
+    });
+    expect(fetchShare).not.toHaveBeenCalled();
+    expect(readFollowedShelves(storage).shelves[0]?.label).toBe('Sam');
+  });
+});
+
+describe('books in common', () => {
+  it('matches by ISBN when both copies have one', () => {
+    expect(booksMatch(
+      { title: 'Dune Messiah', author: 'Someone Else', isbn: '9780441172719' },
+      { title: 'Different title', author: 'Other', isbn: '0441172717' },
+    )).toBe(true);
+  });
+
+  it('matches by normalized title and author when ISBN is missing', () => {
+    expect(booksMatch(
+      { title: 'Dune (Paperback)', author: 'Frank Herbert' },
+      { title: 'Dune', author: 'Frank Herbert' },
+    )).toBe(true);
+    expect(isBookInCommon(dune, [{ title: 'Hyperion', author: 'Dan Simmons', isbn: '' }])).toBe(false);
+    expect(booksInCommon([dune, hyperion], [{ title: 'Dune', author: 'Frank Herbert', isbn: '9780441172719' }])).toEqual([dune]);
+  });
+
+  it('filters a followed shelf to books in common', () => {
+    const visible = filterFollowedBooks(
+      [dune, hyperion],
+      {
+        filter: 'in-common',
+        library: [{ title: 'Dune', author: 'Frank Herbert', isbn: '' }],
+      },
+    );
+    expect(visible.map((book) => book.title)).toEqual(['Dune']);
+  });
+});
+
+describe('refresh a followed shelf', () => {
+  beforeEach(() => {
+    localStorage.clear();
+  });
+
+  it('replaces the cached books from the latest public payload, including hidden-book omissions', async () => {
+    const storage = memoryStorage();
+    await followShareLink(SLUG, 'Ada', {
+      storage,
+      cached: { found: true, kind: 'shelf', title: 'Sci-Fi', books: [dune, hyperion] },
+      now: new Date('2026-12-24T01:00:00.000Z'),
+    });
+    const fetchShare = vi.fn().mockResolvedValue({
+      found: true,
+      kind: 'shelf',
+      title: 'Sci-Fi',
+      books: [dune],
+    });
+    const refreshed = await refreshFollowedShelf(SLUG, {
+      storage,
+      fetchShare,
+      now: new Date('2026-12-24T03:00:00.000Z'),
+    });
+    expect(fetchShare).toHaveBeenCalledWith(SLUG);
+    expect(refreshed.books.map((book) => book.title)).toEqual(['Dune']);
+    expect(refreshed.lastSyncedAt).toBe('2026-12-24T03:00:00.000Z');
+    expect(JSON.stringify(refreshed)).not.toContain('Hyperion');
+  });
+
+  it('keeps the last saved list when the link is gone', async () => {
+    const storage = memoryStorage();
+    await followShareLink(OTHER, 'Ada', {
+      storage,
+      cached: { found: true, kind: 'shelf', title: 'Sci-Fi', books: [dune] },
+    });
+    const refreshed = await refreshFollowedShelf(OTHER, {
+      storage,
+      fetchShare: async () => ({ found: false }),
+      now: new Date('2026-12-24T04:00:00.000Z'),
+    });
+    expect(refreshed.unavailable).toBe(true);
+    expect(refreshed.books).toEqual([dune]);
+  });
+});
+
+describe('borrow request tracking', () => {
+  it('remembers that a book was requested', () => {
+    const storage = memoryStorage();
+    const request = trackBorrowRequest({
+      slug: SLUG,
+      friendLabel: 'Ada',
+      title: 'Dune',
+      author: 'Frank Herbert',
+    }, { storage, now: new Date('2026-12-24T05:00:00.000Z') });
+    expect(request.status).toBe('requested');
+    expect(readFollowedShelves(storage).borrowRequests).toHaveLength(1);
+  });
+});

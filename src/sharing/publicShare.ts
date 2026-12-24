@@ -5,6 +5,8 @@ export interface PublicBook {
   title: string;
   author: string;
   coverImg: string;
+  /** Present only when a share payload already includes an ISBN. */
+  isbn?: string;
 }
 
 export interface PublicShare {
@@ -78,6 +80,12 @@ export function toPublicBooks(
   });
 }
 
+function publicIsbn(value: unknown): string {
+  if (typeof value !== 'string') return '';
+  const digits = value.replace(/[^0-9Xx]/g, '').replace(/x$/i, 'X');
+  return digits.length === 10 || digits.length === 13 ? digits : '';
+}
+
 function publicBook(value: unknown): PublicBook | null {
   if (!value || typeof value !== 'object') return null;
   if (isHiddenFromShare(value)) return null;
@@ -85,10 +93,12 @@ function publicBook(value: unknown): PublicBook | null {
   const title = typeof row.title === 'string' ? row.title.trim() : '';
   const author = typeof row.author === 'string' ? row.author.trim() : '';
   if (!title && !author) return null;
+  const isbn = publicIsbn(row.isbn);
   return {
     title: title || 'Untitled',
     author: author || 'Unknown author',
     coverImg: safeCoverUrl(typeof row.coverImg === 'string' ? row.coverImg : ''),
+    ...(isbn ? { isbn } : {}),
   };
 }
 

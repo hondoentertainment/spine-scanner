@@ -273,6 +273,9 @@ export default function HomeFeed() {
               <CalendarDays size={18} aria-hidden />
               Reading calendar
             </button>
+            <button type="button" className={layout.link} onClick={() => navigate('/friends')}>
+              Friends
+            </button>
           </div>
         ) : (
           <div className={s.shortcuts}>
@@ -284,6 +287,9 @@ export default function HomeFeed() {
             </button>
             <button type="button" className={layout.link} onClick={() => navigate('/series')}>
               Series shelf
+            </button>
+            <button type="button" className={layout.link} onClick={() => navigate('/friends')}>
+              Friends
             </button>
           </div>
         )}

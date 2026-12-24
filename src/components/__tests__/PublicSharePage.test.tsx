@@ -19,6 +19,7 @@ function renderShare(slug = 'a'.repeat(32)) {
         <Route path="/s/:slug" element={<PublicSharePage />} />
         <Route path="/home" element={<div>Home</div>} />
         <Route path="/want" element={<div>Want to Read list</div>} />
+        <Route path="/friends/:slug" element={<div>Friends shelf</div>} />
       </Routes>
     </MemoryRouter>,
   );
@@ -134,5 +135,22 @@ describe('PublicSharePage', () => {
     fetchShare.mockRejectedValue(new Error('offline'));
     renderShare();
     expect(await screen.findByRole('heading', { name: 'Could not load this link' })).toBeInTheDocument();
+  });
+
+  it('follows and unfollows the public shelf on this device', async () => {
+    fetchShare.mockResolvedValue({
+      found: true,
+      kind: 'shelf',
+      title: 'Sci-Fi',
+      books: [{ title: 'Dune', author: 'Frank Herbert', coverImg: '' }],
+    });
+    renderShare();
+    fireEvent.change(await screen.findByLabelText('Friend name'), { target: { value: 'Ada' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Follow shelf' }));
+    expect(await screen.findByRole('status')).toHaveTextContent('Following Ada.');
+    expect(screen.getByRole('link', { name: 'Open in Friends' })).toHaveAttribute('href', `/friends/${'a'.repeat(32)}`);
+    fireEvent.click(screen.getByRole('button', { name: 'Unfollow shelf' }));
+    expect(screen.getByRole('status')).toHaveTextContent('Unfollowed this shelf.');
+    expect(screen.getByRole('button', { name: 'Follow shelf' })).toBeInTheDocument();
   });
 });
