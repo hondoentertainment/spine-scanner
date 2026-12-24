@@ -4,6 +4,7 @@ import { useLocation, useNavigate } from 'react-router-dom';
 import { AlertCircle, BookMarked, ChevronRight, Cloud, Layers, Library, Scan, Sparkles } from 'lucide-react';
 import type { ManualIsbnFormHandle } from '../components/ManualIsbnForm.tsx';
 import ManualIsbnForm from '../components/ManualIsbnForm.tsx';
+import ScanShelfTag from '../components/ScanShelfTag.tsx';
 import RouteFallback from '../app/RouteFallback.tsx';
 import type { MainPath } from '../app/publicPages.ts';
 import type { PublicPage } from '../components/PublicInfoPage.tsx';
@@ -78,6 +79,7 @@ export default function ScanView({
 
   return (
       <div className={styles.scanView}>
+        <ScanShelfTag />
         <div className={styles.scanCapture}>
           <ManualIsbnForm
             ref={isbnFormRef}

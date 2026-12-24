@@ -10,6 +10,7 @@ import { shareBook } from '../utils/shareBook.ts';
 import BookCover from './BookCover.tsx';
 import { getReadingProgressPercent } from '../utils/bookState.ts';
 import { formatPhysicalLocation } from '../utils/physicalLocation.ts';
+import LocateOnShelfButton from './LocateOnShelfButton.tsx';
 import { HighlightedText, SearchMatchLines } from './SearchHighlight.tsx';
 import { formatLentSince, isOnLoan, loanBadgeText } from '../utils/loans.ts';
 import StarRating from './StarRating.tsx';
@@ -347,6 +348,7 @@ const BookCardInner: React.FC<BookCardProps> = ({ book, searchQuery = '', onClic
                 </span>
             </span>
             </button>
+            <LocateOnShelfButton book={book} />
             {/* Shelf chips */}
             <div className={s.shelfRow} onClick={(e) => e.stopPropagation()}>
                 {bookShelves.map((shelf) => (

@@ -14,6 +14,11 @@ import { useAnalyticsStore } from '../store/useAnalyticsStore.ts';
 import { useAuthStore } from '../store/useAuthStore.ts';
 import { useBookStore } from '../store/useBookStore.ts';
 import { useProfileStore } from '../store/useProfileStore.ts';
+import {
+  activeScanShelfLocation,
+  useScanShelfTagStore,
+  withActiveScanShelfLocation,
+} from '../store/useScanShelfTagStore.ts';
 import type { BookEntry } from '../types.ts';
 import { generateAmazonLink } from '../utils/amazonLink.ts';
 import { batchSummaryMessage } from '../utils/batchSession.ts';
@@ -64,8 +69,9 @@ export function useScanCapture(online: boolean) {
 
   const handlePhotoCapture = useCallback((imageDataUrl: string) => {
     const id = typeof crypto.randomUUID === 'function' ? crypto.randomUUID() : Math.random().toString(36).substring(2);
-    const newBook = createPhotoOnlyBook({ id, coverImg: imageDataUrl });
+    const newBook = withActiveScanShelfLocation(createPhotoOnlyBook({ id, coverImg: imageDataUrl }));
     addBook(newBook);
+    useScanShelfTagStore.getState().rememberBatch([newBook.id]);
     track('book_added', { method: 'photo' });
     setRecentAdd({ title: newBook.title, isbn: newBook.isbn });
     toast(`Added ${newBook.title}`, 'success', 6000, undefined, {
@@ -79,7 +85,12 @@ export function useScanCapture(online: boolean) {
 
   const handleShelfImport = useCallback((items: ShelfReviewItem[]) => {
     const current = useBookStore.getState().books;
-    const { added, skippedDuplicates } = importShelfBooks(items, current, addBook);
+    const { added, skippedDuplicates } = importShelfBooks(items, current, addBook, {
+      location: activeScanShelfLocation(),
+    });
+    if (added.length > 0) {
+      useScanShelfTagStore.getState().rememberBatch(added.map((book) => book.id), 'replace');
+    }
     if (added.length === 0) {
       toast(skippedDuplicates > 0
         ? 'Those books are already in your library.'
@@ -124,15 +135,17 @@ export function useScanCapture(online: boolean) {
     );
 
     const finishAdd = (book: BookEntry): LiveAutoAddResult => {
-      addBook(book);
-      track('book_added', { method: 'live_spine', isbn: book.isbn });
+      const placed = withActiveScanShelfLocation(book);
+      addBook(placed);
+      useScanShelfTagStore.getState().rememberBatch([placed.id]);
+      track('book_added', { method: 'live_spine', isbn: placed.isbn });
       if (batchMode) batchBooksAddedRef.current += 1;
-      setRecentAdd({ title: book.title, isbn: book.isbn });
+      setRecentAdd({ title: placed.title, isbn: placed.isbn });
       if (user && online) {
         const next = useBookStore.getState().books;
         void pushBooks(user.id, next).catch(() => toast('Cloud sync failed. Changes saved locally.', 'warning'));
       }
-      return { status: 'added', book };
+      return { status: 'added', book: placed };
     };
 
     const queueLiveIsbn = async (alreadyFailed: boolean): Promise<LiveAutoAddResult> => {
@@ -270,6 +283,7 @@ export function useScanCapture(online: boolean) {
     const book = useBookStore.getState().books.find((entry) => entry.id === bookId);
     if (!book) return;
     removeBook(bookId);
+    useScanShelfTagStore.getState().forgetBook(bookId);
     setRecentAdd((current) => (current?.isbn === book.isbn ? null : current));
     toast(`Removed ${book.title}`, 'info');
     if (user && online) {
@@ -295,17 +309,19 @@ export function useScanCapture(online: boolean) {
   }, [location.pathname, toast]);
 
   const addBookAndOpen = useCallback((newBook: BookEntry, trackMethod: string) => {
-    addBook(newBook);
-    track('book_added', { method: trackMethod, isbn: newBook.isbn });
+    const placed = withActiveScanShelfLocation(newBook);
+    addBook(placed);
+    useScanShelfTagStore.getState().rememberBatch([placed.id]);
+    track('book_added', { method: trackMethod, isbn: placed.isbn });
     if (batchMode) batchBooksAddedRef.current += 1;
-    setRecentAdd({ title: newBook.title, isbn: newBook.isbn });
-    toast(`Added ${newBook.title}`, 'success', 6000, undefined, {
+    setRecentAdd({ title: placed.title, isbn: placed.isbn });
+    toast(`Added ${placed.title}`, 'success', 6000, undefined, {
       label: 'View',
-      onClick: () => navigate(`/library?isbn=${encodeURIComponent(newBook.isbn)}`),
+      onClick: () => navigate(`/library?isbn=${encodeURIComponent(placed.isbn)}`),
     });
 
     if (user && online) {
-      void pushBooks(user.id, [...books, newBook]).catch(() => toast('Cloud sync failed. Changes saved locally.', 'warning'));
+      void pushBooks(user.id, [...books, placed]).catch(() => toast('Cloud sync failed. Changes saved locally.', 'warning'));
     }
   }, [addBook, batchMode, books, navigate, online, toast, track, user]);
 

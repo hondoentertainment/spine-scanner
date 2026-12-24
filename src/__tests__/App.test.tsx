@@ -14,6 +14,7 @@ import { DEFAULT_PREFERENCES } from '../types';
 import type { BookEntry } from '../types';
 import { uiContracts } from '../testing/uiContracts';
 import { clearOfflineScanQueue } from '../offline/scanQueueService';
+import { resetScanShelfTagStore, useScanShelfTagStore } from '../store/useScanShelfTagStore';
 
 const {
   lookupByIsbn,
@@ -67,6 +68,7 @@ vi.mock('../components/Scanner.tsx', () => ({
     onOpenPrivacy: () => void;
     onNeedManualIsbn?: () => void;
     onEditIsbn?: (isbn: string) => void;
+    onLiveAutoAdd?: (request: { title: string; author: string; isbn: string; confidence: number }) => Promise<unknown>;
     onShelfImport?: (items: Array<{
       id: string;
       title: string;
@@ -140,6 +142,19 @@ vi.mock('../components/Scanner.tsx', () => ({
         import-shelf
       </button>
       <button type="button" onClick={() => props.onShelfImport?.([])}>import-shelf-empty</button>
+      <button
+        type="button"
+        onClick={() => {
+          void props.onLiveAutoAdd?.({
+            title: 'Live Look Book',
+            author: 'Live Author',
+            isbn: '9780544003415',
+            confidence: 0.95,
+          });
+        }}
+      >
+        live-auto-add
+      </button>
     </div>
   ),
 }));
@@ -254,6 +269,7 @@ async function resetStores() {
   localStorage.clear();
   sessionStorage.clear();
   useBookStore.setState({ books: [], shelves: [] });
+  resetScanShelfTagStore();
   useAuthStore.setState({
     user: null,
     session: null,
@@ -1026,6 +1042,48 @@ describe('App', () => {
     expect(pushBooks).toHaveBeenCalled();
     fireEvent.click(screen.getByRole('button', { name: 'import-shelf' }));
     expect(await screen.findByText('Those books are already in your library.')).toBeInTheDocument();
+  });
+
+  it('tags live-look and shelf-photo batches with the active shelf location', async () => {
+    useScanShelfTagStore.getState().setLocation({
+      locationRoom: 'Study',
+      locationCase: 'Oak',
+      locationShelf: '2',
+    });
+    lookupByIsbn.mockResolvedValue({
+      isbn: '9780544003415',
+      title: 'Live Look Book',
+      authors: ['Live Author'],
+      pageCount: 120,
+      thumbnail: '',
+      source: 'open_library',
+    });
+    renderApp('/scan');
+    await screen.findByTestId('mock-scanner');
+    expect(screen.getByRole('button', { name: 'Study · Oak · Shelf 2' })).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: 'live-auto-add' }));
+    await waitFor(() => {
+      expect(useBookStore.getState().books.find((book) => book.title === 'Live Look Book')).toMatchObject({
+        locationRoom: 'Study',
+        locationCase: 'Oak',
+        locationShelf: '2',
+      });
+    });
+
+    fireEvent.click(screen.getByRole('button', { name: 'import-shelf' }));
+    await waitFor(() => {
+      expect(useBookStore.getState().books.find((book) => book.title === 'Shelf Title')).toMatchObject({
+        locationRoom: 'Study',
+        locationCase: 'Oak',
+        locationShelf: '2',
+      });
+    });
+    expect(useBookStore.getState().books.find((book) => book.title === 'Second Shelf')).toMatchObject({
+      locationRoom: 'Study',
+      locationCase: 'Oak',
+      locationShelf: '2',
+    });
   });
 
   it('opens the library from the scanner and prefills a near-miss ISBN', async () => {

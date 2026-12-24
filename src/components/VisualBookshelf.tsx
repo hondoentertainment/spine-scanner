@@ -1,4 +1,4 @@
-import { memo, useCallback, useMemo, useState } from 'react';
+import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { BookEntry, Shelf } from '../types.ts';
 import {
   bookshelfStatusLabel,
@@ -17,6 +17,8 @@ interface VisualBookshelfProps {
   shelves: Shelf[];
   selectionMode?: boolean;
   selectedIds?: string[];
+  highlightBookId?: string | null;
+  forceGroupBy?: BookshelfGroupBy;
   onActivateBookId: (id: string) => void;
 }
 
@@ -29,6 +31,7 @@ const GROUP_OPTIONS: Array<{ value: BookshelfGroupBy; label: string }> = [
 interface SpineButtonProps {
   book: BookEntry;
   selected: boolean;
+  highlighted: boolean;
   selectionMode: boolean;
   onActivateBookId: (id: string) => void;
 }
@@ -36,6 +39,7 @@ interface SpineButtonProps {
 const SpineButton = memo(function SpineButton({
   book,
   selected,
+  highlighted,
   selectionMode,
   onActivateBookId,
 }: SpineButtonProps) {
@@ -48,7 +52,10 @@ const SpineButton = memo(function SpineButton({
   return (
     <button
       type="button"
-      className={`${s.spine} ${s[`status_${book.status}`]} ${selected ? s.spineSelected : ''}`}
+      className={`${s.spine} ${s[`status_${book.status}`]} ${selected ? s.spineSelected : ''} ${highlighted ? s.spineHighlight : ''}`}
+      data-book-id={book.id}
+      data-highlighted={highlighted ? 'true' : undefined}
+      aria-current={highlighted ? 'true' : undefined}
       style={{
         height: `${metrics.heightPx}px`,
         width: `${metrics.widthPx}px`,
@@ -74,14 +81,24 @@ export default function VisualBookshelf({
   shelves,
   selectionMode = false,
   selectedIds = [],
+  highlightBookId = null,
+  forceGroupBy,
   onActivateBookId,
 }: VisualBookshelfProps) {
   const [groupBy, setGroupBy] = useState<BookshelfGroupBy>(() => loadBookshelfGroupBy());
   const selected = useMemo(() => new Set(selectedIds), [selectedIds]);
+  const shelfRef = useRef<HTMLDivElement | null>(null);
+  const activeGroupBy = forceGroupBy ?? groupBy;
+
+  useEffect(() => {
+    if (!highlightBookId) return;
+    const node = shelfRef.current?.querySelector<HTMLElement>(`[data-book-id="${CSS.escape(highlightBookId)}"]`);
+    node?.scrollIntoView?.({ block: 'center', inline: 'center', behavior: 'auto' });
+  }, [highlightBookId, books]);
 
   const groups = useMemo(
-    () => groupBooksForBookshelf(books, groupBy, shelves),
-    [books, groupBy, shelves],
+    () => groupBooksForBookshelf(books, activeGroupBy, shelves),
+    [books, activeGroupBy, shelves],
   );
 
   const changeGroupBy = useCallback((value: BookshelfGroupBy) => {
@@ -90,7 +107,7 @@ export default function VisualBookshelf({
   }, []);
 
   return (
-    <div className={`glass ${s.bookshelf}`} data-testid="visual-bookshelf">
+    <div className={`glass ${s.bookshelf}`} data-testid="visual-bookshelf" ref={shelfRef}>
       <div className={s.toolbar}>
         <span className={s.toolbarLabel}>Arrange shelves</span>
         <div className={s.groupToggle} role="group" aria-label="Bookshelf grouping">
@@ -98,8 +115,8 @@ export default function VisualBookshelf({
             <button
               key={option.value}
               type="button"
-              className={`${s.groupBtn} ${groupBy === option.value ? s.groupBtnActive : ''}`}
-              aria-pressed={groupBy === option.value}
+              className={`${s.groupBtn} ${activeGroupBy === option.value ? s.groupBtnActive : ''}`}
+              aria-pressed={activeGroupBy === option.value}
               onClick={() => changeGroupBy(option.value)}
             >
               {option.label}
@@ -141,6 +158,7 @@ export default function VisualBookshelf({
                             key={book.id}
                             book={book}
                             selected={selected.has(book.id)}
+                            highlighted={book.id === highlightBookId}
                             selectionMode={selectionMode}
                             onActivateBookId={onActivateBookId}
                           />

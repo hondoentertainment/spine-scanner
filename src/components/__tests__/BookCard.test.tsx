@@ -1,5 +1,7 @@
+import React from 'react';
 import { describe, it, expect, beforeEach } from 'vitest';
 import { render, screen, fireEvent, act } from '@testing-library/react';
+import { MemoryRouter } from 'react-router-dom';
 import BookCard from '../BookCard';
 import { ToastProvider } from '../Toast';
 import { useBookStore } from '../../store/useBookStore';
@@ -29,7 +31,11 @@ const makeShelf = (overrides: Partial<Shelf> = {}): Shelf => ({
 });
 
 const renderWithToast = (ui: React.ReactElement) =>
-  render(<ToastProvider>{ui}</ToastProvider>);
+  render(
+    <MemoryRouter>
+      <ToastProvider>{ui}</ToastProvider>
+    </MemoryRouter>,
+  );
 
 describe('BookCard', () => {
   beforeEach(() => {
@@ -260,6 +266,13 @@ describe('BookCard', () => {
     const placeholder = document.querySelector('img[data-cloth-cover="true"]');
     expect(placeholder).toBeTruthy();
     expect(decodeURIComponent(placeholder?.getAttribute('src') ?? '')).toContain('1984');
+  });
+
+  it('shows Locate on shelf for a placed book', () => {
+    const book = makeBook({ locationRoom: 'Study', locationCase: 'Oak', locationShelf: '2' });
+    useBookStore.setState({ books: [book] });
+    renderWithToast(<BookCard book={book} />);
+    expect(screen.getByRole('button', { name: 'Locate on shelf: 1984' })).toBeInTheDocument();
   });
 
 });
