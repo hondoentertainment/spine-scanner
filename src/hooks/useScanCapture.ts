@@ -7,6 +7,7 @@ import { isConnectivityError, type ScanCaptureSource } from '../offline/scanQueu
 import { photoBlobForQueue } from '../offline/scanQueuePhoto.ts';
 import { queueCapturedScan } from '../offline/scanQueueService.ts';
 import { titleAuthorExists } from '../shelf/liveAutoAdd.ts';
+import { titleSimilarity } from '../shelf/liveMatch.ts';
 import { importShelfBooks } from '../shelf/reviewImport.ts';
 import { lookupShelfByTitleAuthor } from '../shelf/shelfLookup.ts';
 import type { ShelfReviewItem } from '../shelf/types.ts';
@@ -204,6 +205,9 @@ export function useScanCapture(online: boolean) {
       try {
         const hit = await lookupShelfByTitleAuthor(title, author === 'Unknown Author' ? '' : author);
         if (hit) {
+          if (title !== 'Unknown Title' && titleSimilarity(title, hit.title) < 0.68) {
+            return { status: 'skipped' };
+          }
           title = hit.title || title;
           author = hit.author || author;
           pageCount = hit.pageCount || 0;

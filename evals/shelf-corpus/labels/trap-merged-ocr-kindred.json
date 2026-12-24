@@ -1,0 +1,24 @@
+{
+  "id": "trap-merged-ocr-kindred",
+  "bucket": "adversarial",
+  "image": "images/trap-merged-ocr-kindred.png",
+  "width": 420,
+  "height": 500,
+  "spines": [
+    {
+      "id": "trap-merged-ocr-kindred-spine-1",
+      "box": {
+        "x": 16,
+        "y": 22,
+        "width": 118,
+        "height": 452
+      },
+      "title": "Kindred",
+      "author": "Octavia E. Butler",
+      "isbn": "9780807083697",
+      "spineText": "KINDRED\nOCTAVIABUTLER",
+      "legible": true,
+      "trap": "merged-ocr"
+    }
+  ]
+}

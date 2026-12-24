@@ -1,0 +1,84 @@
+{
+  "id": "stress-diacritics",
+  "bucket": "stress",
+  "image": "images/stress-diacritics.png",
+  "width": 760,
+  "height": 500,
+  "spines": [
+    {
+      "id": "stress-diacritics-spine-1",
+      "box": {
+        "x": 16,
+        "y": 22,
+        "width": 118,
+        "height": 452
+      },
+      "title": "Les Misérables",
+      "author": "Victor Hugo",
+      "isbn": "9780451419439",
+      "spineText": "Les Misérables\nVictor Hugo",
+      "legible": true,
+      "trap": null
+    },
+    {
+      "id": "stress-diacritics-spine-2",
+      "box": {
+        "x": 140,
+        "y": 22,
+        "width": 118,
+        "height": 452
+      },
+      "title": "One Hundred Years of Solitude",
+      "author": "Gabriel García Márquez",
+      "isbn": "9780060883287",
+      "spineText": "One Hundred Years of Solitude\nGabriel García Márquez",
+      "legible": true,
+      "trap": null
+    },
+    {
+      "id": "stress-diacritics-spine-3",
+      "box": {
+        "x": 264,
+        "y": 22,
+        "width": 118,
+        "height": 452
+      },
+      "title": "The Unbearable Lightness of Being",
+      "author": "Milan Kundera",
+      "isbn": "9780061148521",
+      "spineText": "The Unbearable Lightness of Being\nMilan Kundera",
+      "legible": true,
+      "trap": null
+    },
+    {
+      "id": "stress-diacritics-spine-4",
+      "box": {
+        "x": 388,
+        "y": 22,
+        "width": 116,
+        "height": 452
+      },
+      "title": "The Name of the Rose",
+      "author": "Umberto Eco",
+      "isbn": "9780156001311",
+      "spineText": "The Name of the Rose\nUmberto Eco",
+      "legible": true,
+      "trap": null
+    },
+    {
+      "id": "stress-diacritics-spine-5",
+      "box": {
+        "x": 510,
+        "y": 22,
+        "width": 118,
+        "height": 452
+      },
+      "title": "Crime and Punishment",
+      "author": "Fyodor Dostoevsky",
+      "isbn": "9780486415871",
+      "spineText": "Crime and Punishment\nFyodor Dostoevsky",
+      "legible": true,
+      "trap": null
+    }
+  ]
+}

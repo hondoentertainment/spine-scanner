@@ -10,6 +10,9 @@ import {
   readLiveRecognition,
   recognitionKey,
 } from '../shelf/liveAutoAdd.ts';
+import { liveMatch } from '../shelf/liveMatch.ts';
+import { parseSpineText } from '../shelf/parseSpineText.ts';
+import { lookupShelfByTitleAuthor } from '../shelf/shelfLookup.ts';
 import {
   cropVideoSpineToDataUrl,
   detectLiveSpineRegions,
@@ -137,7 +140,21 @@ export function useLiveSpineLook({
           { psm: '6' },
         );
         if (cancelled || hidden()) return;
-        const recognition = readLiveRecognition(ocr.text ?? '', ocr.confidence);
+        const parsed = parseSpineText(ocr.text ?? '');
+        const hit = parsed.title !== 'Unknown Title'
+          ? await lookupShelfByTitleAuthor(
+            parsed.title,
+            parsed.author === 'Unknown Author' ? '' : parsed.author,
+          ).catch(() => null)
+          : null;
+        const matched = liveMatch(parsed, hit);
+        const recognition = {
+          ...readLiveRecognition(ocr.text ?? '', ocr.confidence),
+          title: matched.title,
+          author: matched.author,
+          isbn: matched.isbn,
+          confidence: matched.confidence,
+        };
         const attemptedAt = Date.now();
         const updated = tracksRef.current.map((track) => (
           track.trackId === candidate.trackId
@@ -148,6 +165,7 @@ export function useLiveSpineLook({
 
         const ready = updated.find((track) => track.trackId === candidate.trackId);
         if (!ready || !isReadyToAutoAdd(ready) || addBusyRef.current) return;
+        if (!matched.catalogConfirmed) return;
         const key = recognitionKey(ready);
         if (!key || guardRef.current.has(key)) {
           publish(updated.map((track) => (

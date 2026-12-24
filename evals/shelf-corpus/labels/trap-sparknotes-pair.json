@@ -1,0 +1,39 @@
+{
+  "id": "trap-sparknotes-pair",
+  "bucket": "adversarial",
+  "image": "images/trap-sparknotes-pair.png",
+  "width": 480,
+  "height": 500,
+  "spines": [
+    {
+      "id": "trap-sparknotes-pair-spine-1",
+      "box": {
+        "x": 16,
+        "y": 22,
+        "width": 118,
+        "height": 452
+      },
+      "title": "The Great Gatsby",
+      "author": "F. Scott Fitzgerald",
+      "isbn": "9780743273565",
+      "spineText": "THE GREAT GATSBY\nF SCOTT FITZGERALD",
+      "legible": true,
+      "trap": "companion"
+    },
+    {
+      "id": "trap-sparknotes-pair-spine-2",
+      "box": {
+        "x": 140,
+        "y": 22,
+        "width": 118,
+        "height": 452
+      },
+      "title": "Brave New World",
+      "author": "Aldous Huxley",
+      "isbn": "9780060850524",
+      "spineText": "BRAVE NEW WORLD\nALDOUS HUXLEY",
+      "legible": true,
+      "trap": "companion"
+    }
+  ]
+}

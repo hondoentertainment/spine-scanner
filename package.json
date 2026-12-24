@@ -23,6 +23,8 @@
     "bench:scan": "vitest run --config vitest.bench.config.ts",
     "test:all": "vitest run && cross-env RUN_OCR_INTEGRATION=1 vitest run",
     "benchmark:scan": "tsx scripts/benchmark-scan.ts",
+    "eval:shelf": "tsx scripts/eval-shelf.ts",
+    "generate-shelf-corpus": "node scripts/generate-shelf-corpus.mjs",
     "generate-ocr-fixture": "node scripts/generate-ocr-fixture.mjs",
     "test:e2e": "node scripts/generate-ocr-fixture.mjs && cross-env VITE_E2E_HOOKS=true npm run build && playwright test --project=chromium --project=mobile-chrome-pixel-7 --project=mobile-safari-iphone-14 --project=mobile-chrome-galaxy-s9",
     "test:e2e:release": "node scripts/generate-ocr-fixture.mjs && cross-env VITE_E2E_HOOKS=true npm run build && playwright test e2e/app.spec.ts e2e/recent-features.spec.ts e2e/a11y.spec.ts e2e/google-sign-in.spec.ts e2e/ux-round.spec.ts --project=chromium --workers=1",

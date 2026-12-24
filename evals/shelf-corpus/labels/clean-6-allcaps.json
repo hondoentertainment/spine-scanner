@@ -1,0 +1,99 @@
+{
+  "id": "clean-6-allcaps",
+  "bucket": "clean",
+  "image": "images/clean-6-allcaps.png",
+  "width": 720,
+  "height": 500,
+  "spines": [
+    {
+      "id": "clean-6-allcaps-spine-1",
+      "box": {
+        "x": 16,
+        "y": 22,
+        "width": 100,
+        "height": 452
+      },
+      "title": "Brave New World",
+      "author": "Aldous Huxley",
+      "isbn": "9780060850524",
+      "spineText": "BRAVE NEW WORLD\nALDOUS HUXLEY",
+      "legible": true,
+      "trap": null
+    },
+    {
+      "id": "clean-6-allcaps-spine-2",
+      "box": {
+        "x": 122,
+        "y": 22,
+        "width": 92,
+        "height": 452
+      },
+      "title": "The Great Gatsby",
+      "author": "F. Scott Fitzgerald",
+      "isbn": "9780743273565",
+      "spineText": "THE GREAT GATSBY\nF. SCOTT FITZGERALD",
+      "legible": true,
+      "trap": null
+    },
+    {
+      "id": "clean-6-allcaps-spine-3",
+      "box": {
+        "x": 220,
+        "y": 22,
+        "width": 111,
+        "height": 452
+      },
+      "title": "Pride and Prejudice",
+      "author": "Jane Austen",
+      "isbn": "9780141439518",
+      "spineText": "PRIDE AND PREJUDICE\nJANE AUSTEN",
+      "legible": true,
+      "trap": null
+    },
+    {
+      "id": "clean-6-allcaps-spine-4",
+      "box": {
+        "x": 337,
+        "y": 22,
+        "width": 118,
+        "height": 452
+      },
+      "title": "The Hobbit",
+      "author": "J.R.R. Tolkien",
+      "isbn": "9780547928227",
+      "spineText": "THE HOBBIT\nJ.R.R. TOLKIEN",
+      "legible": true,
+      "trap": null
+    },
+    {
+      "id": "clean-6-allcaps-spine-5",
+      "box": {
+        "x": 461,
+        "y": 22,
+        "width": 94,
+        "height": 452
+      },
+      "title": "Neuromancer",
+      "author": "William Gibson",
+      "isbn": "9780441569595",
+      "spineText": "NEUROMANCER\nWILLIAM GIBSON",
+      "legible": true,
+      "trap": null
+    },
+    {
+      "id": "clean-6-allcaps-spine-6",
+      "box": {
+        "x": 561,
+        "y": 22,
+        "width": 89,
+        "height": 452
+      },
+      "title": "Foundation",
+      "author": "Isaac Asimov",
+      "isbn": "9780553293357",
+      "spineText": "FOUNDATION\nISAAC ASIMOV",
+      "legible": true,
+      "trap": null
+    }
+  ]
+}

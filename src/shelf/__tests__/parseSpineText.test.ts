@@ -22,4 +22,17 @@ describe('parseSpineText', () => {
     expect(parsed.author).toBe('Unknown Author');
     expect(parsed.isbn).toBeNull();
   });
+
+  it('splits an all-caps author and title on one spine line', () => {
+    const parsed = parseSpineText('FRANK HERBERT DUNE');
+    expect(parsed.title.toLowerCase()).toBe('dune');
+    expect(parsed.author.toLowerCase()).toContain('frank');
+  });
+
+  it('repairs a fused author token', () => {
+    const parsed = parseSpineText('OCTAVIABUTLER\nKINDRED');
+    expect(parsed.title.toLowerCase()).toBe('kindred');
+    expect(parsed.author.toLowerCase()).toContain('octavia');
+    expect(parsed.author.toLowerCase()).toContain('butler');
+  });
 });
