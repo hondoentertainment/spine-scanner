@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import type { RefObject } from 'react';
 import { extractIsbnCandidates } from '../utils/ocr.ts';
 import { isValidIsbn } from '../utils/isbnValidation.ts';
@@ -10,6 +10,7 @@ import {
   readLiveRecognition,
   recognitionKey,
 } from '../shelf/liveAutoAdd.ts';
+import { LiveSessionSkip } from '../shelf/liveSession.ts';
 import {
   cropVideoSpineToDataUrl,
   detectLiveSpineRegions,
@@ -29,6 +30,7 @@ export interface LiveAutoAddCandidate {
   isbn: string;
   confidence: number;
   previewUrl: string;
+  recognitionKey: string;
 }
 
 interface UseLiveSpineLookOptions {
@@ -58,6 +60,8 @@ export function useLiveSpineLook({
 }: UseLiveSpineLookOptions): {
   tracks: LiveSpineTrack[];
   sourceSize: { width: number; height: number } | null;
+  skipLiveTrack: (track: Pick<LiveSpineTrack, 'trackId' | 'recognitionKey' | 'isbn' | 'title' | 'author'>) => void;
+  markLiveTrackAdded: (trackId: string, bookId: string) => void;
 } {
   const [tracks, setTracks] = useState<LiveSpineTrack[]>([]);
   const [sourceSize, setSourceSize] = useState<{ width: number; height: number } | null>(null);
@@ -65,6 +69,7 @@ export function useLiveSpineLook({
   const nextTrackNumber = useRef(0);
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const guardRef = useRef(new LiveAddGuard());
+  const skipRef = useRef(new LiveSessionSkip());
   const ocrBusyRef = useRef(false);
   const addBusyRef = useRef(false);
   const onAutoAddRef = useRef(onAutoAdd);
@@ -75,12 +80,41 @@ export function useLiveSpineLook({
   useEffect(() => { runOcrRef.current = runOcr; }, [runOcr]);
   useEffect(() => { pausedRef.current = paused; }, [paused]);
 
+  const publish = useCallback((next: LiveSpineTrack[]) => {
+    const flagged = skipRef.current.apply(next);
+    tracksRef.current = flagged;
+    setTracks(flagged);
+  }, []);
+
+  const skipLiveTrack = useCallback((
+    track: Pick<LiveSpineTrack, 'trackId' | 'recognitionKey' | 'isbn' | 'title' | 'author'>,
+  ) => {
+    const current = tracksRef.current.find((entry) => entry.trackId === track.trackId);
+    skipRef.current.skip(current ?? track);
+    publish(tracksRef.current.map((entry) => (
+      entry.trackId === track.trackId || skipRef.current.has(entry)
+        ? { ...entry, added: false, skippedSession: true, addedBookId: '' }
+        : entry
+    )));
+  }, [publish]);
+
+  const markLiveTrackAdded = useCallback((trackId: string, bookId: string) => {
+    const track = tracksRef.current.find((entry) => entry.trackId === trackId);
+    if (track) skipRef.current.release(track);
+    publish(tracksRef.current.map((entry) => (
+      entry.trackId === trackId
+        ? { ...entry, added: true, skippedSession: false, skippedDuplicate: false, addedBookId: bookId }
+        : entry
+    )));
+  }, [publish]);
+
   useEffect(() => {
     const stopLook = () => {
       tracksRef.current = [];
       setTracks([]);
       setSourceSize(null);
       guardRef.current.clear();
+      skipRef.current.clear();
       ocrBusyRef.current = false;
       addBusyRef.current = false;
     };
@@ -95,11 +129,6 @@ export function useLiveSpineLook({
     canvasRef.current = canvas;
 
     const hidden = () => typeof document !== 'undefined' && document.visibilityState === 'hidden';
-
-    const publish = (next: LiveSpineTrack[]) => {
-      tracksRef.current = next;
-      setTracks(next);
-    };
 
     const detectTick = () => {
       if (cancelled || hidden() || pausedRef.current) return;
@@ -141,13 +170,14 @@ export function useLiveSpineLook({
         const attemptedAt = Date.now();
         const updated = tracksRef.current.map((track) => (
           track.trackId === candidate.trackId
-            ? { ...applyLiveRecognition(track, recognition), lastOcrAt: attemptedAt }
+            ? { ...applyLiveRecognition(track, recognition), lastOcrAt: attemptedAt, previewUrl: crop }
             : track
         ));
         publish(updated);
 
         const ready = updated.find((track) => track.trackId === candidate.trackId);
         if (!ready || !isReadyToAutoAdd(ready) || addBusyRef.current) return;
+        if (skipRef.current.has(ready)) return;
         const key = recognitionKey(ready);
         if (!key || guardRef.current.has(key)) {
           publish(updated.map((track) => (
@@ -166,6 +196,7 @@ export function useLiveSpineLook({
             isbn: ready.isbn,
             confidence: ready.readConfidence,
             previewUrl: crop,
+            recognitionKey: ready.recognitionKey,
           });
           if (cancelled) return;
           guardRef.current.mark(key);
@@ -208,7 +239,7 @@ export function useLiveSpineLook({
       document.removeEventListener('visibilitychange', onVisibility);
       stopLook();
     };
-  }, [cameraError, cameraReady, enabled, videoRef]);
+  }, [cameraError, cameraReady, enabled, publish, videoRef]);
 
-  return { tracks, sourceSize };
+  return { tracks, sourceSize, skipLiveTrack, markLiveTrackAdded };
 }

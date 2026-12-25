@@ -7,6 +7,7 @@ import { isConnectivityError, type ScanCaptureSource } from '../offline/scanQueu
 import { photoBlobForQueue } from '../offline/scanQueuePhoto.ts';
 import { queueCapturedScan } from '../offline/scanQueueService.ts';
 import { titleAuthorExists } from '../shelf/liveAutoAdd.ts';
+import { bookFromConfirmedLiveMatch, libraryForLiveAdd } from '../shelf/liveMatchImport.ts';
 import { importShelfBooks } from '../shelf/reviewImport.ts';
 import { lookupShelfByTitleAuthor } from '../shelf/shelfLookup.ts';
 import type { ShelfReviewItem } from '../shelf/types.ts';
@@ -38,6 +39,13 @@ export type LiveAutoAddRequest = {
   isbn: string;
   confidence: number;
   previewUrl?: string;
+  /** Reader picked this catalog match. Store it without searching again. */
+  confirmedMatch?: boolean;
+  pageCount?: number;
+  coverImg?: string;
+  metadataSource?: BookEntry['metadataSource'];
+  /** Keep this library entry until the replacement is stored. */
+  replaceBookId?: string;
 };
 
 export type LiveAutoAddResult =
@@ -104,7 +112,7 @@ export function useScanCapture(online: boolean) {
   }, [addBook, navigate, online, toast, track, user]);
 
   const handleLiveAutoAdd = useCallback(async (request: LiveAutoAddRequest): Promise<LiveAutoAddResult> => {
-    const current = useBookStore.getState().books;
+    const current = libraryForLiveAdd(useBookStore.getState().books, request.replaceBookId);
     const rawIsbn = request.isbn.replace(/[^0-9Xx]/g, '').replace(/x$/i, 'X');
     const validIsbn = (rawIsbn.length === 10 || rawIsbn.length === 13) && isValidIsbn(rawIsbn)
       ? normalizeToIsbn13(rawIsbn)
@@ -125,6 +133,7 @@ export function useScanCapture(online: boolean) {
 
     const finishAdd = (book: BookEntry): LiveAutoAddResult => {
       addBook(book);
+      if (request.replaceBookId) removeBook(request.replaceBookId);
       track('book_added', { method: 'live_spine', isbn: book.isbn });
       if (batchMode) batchBooksAddedRef.current += 1;
       setRecentAdd({ title: book.title, isbn: book.isbn });
@@ -134,6 +143,16 @@ export function useScanCapture(online: boolean) {
       }
       return { status: 'added', book };
     };
+
+    if (request.confirmedMatch) {
+      const confirmed = bookFromConfirmedLiveMatch(request, createId());
+      if (!confirmed) return { status: 'skipped' };
+      if (confirmed.isbn && !confirmed.isPhotoOnly && isbnExistsInLibrary(confirmed.isbn, current)) {
+        toast('Already in your library. Keep scanning.', 'info');
+        return { status: 'duplicate' };
+      }
+      return finishAdd(confirmed);
+    }
 
     const queueLiveIsbn = async (alreadyFailed: boolean): Promise<LiveAutoAddResult> => {
       const photo = await photoBlobForQueue(request.previewUrl).catch(() => undefined);
@@ -164,7 +183,7 @@ export function useScanCapture(online: boolean) {
         const metadata = await lookupByIsbn(validIsbn);
         if (metadata) {
           const storedIsbn = normalizeToIsbn13(metadata.isbn);
-          if (isbnExistsInLibrary(storedIsbn, useBookStore.getState().books)) {
+          if (isbnExistsInLibrary(storedIsbn, libraryForLiveAdd(useBookStore.getState().books, request.replaceBookId))) {
             toast('Already in your library. Keep scanning.', 'info');
             return { status: 'duplicate' };
           }
@@ -212,7 +231,7 @@ export function useScanCapture(online: boolean) {
           const hitIsbn = hit.isbn.replace(/[^0-9Xx]/g, '');
           if ((hitIsbn.length === 10 || hitIsbn.length === 13) && isValidIsbn(hitIsbn)) {
             isbn = normalizeToIsbn13(hitIsbn);
-            if (isbnExistsInLibrary(isbn, useBookStore.getState().books)) {
+            if (isbnExistsInLibrary(isbn, libraryForLiveAdd(useBookStore.getState().books, request.replaceBookId))) {
               toast('Already in your library. Keep scanning.', 'info');
               return { status: 'duplicate' };
             }
@@ -264,7 +283,7 @@ export function useScanCapture(online: boolean) {
       reviewReason: 'Live spine had no confirmed ISBN. Add details when you can.',
       metadataSource: 'manual',
     });
-  }, [addBook, batchMode, lookupByIsbn, online, takeLookupMiss, toast, track, user]);
+  }, [addBook, batchMode, lookupByIsbn, online, removeBook, takeLookupMiss, toast, track, user]);
 
   const handleUndoLiveAdd = useCallback((bookId: string) => {
     const book = useBookStore.getState().books.find((entry) => entry.id === bookId);
