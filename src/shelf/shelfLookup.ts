@@ -1,5 +1,8 @@
-import { fetchBookMetadata, type BookMetadata } from '../hooks/useBookLookup.ts';
+import { fetchBookMetadata, type IsbnLookupResult } from '../../packages/shared/src/fetchBookMetadata.ts';
+import { pickBestCatalogHit } from './liveMatch.ts';
 import type { ShelfMetadataHit } from './types.ts';
+
+type BookMetadata = IsbnLookupResult;
 
 const UNKNOWN_TITLE = 'unknown title';
 const UNKNOWN_AUTHOR = 'unknown author';
@@ -37,49 +40,31 @@ const lookupGoogleByText = async (
   title: string,
   author: string,
   fetchImpl: typeof fetch,
-): Promise<ShelfMetadataHit | null> => {
+): Promise<ShelfMetadataHit[]> => {
   const query = author
     ? `intitle:${JSON.stringify(title)} inauthor:${JSON.stringify(author)}`
     : `intitle:${JSON.stringify(title)}`;
   const response = await fetchImpl(
-    `https://www.googleapis.com/books/v1/volumes?q=${encodeURIComponent(query)}&maxResults=1`,
+    `https://www.googleapis.com/books/v1/volumes?q=${encodeURIComponent(query)}&maxResults=8`,
   );
-  if (!response.ok) return null;
+  if (!response.ok) return [];
   const data = await response.json() as {
-    items?: Array<{
-      volumeInfo?: {
-        title?: string;
-        authors?: string[];
-        pageCount?: number;
-        imageLinks?: { thumbnail?: string };
-        industryIdentifiers?: Array<{ type?: string; identifier?: string }>;
-      };
-    }>;
+    items?: Array<{ volumeInfo?: GoogleVolumeInfo }>;
   };
-  const info = data.items?.[0]?.volumeInfo;
-  if (!info?.title) return null;
-  const identifiers = info.industryIdentifiers ?? [];
-  const isbn13 = identifiers.find((id) => id.type === 'ISBN_13')?.identifier ?? '';
-  const isbn10 = identifiers.find((id) => id.type === 'ISBN_10')?.identifier ?? '';
-  return {
-    title: info.title,
-    author: info.authors?.filter(Boolean).join(', ') || 'Unknown Author',
-    pageCount: info.pageCount || 0,
-    thumbnail: info.imageLinks?.thumbnail || '',
-    isbn: (isbn13 || isbn10 || '').replace(/[^0-9Xx]/g, ''),
-    source: 'google_books',
-  };
+  return (data.items ?? [])
+    .map((item) => hitFromGoogleInfo(item.volumeInfo))
+    .filter((hit): hit is ShelfMetadataHit => hit !== null);
 };
 
 const lookupOpenLibraryByText = async (
   title: string,
   author: string,
   fetchImpl: typeof fetch,
-): Promise<ShelfMetadataHit | null> => {
-  const params = new URLSearchParams({ title, limit: '1' });
+): Promise<ShelfMetadataHit[]> => {
+  const params = new URLSearchParams({ title, limit: '8' });
   if (author) params.set('author', author);
   const response = await fetchImpl(`https://openlibrary.org/search.json?${params.toString()}`);
-  if (!response.ok) return null;
+  if (!response.ok) return [];
   const data = await response.json() as {
     docs?: Array<{
       title?: string;
@@ -89,16 +74,9 @@ const lookupOpenLibraryByText = async (
       isbn?: string[];
     }>;
   };
-  const doc = data.docs?.find((entry) => entry.title);
-  if (!doc?.title) return null;
-  return {
-    title: doc.title,
-    author: doc.author_name?.filter(Boolean).join(', ') || 'Unknown Author',
-    pageCount: doc.number_of_pages_median || 0,
-    thumbnail: doc.cover_i ? `https://covers.openlibrary.org/b/id/${doc.cover_i}-M.jpg` : '',
-    isbn: pickIsbn(doc.isbn),
-    source: 'open_library',
-  };
+  return (data.docs ?? [])
+    .map((doc) => hitFromOpenLibraryDoc(doc))
+    .filter((hit): hit is ShelfMetadataHit => hit !== null);
 };
 
 /**
@@ -117,10 +95,16 @@ export async function lookupShelfByTitleAuthor(
   const authorQuery = cleanAuthor && cleanAuthor.toLowerCase() !== UNKNOWN_AUTHOR ? cleanAuthor : '';
 
   const [google, openLibrary] = await Promise.all([
-    lookupGoogleByText(cleanTitle, authorQuery, fetchImpl).catch(() => null),
-    lookupOpenLibraryByText(cleanTitle, authorQuery, fetchImpl).catch(() => null),
+    lookupGoogleByText(cleanTitle, authorQuery, fetchImpl).catch(() => [] as ShelfMetadataHit[]),
+    lookupOpenLibraryByText(cleanTitle, authorQuery, fetchImpl).catch(() => [] as ShelfMetadataHit[]),
   ]);
-  return google ?? openLibrary;
+  const parsed = {
+    title: cleanTitle,
+    author: authorQuery || 'Unknown Author',
+    isbn: null,
+    confidence: 0.6,
+  };
+  return pickBestCatalogHit(parsed, [...google, ...openLibrary]);
 }
 
 type GoogleVolumeInfo = {

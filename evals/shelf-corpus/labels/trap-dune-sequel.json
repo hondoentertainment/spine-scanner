@@ -1,0 +1,39 @@
+{
+  "id": "trap-dune-sequel",
+  "bucket": "adversarial",
+  "image": "images/trap-dune-sequel.png",
+  "width": 420,
+  "height": 500,
+  "spines": [
+    {
+      "id": "trap-dune-sequel-spine-1",
+      "box": {
+        "x": 16,
+        "y": 22,
+        "width": 118,
+        "height": 452
+      },
+      "title": "Dune",
+      "author": "Frank Herbert",
+      "isbn": "9780441172719",
+      "spineText": "DUNE\nFRANK HERBERT",
+      "legible": true,
+      "trap": "subset"
+    },
+    {
+      "id": "trap-dune-sequel-spine-2",
+      "box": {
+        "x": 140,
+        "y": 22,
+        "width": 118,
+        "height": 452
+      },
+      "title": "Dune Messiah",
+      "author": "Frank Herbert",
+      "isbn": "9780593098233",
+      "spineText": "DUNE MESSIAH\nFRANK HERBERT",
+      "legible": true,
+      "trap": "sequel"
+    }
+  ]
+}

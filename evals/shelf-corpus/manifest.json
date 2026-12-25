@@ -1,0 +1,203 @@
+{
+  "version": 1,
+  "generatedBy": "scripts/generate-shelf-corpus.mjs",
+  "caseCount": 28,
+  "cases": [
+    {
+      "id": "clean-4-mixed",
+      "bucket": "clean",
+      "image": "images/clean-4-mixed.png",
+      "labels": "labels/clean-4-mixed.json",
+      "spineCount": 4
+    },
+    {
+      "id": "clean-6-allcaps",
+      "bucket": "clean",
+      "image": "images/clean-6-allcaps.png",
+      "labels": "labels/clean-6-allcaps.json",
+      "spineCount": 6
+    },
+    {
+      "id": "clean-8-mixed",
+      "bucket": "clean",
+      "image": "images/clean-8-mixed.png",
+      "labels": "labels/clean-8-mixed.json",
+      "spineCount": 8
+    },
+    {
+      "id": "clean-10-varied",
+      "bucket": "clean",
+      "image": "images/clean-10-varied.png",
+      "labels": "labels/clean-10-varied.json",
+      "spineCount": 10
+    },
+    {
+      "id": "clean-12-colors",
+      "bucket": "clean",
+      "image": "images/clean-12-colors.png",
+      "labels": "labels/clean-12-colors.json",
+      "spineCount": 12
+    },
+    {
+      "id": "clean-15-row",
+      "bucket": "clean",
+      "image": "images/clean-15-row.png",
+      "labels": "labels/clean-15-row.json",
+      "spineCount": 15
+    },
+    {
+      "id": "clean-5-allcaps",
+      "bucket": "clean",
+      "image": "images/clean-5-allcaps.png",
+      "labels": "labels/clean-5-allcaps.json",
+      "spineCount": 5
+    },
+    {
+      "id": "clean-7-mixed-authors",
+      "bucket": "clean",
+      "image": "images/clean-7-mixed-authors.png",
+      "labels": "labels/clean-7-mixed-authors.json",
+      "spineCount": 7
+    },
+    {
+      "id": "stress-tilt-pos-11",
+      "bucket": "stress",
+      "image": "images/stress-tilt-pos-11.png",
+      "labels": "labels/stress-tilt-pos-11.json",
+      "spineCount": 6
+    },
+    {
+      "id": "stress-tilt-neg-12",
+      "bucket": "stress",
+      "image": "images/stress-tilt-neg-12.png",
+      "labels": "labels/stress-tilt-neg-12.json",
+      "spineCount": 6
+    },
+    {
+      "id": "stress-same-color",
+      "bucket": "stress",
+      "image": "images/stress-same-color.png",
+      "labels": "labels/stress-same-color.json",
+      "spineCount": 6
+    },
+    {
+      "id": "stress-horizontal-stack",
+      "bucket": "stress",
+      "image": "images/stress-horizontal-stack.png",
+      "labels": "labels/stress-horizontal-stack.json",
+      "spineCount": 4
+    },
+    {
+      "id": "stress-low-light",
+      "bucket": "stress",
+      "image": "images/stress-low-light.png",
+      "labels": "labels/stress-low-light.json",
+      "spineCount": 6
+    },
+    {
+      "id": "stress-glare",
+      "bucket": "stress",
+      "image": "images/stress-glare.png",
+      "labels": "labels/stress-glare.json",
+      "spineCount": 6
+    },
+    {
+      "id": "stress-occlusion",
+      "bucket": "stress",
+      "image": "images/stress-occlusion.png",
+      "labels": "labels/stress-occlusion.json",
+      "spineCount": 6
+    },
+    {
+      "id": "stress-dense-22",
+      "bucket": "stress",
+      "image": "images/stress-dense-22.png",
+      "labels": "labels/stress-dense-22.json",
+      "spineCount": 22
+    },
+    {
+      "id": "stress-rotate-90",
+      "bucket": "stress",
+      "image": "images/stress-rotate-90.png",
+      "labels": "labels/stress-rotate-90.json",
+      "spineCount": 6
+    },
+    {
+      "id": "stress-rotate-270",
+      "bucket": "stress",
+      "image": "images/stress-rotate-270.png",
+      "labels": "labels/stress-rotate-270.json",
+      "spineCount": 6
+    },
+    {
+      "id": "stress-diacritics",
+      "bucket": "stress",
+      "image": "images/stress-diacritics.png",
+      "labels": "labels/stress-diacritics.json",
+      "spineCount": 5
+    },
+    {
+      "id": "stress-leaning-mixed",
+      "bucket": "stress",
+      "image": "images/stress-leaning-mixed.png",
+      "labels": "labels/stress-leaning-mixed.json",
+      "spineCount": 6
+    },
+    {
+      "id": "trap-dune-companion",
+      "bucket": "adversarial",
+      "image": "images/trap-dune-companion.png",
+      "labels": "labels/trap-dune-companion.json",
+      "spineCount": 1
+    },
+    {
+      "id": "trap-dune-sequel",
+      "bucket": "adversarial",
+      "image": "images/trap-dune-sequel.png",
+      "labels": "labels/trap-dune-sequel.json",
+      "spineCount": 2
+    },
+    {
+      "id": "trap-brave-new-world",
+      "bucket": "adversarial",
+      "image": "images/trap-brave-new-world.png",
+      "labels": "labels/trap-brave-new-world.json",
+      "spineCount": 1
+    },
+    {
+      "id": "trap-great-gatsby",
+      "bucket": "adversarial",
+      "image": "images/trap-great-gatsby.png",
+      "labels": "labels/trap-great-gatsby.json",
+      "spineCount": 1
+    },
+    {
+      "id": "trap-merged-ocr-kindred",
+      "bucket": "adversarial",
+      "image": "images/trap-merged-ocr-kindred.png",
+      "labels": "labels/trap-merged-ocr-kindred.json",
+      "spineCount": 1
+    },
+    {
+      "id": "trap-clutter-plants-bookends",
+      "bucket": "adversarial",
+      "image": "images/trap-clutter-plants-bookends.png",
+      "labels": "labels/trap-clutter-plants-bookends.json",
+      "spineCount": 4
+    },
+    {
+      "id": "trap-sparknotes-pair",
+      "bucket": "adversarial",
+      "image": "images/trap-sparknotes-pair.png",
+      "labels": "labels/trap-sparknotes-pair.json",
+      "spineCount": 2
+    },
+    {
+      "id": "trap-subset-foundation",
+      "bucket": "adversarial",
+      "image": "images/trap-subset-foundation.png",
+      "labels": "labels/trap-subset-foundation.json",
+      "spineCount": 2
+    }
+  ]
+}

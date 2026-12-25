@@ -22,4 +22,33 @@ describe('parseSpineText', () => {
     expect(parsed.author).toBe('Unknown Author');
     expect(parsed.isbn).toBeNull();
   });
+
+  it('splits an all-caps author and title on one spine line', () => {
+    const parsed = parseSpineText('FRANK HERBERT DUNE');
+    expect(parsed.title.toLowerCase()).toBe('dune');
+    expect(parsed.author.toLowerCase()).toContain('frank');
+  });
+
+  it('repairs a fused author token', () => {
+    const parsed = parseSpineText('OCTAVIABUTLER\nKINDRED');
+    expect(parsed.title.toLowerCase()).toBe('kindred');
+    expect(parsed.author.toLowerCase()).toContain('octavia');
+    expect(parsed.author.toLowerCase()).toContain('butler');
+  });
+
+  it('does not rewrite a single-word title that starts with a first name', () => {
+    expect(parseSpineText('FOUNDATION\nISAAC ASIMOV')).toMatchObject({
+      title: 'FOUNDATION',
+      author: 'ISAAC ASIMOV',
+    });
+    expect(parseSpineText('Frankenstein').title).toBe('Frankenstein');
+  });
+
+  it('keeps a multiword title-only line intact', () => {
+    expect(parseSpineText('Brave New World')).toMatchObject({
+      title: 'Brave New World',
+      author: 'Unknown Author',
+    });
+    expect(parseSpineText('To Kill a Mockingbird').title).toBe('To Kill a Mockingbird');
+  });
 });

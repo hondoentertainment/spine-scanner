@@ -1,0 +1,114 @@
+{
+  "id": "clean-7-mixed-authors",
+  "bucket": "clean",
+  "image": "images/clean-7-mixed-authors.png",
+  "width": 720,
+  "height": 500,
+  "spines": [
+    {
+      "id": "clean-7-mixed-authors-spine-1",
+      "box": {
+        "x": 16,
+        "y": 22,
+        "width": 89,
+        "height": 452
+      },
+      "title": "The Dispossessed",
+      "author": "Ursula K. Le Guin",
+      "isbn": "9780061054884",
+      "spineText": "The Dispossessed\nUrsula K. Le Guin",
+      "legible": true,
+      "trap": null
+    },
+    {
+      "id": "clean-7-mixed-authors-spine-2",
+      "box": {
+        "x": 111,
+        "y": 22,
+        "width": 95,
+        "height": 452
+      },
+      "title": "The Handmaid's Tale",
+      "author": "Margaret Atwood",
+      "isbn": "9780385490818",
+      "spineText": "The Handmaid's Tale\nMargaret Atwood",
+      "legible": true,
+      "trap": null
+    },
+    {
+      "id": "clean-7-mixed-authors-spine-3",
+      "box": {
+        "x": 212,
+        "y": 22,
+        "width": 93,
+        "height": 452
+      },
+      "title": "Slaughterhouse-Five",
+      "author": "Kurt Vonnegut",
+      "isbn": "9780385333849",
+      "spineText": "Slaughterhouse-Five\nKurt Vonnegut",
+      "legible": true,
+      "trap": null
+    },
+    {
+      "id": "clean-7-mixed-authors-spine-4",
+      "box": {
+        "x": 311,
+        "y": 22,
+        "width": 82,
+        "height": 452
+      },
+      "title": "Song of Solomon",
+      "author": "Toni Morrison",
+      "isbn": "9781400033423",
+      "spineText": "Song of Solomon\nToni Morrison",
+      "legible": true,
+      "trap": null
+    },
+    {
+      "id": "clean-7-mixed-authors-spine-5",
+      "box": {
+        "x": 399,
+        "y": 22,
+        "width": 102,
+        "height": 452
+      },
+      "title": "Crime and Punishment",
+      "author": "Fyodor Dostoevsky",
+      "isbn": "9780486415871",
+      "spineText": "Crime and Punishment\nFyodor Dostoevsky",
+      "legible": true,
+      "trap": null
+    },
+    {
+      "id": "clean-7-mixed-authors-spine-6",
+      "box": {
+        "x": 507,
+        "y": 22,
+        "width": 93,
+        "height": 452
+      },
+      "title": "Anna Karenina",
+      "author": "Leo Tolstoy",
+      "isbn": "9780143035008",
+      "spineText": "Anna Karenina\nLeo Tolstoy",
+      "legible": true,
+      "trap": null
+    },
+    {
+      "id": "clean-7-mixed-authors-spine-7",
+      "box": {
+        "x": 606,
+        "y": 22,
+        "width": 90,
+        "height": 452
+      },
+      "title": "The Name of the Rose",
+      "author": "Umberto Eco",
+      "isbn": "9780156001311",
+      "spineText": "The Name of the Rose\nUmberto Eco",
+      "legible": true,
+      "trap": null
+    }
+  ]
+}

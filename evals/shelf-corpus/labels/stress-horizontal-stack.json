@@ -1,0 +1,69 @@
+{
+  "id": "stress-horizontal-stack",
+  "bucket": "stress",
+  "image": "images/stress-horizontal-stack.png",
+  "width": 700,
+  "height": 380,
+  "spines": [
+    {
+      "id": "stress-horizontal-stack-spine-1",
+      "box": {
+        "x": 80,
+        "y": 36,
+        "width": 520,
+        "height": 70
+      },
+      "title": "The Hobbit",
+      "author": "J.R.R. Tolkien",
+      "isbn": "9780547928227",
+      "spineText": "The Hobbit\nJ.R.R. Tolkien",
+      "legible": true,
+      "trap": null
+    },
+    {
+      "id": "stress-horizontal-stack-spine-2",
+      "box": {
+        "x": 80,
+        "y": 114,
+        "width": 520,
+        "height": 70
+      },
+      "title": "Pride and Prejudice",
+      "author": "Jane Austen",
+      "isbn": "9780141439518",
+      "spineText": "Pride and Prejudice\nJane Austen",
+      "legible": true,
+      "trap": null
+    },
+    {
+      "id": "stress-horizontal-stack-spine-3",
+      "box": {
+        "x": 80,
+        "y": 192,
+        "width": 520,
+        "height": 70
+      },
+      "title": "Foundation",
+      "author": "Isaac Asimov",
+      "isbn": "9780553293357",
+      "spineText": "Foundation\nIsaac Asimov",
+      "legible": true,
+      "trap": null
+    },
+    {
+      "id": "stress-horizontal-stack-spine-4",
+      "box": {
+        "x": 80,
+        "y": 270,
+        "width": 520,
+        "height": 70
+      },
+      "title": "Beloved",
+      "author": "Toni Morrison",
+      "isbn": "9781400033416",
+      "spineText": "Beloved\nToni Morrison",
+      "legible": true,
+      "trap": null
+    }
+  ]
+}

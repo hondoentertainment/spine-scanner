@@ -3,34 +3,22 @@ import type { RgbaImage, SpineRegion } from './types.ts';
 /**
  * On-device shelf segmentation.
  *
- * Downscales the photo, splits horizontal bands where a row of books is
- * separated by empty shelf, then splits each band into spines wherever the
- * column color changes. Flat regions that match the photo's left and right
- * border are treated as background, not books.
- *
- * This is a free/offline fallback. Similar-colored spines and white books
- * without visible text are a known limit; an optional vision endpoint can
- * fill those in when configured.
+ * Contrast-stretches the photo, finds shelf rows, then splits each row on
+ * background gaps and robust median column color. Spine lettering is ignored
+ * so a title does not shatter one book into several boxes. Same-color
+ * neighbors are split on thin separator valleys. Horizontal stacks are
+ * emitted as wide, short books.
  */
 
 const ANALYSIS_MAX_WIDTH = 480;
-const ROW_EDGE_DISTANCE = 24;
-const MIN_ROW_EDGES = 2;
-const COLOR_SPLIT_DISTANCE = 28;
-const SAME_COLOR_DISTANCE = 18;
-const BACKGROUND_DISTANCE = 22;
-const TEXT_STDDEV = 14;
+const BACKGROUND_DISTANCE = 26;
+const COLOR_SPLIT_DISTANCE = 32;
+const SAME_COLOR_DISTANCE = 20;
 
 interface RGB {
   r: number;
   g: number;
   b: number;
-}
-
-interface ColorRun {
-  start: number;
-  end: number;
-  color: RGB;
 }
 
 interface Band {
@@ -69,6 +57,12 @@ const mixColors = (a: RGB, aWeight: number, b: RGB, bWeight: number): RGB => {
   };
 };
 
+const median = (values: number[]): number => {
+  if (values.length === 0) return 0;
+  const sorted = values.slice().sort((a, b) => a - b);
+  return sorted[Math.floor(sorted.length / 2)] ?? 0;
+};
+
 const downscale = (image: RgbaImage, maxWidth: number): RgbaImage => {
   if (image.width <= maxWidth || image.width < 2 || image.height < 2) return image;
   const width = maxWidth;
@@ -89,12 +83,58 @@ const downscale = (image: RgbaImage, maxWidth: number): RgbaImage => {
   return { width, height, data };
 };
 
-const rowEdgeCount = (image: RgbaImage, y: number): number => {
-  let count = 0;
-  for (let x = 0; x < image.width - 1; x++) {
-    if (colorDistance(pixelColor(image, x, y), pixelColor(image, x + 1, y)) > ROW_EDGE_DISTANCE) {
-      count++;
+const contrastStretch = (image: RgbaImage): RgbaImage => {
+  let min = 255;
+  let max = 0;
+  for (let i = 0; i < image.data.length; i += 16) {
+    const lum = (image.data[i] ?? 0) * 0.299 + (image.data[i + 1] ?? 0) * 0.587 + (image.data[i + 2] ?? 0) * 0.114;
+    if (lum < min) min = lum;
+    if (lum > max) max = lum;
+  }
+  if (max - min > 180) return image;
+  const span = Math.max(1, max - min);
+  const data = new Uint8ClampedArray(image.data.length);
+  for (let i = 0; i < image.data.length; i += 4) {
+    for (let c = 0; c < 3; c++) {
+      data[i + c] = Math.max(0, Math.min(255, Math.round((((image.data[i + c] ?? 0) - min) * 255) / span)));
     }
+    data[i + 3] = 255;
+  }
+  return { width: image.width, height: image.height, data };
+};
+
+const estimateBackground = (image: RgbaImage): RGB => {
+  const samples: RGB[] = [];
+  const edge = Math.max(1, Math.round(image.width * 0.03));
+  for (let y = 0; y < image.height; y += Math.max(1, Math.floor(image.height / 24))) {
+    for (let x = 0; x < edge; x++) samples.push(pixelColor(image, x, y));
+    for (let x = image.width - edge; x < image.width; x++) samples.push(pixelColor(image, x, y));
+  }
+  return {
+    r: median(samples.map((c) => c.r)),
+    g: median(samples.map((c) => c.g)),
+    b: median(samples.map((c) => c.b)),
+  };
+};
+
+const columnMedian = (image: RgbaImage, x: number, y0: number, y1: number): RGB => {
+  const rs: number[] = [];
+  const gs: number[] = [];
+  const bs: number[] = [];
+  const step = Math.max(1, Math.floor((y1 - y0) / 28));
+  for (let y = y0; y < y1; y += step) {
+    const color = pixelColor(image, x, y);
+    rs.push(color.r);
+    gs.push(color.g);
+    bs.push(color.b);
+  }
+  return { r: median(rs), g: median(gs), b: median(bs) };
+};
+
+const rowContentCount = (image: RgbaImage, y: number, background: RGB): number => {
+  let count = 0;
+  for (let x = 0; x < image.width; x++) {
+    if (colorDistance(pixelColor(image, x, y), background) > BACKGROUND_DISTANCE) count++;
   }
   return count;
 };
@@ -117,12 +157,13 @@ const closeShortHoles = (active: boolean[], maxHole: number): boolean[] => {
   return next;
 };
 
-const findShelfBands = (image: RgbaImage): Band[] => {
+const findShelfBands = (image: RgbaImage, background: RGB): Band[] => {
+  const minContent = Math.max(6, Math.round(image.width * 0.06));
   const active = closeShortHoles(
-    Array.from({ length: image.height }, (_, y) => rowEdgeCount(image, y) >= MIN_ROW_EDGES),
-    2,
+    Array.from({ length: image.height }, (_, y) => rowContentCount(image, y, background) >= minContent),
+    3,
   );
-  const minBand = Math.max(12, Math.round(image.height * 0.1));
+  const minBand = Math.max(10, Math.round(image.height * 0.08));
   const bands: Band[] = [];
   let y = 0;
   while (y < active.length) {
@@ -138,119 +179,236 @@ const findShelfBands = (image: RgbaImage): Band[] => {
   return bands;
 };
 
-const columnColors = (image: RgbaImage, band: Band): RGB[] => {
-  const colors: RGB[] = [];
-  const step = Math.max(1, Math.floor(band.height / 24));
-  for (let x = 0; x < image.width; x++) {
-    let r = 0;
-    let g = 0;
-    let b = 0;
-    let n = 0;
-    for (let y = band.y; y < band.y + band.height; y += step) {
-      const color = pixelColor(image, x, y);
-      r += color.r;
-      g += color.g;
-      b += color.b;
-      n++;
+const estimateTilt = (image: RgbaImage, band: Band, background: RGB): number => {
+  const samples: Array<{ y: number; x: number }> = [];
+  for (let y = band.y + 2; y < band.y + band.height - 2; y += Math.max(1, Math.floor(band.height / 16))) {
+    for (let x = 0; x < image.width; x++) {
+      if (colorDistance(pixelColor(image, x, y), background) > BACKGROUND_DISTANCE) {
+        samples.push({ y, x });
+        break;
+      }
     }
-    colors.push({ r: r / n, g: g / n, b: b / n });
   }
-  return colors;
+  if (samples.length < 4) return 0;
+  const n = samples.length;
+  const meanY = samples.reduce((sum, sample) => sum + sample.y, 0) / n;
+  const meanX = samples.reduce((sum, sample) => sum + sample.x, 0) / n;
+  let num = 0;
+  let den = 0;
+  for (const sample of samples) {
+    num += (sample.y - meanY) * (sample.x - meanX);
+    den += (sample.y - meanY) ** 2;
+  }
+  if (den < 1) return 0;
+  const slope = num / den;
+  const degrees = Math.atan(slope) * (180 / Math.PI);
+  return Math.abs(degrees) < 3 || Math.abs(degrees) > 16 ? 0 : degrees;
 };
 
-const splitColorRuns = (colors: RGB[]): ColorRun[] => {
-  if (colors.length === 0) return [];
-  const runs: ColorRun[] = [];
-  let start = 0;
-  let mean = colors[0];
-  let count = 1;
-  for (let x = 1; x < colors.length; x++) {
-    if (colorDistance(colors[x], mean) > COLOR_SPLIT_DISTANCE) {
-      runs.push({ start, end: x, color: mean });
-      start = x;
-      mean = colors[x];
-      count = 1;
+const deskewBand = (image: RgbaImage, band: Band, tilt: number): { image: RgbaImage; band: Band } => {
+  if (!tilt) return { image, band };
+  const slope = Math.tan((tilt * Math.PI) / 180);
+  const data = new Uint8ClampedArray(image.data);
+  const mid = band.y + band.height / 2;
+  for (let y = band.y; y < band.y + band.height; y++) {
+    const shift = Math.round((y - mid) * slope);
+    const row = new Uint8ClampedArray(image.width * 4);
+    for (let x = 0; x < image.width; x++) {
+      const sx = Math.max(0, Math.min(image.width - 1, x + shift));
+      const si = (y * image.width + sx) * 4;
+      const di = x * 4;
+      row[di] = image.data[si] ?? 0;
+      row[di + 1] = image.data[si + 1] ?? 0;
+      row[di + 2] = image.data[si + 2] ?? 0;
+      row[di + 3] = 255;
+    }
+    data.set(row, y * image.width * 4);
+  }
+  return { image: { width: image.width, height: image.height, data }, band };
+};
+
+const isBackgroundColumn = (color: RGB, background: RGB): boolean => (
+  colorDistance(color, background) < BACKGROUND_DISTANCE
+);
+
+const separatorScore = (colors: RGB[], x: number, background: RGB): number => {
+  const prev = colors[Math.max(0, x - 1)];
+  const next = colors[Math.min(colors.length - 1, x + 1)];
+  const here = colors[x];
+  const bg = colorDistance(here, background);
+  const neighbor = (colorDistance(prev, background) + colorDistance(next, background)) / 2;
+  const valley = neighbor - bg;
+  const lumHere = luminance(here);
+  const lumNeighbor = (luminance(prev) + luminance(next)) / 2;
+  return valley + Math.max(0, lumNeighbor - lumHere) * 0.35;
+};
+
+const splitWideSameColor = (
+  colors: RGB[],
+  start: number,
+  end: number,
+  background: RGB,
+  minSpine: number,
+): Array<{ start: number; end: number }> => {
+  const width = end - start;
+  if (width < minSpine * 1.7) return [{ start, end }];
+  const cuts = [start];
+  for (let x = start + minSpine; x < end - minSpine; x++) {
+    if (separatorScore(colors, x, background) > 16) {
+      const prev = cuts[cuts.length - 1];
+      if (x - prev >= minSpine) cuts.push(x);
+    }
+  }
+  cuts.push(end);
+  if (cuts.length <= 2) return [{ start, end }];
+  const parts: Array<{ start: number; end: number }> = [];
+  for (let i = 0; i < cuts.length - 1; i++) {
+    if (cuts[i + 1] - cuts[i] >= minSpine) parts.push({ start: cuts[i], end: cuts[i + 1] });
+  }
+  return parts.length > 0 ? parts : [{ start, end }];
+};
+
+const findHorizontalBooks = (image: RgbaImage, band: Band, background: RGB): UnscaledSpine[] => {
+  const books: UnscaledSpine[] = [];
+  const minH = Math.max(8, Math.round(image.height * 0.06));
+  let y = band.y;
+  while (y < band.y + band.height) {
+    while (y < band.y + band.height && rowContentCount(image, y, background) < image.width * 0.2) y++;
+    if (y >= band.y + band.height) break;
+    let end = y;
+    while (end < band.y + band.height && rowContentCount(image, end, background) >= image.width * 0.2) end++;
+    if (end - y >= minH) {
+      let x0 = image.width;
+      let x1 = 0;
+      for (let x = 0; x < image.width; x++) {
+        const color = columnMedian(image, x, y, end);
+        if (!isBackgroundColumn(color, background)) {
+          if (x < x0) x0 = x;
+          if (x + 1 > x1) x1 = x + 1;
+        }
+      }
+      if (x1 - x0 >= image.width * 0.28) {
+        books.push({
+          x: x0,
+          y,
+          width: x1 - x0,
+          height: end - y,
+          confidence: 0.8,
+        });
+      }
+    }
+    y = Math.max(end, y + 1);
+  }
+  return books;
+};
+
+const countBandRuns = (image: RgbaImage, band: Band, background: RGB): number => {
+  let runs = 0;
+  let inRun = false;
+  for (let x = 0; x < image.width; x++) {
+    const content = !isBackgroundColumn(columnMedian(image, x, band.y, band.y + band.height), background);
+    if (content && !inRun) {
+      runs++;
+      inRun = true;
+    } else if (!content) {
+      inRun = false;
+    }
+  }
+  return runs;
+};
+
+const looksLikeHorizontalStack = (image: RgbaImage, band: Band, background: RGB): boolean => {
+  if (band.height >= image.height * 0.38) return false;
+  if (countBandRuns(image, band, background) !== 1) return false;
+  let wideRows = 0;
+  for (let y = band.y; y < band.y + band.height; y++) {
+    if (rowContentCount(image, y, background) > image.width * 0.35) wideRows++;
+  }
+  return wideRows > band.height * 0.6;
+};
+
+const findSpinesInBand = (image: RgbaImage, band: Band, background: RGB): UnscaledSpine[] => {
+  if (looksLikeHorizontalStack(image, band, background)) {
+    const horizontal = findHorizontalBooks(image, band, background);
+    if (horizontal.length >= 1) return horizontal;
+  }
+
+  const colors: RGB[] = [];
+  for (let x = 0; x < image.width; x++) colors.push(columnMedian(image, x, band.y, band.y + band.height));
+
+  const minSpine = Math.max(6, Math.round(image.width * 0.018));
+  const maxSpine = Math.round(image.width * 0.72);
+  const spines: UnscaledSpine[] = [];
+  let x = 0;
+  while (x < colors.length) {
+    while (x < colors.length && isBackgroundColumn(colors[x], background)) x++;
+    if (x >= colors.length) break;
+    let end = x;
+    let mean = colors[x];
+    let count = 1;
+    while (end < colors.length && !isBackgroundColumn(colors[end], background)) {
+      if (end > x && colorDistance(colors[end], mean) > COLOR_SPLIT_DISTANCE) break;
+      count += 1;
+      mean = mixColors(mean, count - 1, colors[end], 1);
+      end++;
+    }
+    const parts = colorDistance(mean, colors[x]) < SAME_COLOR_DISTANCE
+      ? splitWideSameColor(colors, x, end, background, minSpine)
+      : [{ start: x, end }];
+    for (const part of parts) {
+      const width = part.end - part.start;
+      if (width < minSpine || width > maxSpine) continue;
+      const slice = colors.slice(part.start, part.end);
+      const avg = slice.reduce((acc, color) => mixColors(acc, 1, color, 1), slice[0]);
+      if (isBackgroundColumn(avg, background)) continue;
+      const greenish = avg.g > avg.r + 25 && avg.g > avg.b + 15;
+      if (greenish && (band.height < image.height * 0.28 || width < minSpine * 1.6)) continue;
+      if (width < minSpine * 1.15 && band.height < width * 2.2) continue;
+      const contrast = colorDistance(avg, background);
+      spines.push({
+        x: part.start,
+        y: band.y,
+        width,
+        height: band.height,
+        confidence: Math.max(0.5, Math.min(0.94, 0.52 + contrast / 280)),
+      });
+    }
+    x = Math.max(end, x + 1);
+  }
+  return spines;
+};
+
+const mergeAdjacentSpines = (
+  spines: UnscaledSpine[],
+  image: RgbaImage,
+  background: RGB,
+): UnscaledSpine[] => {
+  if (spines.length < 2) return spines;
+  const sorted = spines.slice().sort((a, b) => a.y - b.y || a.x - b.x);
+  const merged: UnscaledSpine[] = [{ ...sorted[0] }];
+  for (let i = 1; i < sorted.length; i++) {
+    const prev = merged[merged.length - 1];
+    const next = sorted[i];
+    const sameRow = Math.abs(prev.y - next.y) <= 4 && Math.abs(prev.height - next.height) <= 8;
+    const gap = next.x - (prev.x + prev.width);
+    if (!sameRow || gap > 4) {
+      merged.push({ ...next });
       continue;
     }
-    count += 1;
-    mean = mixColors(mean, count - 1, colors[x], 1);
-  }
-  runs.push({ start, end: colors.length, color: mean });
-  return mergeSimilarRuns(runs);
-};
-
-const mergeSimilarRuns = (runs: ColorRun[]): ColorRun[] => {
-  if (runs.length === 0) return [];
-  const merged: ColorRun[] = [{ ...runs[0] }];
-  for (let i = 1; i < runs.length; i++) {
-    const prev = merged[merged.length - 1];
-    const run = runs[i];
-    if (colorDistance(prev.color, run.color) < SAME_COLOR_DISTANCE) {
-      const prevWidth = prev.end - prev.start;
-      const runWidth = run.end - run.start;
-      prev.color = mixColors(prev.color, prevWidth, run.color, runWidth);
-      prev.end = run.end;
+    const gapX = Math.min(image.width - 1, Math.max(0, prev.x + prev.width));
+    const gapColor = columnMedian(image, gapX, prev.y, prev.y + prev.height);
+    const prevColor = columnMedian(image, Math.min(image.width - 1, prev.x + Math.floor(prev.width / 2)), prev.y, prev.y + prev.height);
+    const nextColor = columnMedian(image, Math.min(image.width - 1, next.x + Math.floor(next.width / 2)), next.y, next.y + next.height);
+    const touching = gap <= 5 && !isBackgroundColumn(gapColor, background);
+    const similar = colorDistance(prevColor, nextColor) < SAME_COLOR_DISTANCE + 8;
+    if (touching && similar) {
+      prev.width = next.x + next.width - prev.x;
+      prev.confidence = Math.max(prev.confidence, next.confidence);
     } else {
-      merged.push({ ...run });
+      merged.push({ ...next });
     }
   }
   return merged;
-};
-
-const averageRange = (colors: RGB[], start: number, end: number): RGB | null => {
-  if (end <= start) return null;
-  let mixed = colors[start];
-  for (let i = start + 1; i < end; i++) {
-    mixed = mixColors(mixed, i - start, colors[i], 1);
-  }
-  return mixed;
-};
-
-const borderBackground = (colors: RGB[]): RGB | null => {
-  const edge = Math.max(1, Math.round(colors.length * 0.02));
-  const left = averageRange(colors, 0, edge);
-  const right = averageRange(colors, colors.length - edge, colors.length);
-  if (!left || !right) return null;
-  if (colorDistance(left, right) > BACKGROUND_DISTANCE) return null;
-  return mixColors(left, 1, right, 1);
-};
-
-const segmentStddev = (image: RgbaImage, x0: number, x1: number, y: number): number => {
-  const values: number[] = [];
-  const safeY = Math.max(0, Math.min(image.height - 1, y));
-  for (let x = x0; x < x1; x++) {
-    values.push(luminance(pixelColor(image, x, safeY)));
-  }
-  if (values.length === 0) return 0;
-  const mean = values.reduce((sum, value) => sum + value, 0) / values.length;
-  const variance = values.reduce((sum, value) => sum + (value - mean) ** 2, 0) / values.length;
-  return Math.sqrt(variance);
-};
-
-const findSpinesInBand = (image: RgbaImage, band: Band): UnscaledSpine[] => {
-  const colors = columnColors(image, band);
-  const runs = splitColorRuns(colors);
-  const minSpine = Math.max(8, Math.round(image.width * 0.028));
-  const maxSpine = Math.round(image.width * 0.62);
-  const background = borderBackground(colors);
-  const midY = band.y + Math.floor(band.height / 2);
-  const spines: UnscaledSpine[] = [];
-
-  for (const run of runs) {
-    const width = run.end - run.start;
-    if (width < minSpine || width > maxSpine) continue;
-    const textured = segmentStddev(image, run.start, run.end, midY) >= TEXT_STDDEV;
-    if (background && colorDistance(run.color, background) < BACKGROUND_DISTANCE && !textured) continue;
-    const contrast = background ? colorDistance(run.color, background) : 48;
-    spines.push({
-      x: run.start,
-      y: band.y,
-      width,
-      height: band.height,
-      confidence: Math.max(0.5, Math.min(0.92, 0.5 + contrast / 320)),
-    });
-  }
-  return spines;
 };
 
 const scaleRegion = (
@@ -270,12 +428,30 @@ const scaleRegion = (
 
 export function detectSpineRegions(image: RgbaImage): SpineRegion[] {
   if (image.width < 8 || image.height < 8 || image.data.length < image.width * image.height * 4) return [];
-  const analyzed = downscale(image, ANALYSIS_MAX_WIDTH);
+  const stretched = contrastStretch(image);
+  const analyzed = downscale(stretched, ANALYSIS_MAX_WIDTH);
+  const background = estimateBackground(analyzed);
   const regions: SpineRegion[] = [];
-  findShelfBands(analyzed).forEach((band, bandIndex) => {
-    findSpinesInBand(analyzed, band).forEach((spine, index) => {
-      regions.push(scaleRegion(spine, image, analyzed, `spine-${bandIndex + 1}-${index + 1}`));
+  findShelfBands(analyzed, background).forEach((band, bandIndex) => {
+    const tilt = estimateTilt(analyzed, band, background);
+    const deskewed = deskewBand(analyzed, band, tilt);
+    const slope = tilt ? Math.tan((tilt * Math.PI) / 180) : 0;
+    const mid = band.y + band.height / 2;
+    mergeAdjacentSpines(findSpinesInBand(deskewed.image, deskewed.band, background), deskewed.image, background).forEach((spine, index) => {
+      const mapped = tilt
+        ? {
+          ...spine,
+          x: Math.max(0, spine.x - Math.round((spine.y + spine.height / 2 - mid) * slope) - Math.round(Math.abs(slope) * spine.height / 2)),
+          width: spine.width + Math.round(Math.abs(slope) * spine.height),
+        }
+        : spine;
+      regions.push(scaleRegion(mapped, image, analyzed, `spine-${bandIndex + 1}-${index + 1}`));
     });
   });
   return regions;
+}
+
+/** Alias used by the shelf eval harness and live look. */
+export function detectSpines(image: RgbaImage): SpineRegion[] {
+  return detectSpineRegions(image);
 }
