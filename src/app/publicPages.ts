@@ -75,6 +75,7 @@ const ROUTE_BRANDING_SUBTITLE: Record<string, string> = {
   '/recommendations': 'Books you don\'t own yet, recommended from the shelves you already have.',
   '/calendar': 'Reading sessions and finished books, laid out by day.',
   '/want': 'Books you do not own yet.',
+  '/friends': 'Shelves you follow from public share links.',
   '/s': 'A shared shelf or want-to-read list.',
   '/data': 'Import, export, and back up your library.',
   '/profile': 'Account, cloud sync, import/export, and app preferences.',
@@ -85,6 +86,7 @@ export function getBrandingSubtitle(pathname: string, publicPage: PublicPage | n
     return `${PUBLIC_PAGE_META[publicPage].label} · ${APP_TITLE}`;
   }
   if (pathname.startsWith('/s/')) return ROUTE_BRANDING_SUBTITLE['/s'];
+  if (pathname.startsWith('/friends')) return ROUTE_BRANDING_SUBTITLE['/friends'];
   return ROUTE_BRANDING_SUBTITLE[pathname] ?? ROUTE_BRANDING_SUBTITLE['/scan'];
 }
 
@@ -99,9 +101,11 @@ export function getDocumentTitle(pathname: string, publicPage: PublicPage | null
     '/recommendations': `Recommended · ${APP_TITLE}`,
     '/calendar': `Calendar · ${APP_TITLE}`,
     '/want': `Want to read · ${APP_TITLE}`,
+    '/friends': `Friends · ${APP_TITLE}`,
     '/data': `Data · ${APP_TITLE}`,
     '/profile': `Profile · ${APP_TITLE}`,
   };
+  if (pathname.startsWith('/friends/')) return inner['/friends'];
   return inner[pathname] ?? APP_TITLE;
 }
 

@@ -386,6 +386,8 @@ describe('ProfileSettings', () => {
     expect(navigate).toHaveBeenCalledWith('/stats');
     fireEvent.click(screen.getByRole('button', { name: 'Open series shelf' }));
     expect(navigate).toHaveBeenCalledWith('/series');
+    fireEvent.click(screen.getByRole('button', { name: "Open friends' shelves" }));
+    expect(navigate).toHaveBeenCalledWith('/friends');
   });
 
   it('navigates to import/export and downloads account + diagnostics files', async () => {

@@ -304,6 +304,9 @@ const ProfileSettings: React.FC<ProfileSettingsProps> = ({ onClose, inline = fal
           <button type="button" className={s.profileBadge} onClick={() => navigate('/series')}>
             Open series shelf
           </button>
+          <button type="button" className={s.profileBadge} onClick={() => navigate('/friends')}>
+            Open friends' shelves
+          </button>
         </div>
       </div>
 
@@ -475,6 +478,22 @@ const ProfileSettings: React.FC<ProfileSettingsProps> = ({ onClose, inline = fal
         </div>
       )}
       </>
+      )}
+
+      {isMvpMode() && (
+        <div className={s.letterboxdPanel}>
+          <div className={s.panelHeader}>
+            <div>
+              <h3 className={s.panelTitle}>Friends</h3>
+              <p className={s.panelSubtitle}>Follow a public share link and browse that shelf on this device.</p>
+            </div>
+          </div>
+          <div className={s.profileBadges}>
+            <button type="button" className={s.profileBadge} onClick={() => navigate('/friends')}>
+              Open friends' shelves
+            </button>
+          </div>
+        </div>
       )}
 
       {user !== null && (

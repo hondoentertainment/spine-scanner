@@ -307,6 +307,9 @@ export default function HomeFeed() {
           <button type="button" className={`glass ${s.secondary}`} onClick={() => navigate('/series')}>
             Series shelf
           </button>
+          <button type="button" className={`glass ${s.secondary}`} onClick={() => navigate('/friends')}>
+            Friends
+          </button>
         </div>
       </header>
 
