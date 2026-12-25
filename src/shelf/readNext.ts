@@ -1,4 +1,5 @@
 import type { BookEntry, ReadingSession, Shelf } from '../types.ts';
+import { isOnLoan } from '../utils/loans.ts';
 import { parseDisplayDate } from '../utils/formatDate.ts';
 import { normalizeForMatching } from '../utils/editionDuplicates.ts';
 import {
@@ -60,6 +61,10 @@ export interface SelectReadNextOptions {
   shelves?: Array<Pick<Shelf, 'id' | 'name'>>;
   filter?: ReadNextFilter;
   limit?: number;
+  /** Only consider books within this known-page budget, when selected. */
+  maxPages?: number;
+  /** Exclude loaned copies from suggestions, while leaving the whole backlog count intact. */
+  availableOnly?: boolean;
   now?: Date;
   rng?: () => number;
   /** When true, rotate among equally strong candidates. Mix stays stable when false. */
@@ -389,15 +394,23 @@ export function selectReadNext(options: SelectReadNextOptions): ReadNextPick[] {
     shelves = [],
     filter = 'mix',
     limit = READ_NEXT_PICK_COUNT,
+    maxPages,
+    availableOnly = false,
     now = new Date(),
     rng = Math.random,
     shuffle = false,
   } = options;
-  const unread = unreadOwnedBooks(books);
+  const allUnread = unreadOwnedBooks(books);
+  const unread = allUnread.filter((book) =>
+    (!availableOnly || !isOnLoan(book))
+    && (maxPages == null || (book.pageCount > 0 && book.pageCount <= maxPages)));
   if (unread.length === 0 || limit <= 0) return [];
 
   const progress = seriesProgressMap(books);
-  const seriesNext = nextInSeriesCandidates(unread, progress);
+  const eligibleIds = new Set(unread.map((book) => book.id));
+  // A later volume is not the next unread one just because its predecessor
+  // is on loan or too long for the chosen reading window.
+  const seriesNext = nextInSeriesCandidates(allUnread, progress).filter((book) => eligibleIds.has(book.id));
   const quick = unread.filter(isQuickWin).sort((a, b) => a.pageCount - b.pageCount || compareDateAddedAsc(a, b));
   const waiting = [...unread].sort(compareDateAddedAsc);
   const signals = moodSignals(books, shelves, now);

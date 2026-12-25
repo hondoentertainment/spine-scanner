@@ -14,6 +14,7 @@ import { searchShelfMatches } from '../shelf/shelfLookup.ts';
 import type { ShelfMetadataHit, ShelfReviewItem } from '../shelf/types.ts';
 import { useBookStore } from '../store/useBookStore.ts';
 import type { BookEntry, Shelf } from '../types.ts';
+import { formatPhysicalLocation, normalizePhysicalLocation, hasPhysicalLocation } from '../utils/physicalLocation.ts';
 import { normalizeToIsbn13 } from '../utils/isbnValidation.ts';
 import IsbnBarcodeFallback from './IsbnBarcodeFallback.tsx';
 import s from './ShelfScanReview.module.css';
@@ -90,6 +91,8 @@ const ShelfScanReview: React.FC<ShelfScanReviewProps> = ({
   const [liveNote, setLiveNote] = useState('');
   const [batchShelfId, setBatchShelfId] = useState('');
   const [batchStatus, setBatchStatus] = useState<BookEntry['status'] | ''>('');
+  const [batchLocation, setBatchLocation] = useState({ locationRoom: '', locationCase: '', locationShelf: '' });
+  const hasBatchLocation = hasPhysicalLocation(batchLocation);
   const importPlan = useMemo(() => planShelfImport(items, storeBooks), [items, storeBooks]);
   const addable = importPlan.filter((row) => row.decision === 'add').length;
   const duplicates = importPlan.filter((row) => row.decision === 'in-library' || row.decision === 'in-photo').length;
@@ -141,7 +144,7 @@ const ShelfScanReview: React.FC<ShelfScanReviewProps> = ({
   };
 
   const organizeBooks = () => {
-    if (!batchShelf && !batchStatus) return;
+    if (!batchShelf && !batchStatus && !hasBatchLocation) return;
     const addIds = new Set(importPlan.filter((row) => row.decision === 'add').map((row) => row.item.id));
     onChange(items.map((item) => {
       if (!addIds.has(item.id)) return item;
@@ -149,10 +152,12 @@ const ShelfScanReview: React.FC<ShelfScanReviewProps> = ({
         ...item,
         ...(batchStatus ? { status: batchStatus } : {}),
         ...(batchShelf ? { shelfIds: [...new Set([...(item.shelfIds ?? []), batchShelf.id])] } : {}),
+        ...(hasBatchLocation ? normalizePhysicalLocation(batchLocation) : {}),
       };
     }));
     setBatchShelfId('');
     setBatchStatus('');
+    setBatchLocation({ locationRoom: '', locationCase: '', locationShelf: '' });
     setLiveNote(`Organized ${addable} ${addable === 1 ? 'book' : 'books'} to add.`);
   };
 
@@ -312,10 +317,23 @@ const ShelfScanReview: React.FC<ShelfScanReviewProps> = ({
                 {STATUS_OPTIONS.map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}
               </select>
             </label>
-            <button type="button" className={s.choice} disabled={!batchShelf && !batchStatus} onClick={organizeBooks}>
+            <button type="button" className={s.choice} disabled={!batchShelf && !batchStatus && !hasBatchLocation} onClick={organizeBooks}>
               Apply to {addable} {addable === 1 ? 'book' : 'books'}
             </button>
           </div>
+          <details className={s.locationDetails}>
+            <summary>Set physical shelf location</summary>
+            <div className={s.batchControls}>
+              {([
+                ['locationRoom', 'Room'], ['locationCase', 'Bookcase'], ['locationShelf', 'Shelf number or name'],
+              ] as const).map(([field, label]) => (
+                <label key={field}>{label}
+                  <input value={batchLocation[field]} onChange={(event) => setBatchLocation((current) => ({ ...current, [field]: event.target.value }))} />
+                </label>
+              ))}
+            </div>
+            <p className={s.note}>Enter any part of the location, then Apply. This sets the physical location on books to add, not existing copies.</p>
+          </details>
           <p className={s.note}>Existing shelf assignments stay. Skipped and duplicate rows are not changed.</p>
         </fieldset>
       )}
@@ -415,7 +433,8 @@ const ShelfScanReview: React.FC<ShelfScanReviewProps> = ({
             const inputId = `shelf-${item.id}`;
             const bookName = item.title || 'this book';
             const shelfId = item.shelfIds?.[0] ?? '';
-            const importDecision = importPlan[index].decision;
+            const { decision: importDecision, possibleEditions } = importPlan[index];
+            const physicalLocation = formatPhysicalLocation(item);
             const assignedShelves = shelves.filter((shelf) => item.shelfIds?.includes(shelf.id)).map((shelf) => shelf.name);
             const statusLabel = STATUS_OPTIONS.find((option) => option.value === item.status)?.label;
             return (
@@ -447,6 +466,10 @@ const ShelfScanReview: React.FC<ShelfScanReviewProps> = ({
                     <span className={s.hint}>{confidenceHint(item)}</span>
                     {importDecision === 'in-library' && <span className={s.duplicateSummary}>ISBN already in library</span>}
                     {importDecision === 'in-photo' && <span className={s.duplicateSummary}>Same ISBN as an earlier kept spine</span>}
+                    {possibleEditions.length > 0 && (
+                      <span className={s.duplicateSummary}>Possible other edition in library ({possibleEditions.length}). Keep or skip this copy.</span>
+                    )}
+                    {physicalLocation && <span className={s.assignment}>{physicalLocation}</span>}
                     {(statusLabel || assignedShelves.length > 0) && (
                       <span className={s.assignment}>{[statusLabel, ...assignedShelves].filter(Boolean).join(' · ')}</span>
                     )}

@@ -32,8 +32,8 @@ function emptyFilterCopy(filter: ReadNextFilter): string {
   if (filter === 'quick') return 'No unread books under 250 pages. Add a page count, or try another filter.';
   if (filter === 'series') return 'No unread sequels in a series you have started.';
   if (filter === 'waiting') return 'No unread books to sort by waiting time.';
-  if (filter === 'surprise') return 'No unread books to pick from.';
-  return 'No unread books match this filter.';
+  if (filter === 'surprise') return 'No available unread books to pick from.';
+  return 'No available unread books match this filter.';
 }
 
 export default function ReadNextFromShelf({
@@ -46,6 +46,7 @@ export default function ReadNextFromShelf({
   const updateBookStatus = useBookStore((state) => state.updateBookStatus);
   const sessions = useReadingSessionStore((state) => state.sessions);
   const { toast } = useToast();
+  const [finishDays, setFinishDays] = useState(0);
   const [filter, setFilter] = useState<ReadNextFilter>('mix');
   const [shuffleNonce, setShuffleNonce] = useState(0);
   const [announcement, setAnnouncement] = useState('');
@@ -59,10 +60,12 @@ export default function ReadNextFromShelf({
       books,
       shelves,
       filter,
+      availableOnly: true,
+      maxPages: finishDays ? finishDays * insights.pagesPerDay : undefined,
       rng: createSeededRng(shuffleNonce + 1),
       shuffle: shuffleNonce > 0 || filter === 'surprise',
     }),
-    [books, shelves, filter, shuffleNonce],
+    [books, shelves, filter, shuffleNonce, finishDays, insights.pagesPerDay],
   );
 
   const startReading = (id: string, title: string) => {
@@ -133,6 +136,14 @@ export default function ReadNextFromShelf({
               : ''}
           </p>
 
+          <label className={s.windowField}>
+            Time to finish
+            <select value={finishDays} onChange={(event) => { setFinishDays(Number(event.target.value)); setShuffleNonce(0); }}>
+              <option value={0}>Any length</option>
+              {[3, 7, 14, 30].map((days) => <option key={days} value={days}>Within {days} days</option>)}
+            </select>
+          </label>
+          {finishDays > 0 && <p className={s.pace}>Up to {finishDays * insights.pagesPerDay} pages at your estimated pace. Unknown page counts and lent-out copies are excluded.</p>}
           <div className={s.toolbar}>
             <div className={s.filters} role="group" aria-label="Read next filters">
               {FILTERS.map((item) => (
@@ -160,7 +171,7 @@ export default function ReadNextFromShelf({
 
           {picks.length === 0 ? (
             <div className={s.empty} data-testid="read-next-filter-empty">
-              <p>{emptyFilterCopy(filter)}</p>
+              <p>{finishDays ? 'No available unread books match this time window and filter. Try a longer window or another filter.' : emptyFilterCopy(filter)}</p>
             </div>
           ) : (
             <ul className={s.list} aria-label="Read next from your shelf">

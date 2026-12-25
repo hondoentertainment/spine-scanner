@@ -355,6 +355,10 @@ describe('ShelfScanReview import preparation', () => {
     expect(apply).toBeDisabled();
     fireEvent.change(screen.getByLabelText('Add to shelf'), { target: { value: 'living-room' } });
     fireEvent.change(screen.getByLabelText('Set reading status'), { target: { value: 'read' } });
+    fireEvent.click(screen.getByText('Set physical shelf location'));
+    fireEvent.change(screen.getByLabelText('Room'), { target: { value: 'Living room' } });
+    fireEvent.change(screen.getByLabelText('Bookcase'), { target: { value: 'Case A' } });
+    fireEvent.change(screen.getByLabelText('Shelf number or name'), { target: { value: '2' } });
     fireEvent.click(apply);
 
     expect(screen.getByText('Organized 2 books to add.')).toBeInTheDocument();
@@ -369,6 +373,7 @@ describe('ShelfScanReview import preparation', () => {
     expect(reviewed[4]).toEqual(initial[4]);
     const imported = shelfItemsToBooks(reviewed, existing);
     expect(imported.skippedDuplicates).toBe(2);
+    expect(imported.books.every((book) => book.locationRoom === 'Living room' && book.locationShelf === '2')).toBe(true);
     expect(imported.books.map(({ status, shelfIds }) => ({ status, shelfIds }))).toEqual([
       { status: 'read', shelfIds: ['fiction', 'living-room'] },
       { status: 'read', shelfIds: ['living-room'] },

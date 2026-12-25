@@ -215,3 +215,6 @@
     grid-column: auto;
   }
 }
+
+.windowField { display: flex; flex-wrap: wrap; align-items: center; gap: 0.6rem; font-weight: 700; }
+.windowField select { max-width: 100%; min-height: 44px; padding: 0.4rem; font: inherit; color: var(--text-main); background: var(--input-bg); border: 1px solid var(--input-border); border-radius: 0.65rem; }

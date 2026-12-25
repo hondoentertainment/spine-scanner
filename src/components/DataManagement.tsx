@@ -6,6 +6,7 @@ import { parseCSV, extractISBNs } from '../utils/importLogic.ts';
 import type { ImportResult } from '../utils/importLogic.ts';
 import BackupReminder from './BackupReminder.tsx';
 import CatalogImport from './CatalogImport.tsx';
+import LibraryIntelligencePanel from './LibraryIntelligencePanel.tsx';
 import { normalizeToIsbn13 } from '../utils/isbnValidation.ts';
 import { isbnExistsInLibrary, isBookPhotoOnly } from '../utils/libraryUtils.ts';
 import { recordBackupExport } from '../utils/backupReminder.ts';
@@ -25,7 +26,7 @@ interface DataManagementProps {
 }
 
 type ExportFormat = 'json' | 'html' | 'spine' | 'goodreads' | 'librarything' | 'storygraph';
-type DataTab = 'export' | 'import' | 'maintain';
+type DataTab = 'export' | 'import' | 'maintain' | 'intelligence';
 
 const IMPORT_HASHES = new Set([
     '#goodreads-import',
@@ -42,6 +43,7 @@ function tabForHash(hash: string): DataTab {
     if (hash === '#maintain' || hash === '#refresh-metadata' || hash === '#duplicates') {
         return 'maintain';
     }
+    if (hash === '#intelligence') return 'intelligence';
     return 'export';
 }
 
@@ -363,6 +365,7 @@ const DataManagement: React.FC<DataManagementProps> = ({ onClose }) => {
                     ['export', 'Export'],
                     ['import', 'Import'],
                     ['maintain', 'Maintain'],
+                    ['intelligence', 'Intelligence'],
                 ] as const).map(([id, label]) => (
                     <button
                         key={id}
@@ -378,6 +381,12 @@ const DataManagement: React.FC<DataManagementProps> = ({ onClose }) => {
                     </button>
                 ))}
             </div>
+
+            {tab === 'intelligence' && (
+                <div role="tabpanel" id="data-panel-intelligence" aria-labelledby="data-tab-intelligence">
+                    <LibraryIntelligencePanel />
+                </div>
+            )}
 
             {tab === 'export' && (
             <div role="tabpanel" id="data-panel-export" aria-labelledby="data-tab-export">

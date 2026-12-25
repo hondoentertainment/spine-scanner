@@ -288,12 +288,15 @@ export async function mergeSync(
   if (remoteBooks === null) return null;
 
   const remoteShelves = await pullShelves(userId);
+  // An unreachable shelf table is not an empty cloud library. Never run
+  // the destructive stale-row reconciliation against an incomplete pull.
+  if (remoteShelves === null) return null;
 
   // Keep both copies so the profile can offer "this device" vs "other device".
   const conflicts = findBookConflicts(localBooks, remoteBooks);
 
   const mergedBooks = migrateBooks(mergeBooksLists(localBooks, remoteBooks));
-  const mergedShelves = mergeShelvesLists(localShelves, remoteShelves || []);
+  const mergedShelves = mergeShelvesLists(localShelves, remoteShelves);
 
   // Save snapshot of local books before pushing
   useSyncQueue.getState().saveSnapshot(localBooks);
@@ -301,7 +304,7 @@ export async function mergeSync(
   const pushOk = await pushBooks(userId, mergedBooks);
   if (!pushOk) return null;
 
-  await pushShelves(userId, mergedShelves);
+  if (!await pushShelves(userId, mergedShelves)) return null;
 
   // Record conflict status and both copies so the UI can list and resolve them.
   useSyncQueue.getState().setBookConflicts(conflicts);

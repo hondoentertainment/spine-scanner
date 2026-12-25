@@ -53,6 +53,10 @@ export interface ShelfReviewItem {
   status?: BookEntry['status'];
   /** Named shelves applied on import. */
   shelfIds?: string[];
+  /** Physical position assigned before import. */
+  locationRoom?: string;
+  locationCase?: string;
+  locationShelf?: string;
 }
 
 export interface ShelfMetadataHit {

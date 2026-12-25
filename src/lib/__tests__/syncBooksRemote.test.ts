@@ -401,8 +401,8 @@ describe('mergeSync', () => {
       .mockResolvedValueOnce({ data: [], error: null })
       .mockResolvedValueOnce({ data: [], error: null });
     tables.shelves.select
-      // pullShelves fails → mergeSync falls back to local shelves only
-      .mockResolvedValueOnce({ data: null, error: { message: 'shelves boom' } })
+      // A successful empty pull is distinct from a failed pull.
+      .mockResolvedValueOnce({ data: [], error: null })
       // pushShelves remote-ID fetch
       .mockResolvedValueOnce({ data: [], error: null });
 
@@ -411,4 +411,19 @@ describe('mergeSync', () => {
     expect(result).not.toBeNull();
     expect(result!.shelves).toEqual([{ id: 's1', name: 'Fiction', color: '#f00' }]);
   });
+  it('aborts without any writes when the remote shelves pull fails', async () => {
+    tables.shelves.select.mockResolvedValueOnce({ data: null, error: { message: 'shelves unavailable' } });
+    await expect(mergeSync('user-1', [makeBook()])).resolves.toBeNull();
+    expect(tables.books.upsert).not.toHaveBeenCalled();
+    expect(tables.shelves.deleteIn).not.toHaveBeenCalled();
+    expect(saveSnapshot).not.toHaveBeenCalled();
+  });
+
+  it('does not report a successful merge when the shelf push fails', async () => {
+    tables.shelves.upsert.mockResolvedValueOnce({ error: { message: 'shelf write failed' } });
+    await expect(mergeSync('user-1', [], [{ id: 's1', name: 'Fiction', color: '#f00' }])).resolves.toBeNull();
+    expect(saveSnapshot).toHaveBeenCalled();
+    expect(setBookConflicts).not.toHaveBeenCalled();
+  });
+
 });

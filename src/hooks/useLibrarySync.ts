@@ -69,6 +69,8 @@ export function useLibrarySync() {
         markSynced();
         setCloudLinkDecision(userId, 'merged');
         useAuthStore.setState({ pendingCloudLink: false });
+      } else if (!cancelled) {
+        markSyncFailed();
       }
       if (!cancelled) {
         setFlushing(false);
@@ -124,6 +126,10 @@ export function useLibrarySync() {
         });
         return { ok: true };
       }
+      if (useAuthStore.getState().user?.id === user.id) {
+        markSyncFailed();
+        if (toastOnFailure) toast('Sync incomplete. Your local changes are still saved.', 'error');
+      }
       return { ok: false, reason: 'unreachable' };
     } catch (err) {
       console.error('[sync] Flush failed:', err);
@@ -165,6 +171,7 @@ export function useLibrarySync() {
     try {
       const merged = await mergeSync(user.id, useBookStore.getState().books, useBookStore.getState().shelves);
       if (!merged) {
+        if (useAuthStore.getState().user?.id === user.id) markSyncFailed();
         setMergeError('Could not reach your account. Your books are still only on this device.');
         return;
       }
@@ -180,7 +187,7 @@ export function useLibrarySync() {
     } finally {
       setFlushing(false);
     }
-  }, [user, setBooks, setShelves, markSynced, setFlushing, toast]);
+  }, [user, setBooks, setShelves, markSynced, markSyncFailed, setFlushing, toast]);
 
   const declineCloudMerge = useCallback(() => {
     if (user?.id) setCloudLinkDecision(user.id, 'later');

@@ -140,19 +140,43 @@ test.describe('UX round', () => {
     await expect(page.getByText('ISBN already in library')).toBeVisible();
     await page.getByLabel('Add to shelf').selectOption('fiction');
     await page.getByLabel('Set reading status').selectOption('read');
+    await page.getByText('Set physical shelf location').click();
+    await page.getByLabel('Room', { exact: true }).fill('Living room');
+    await page.getByLabel('Bookcase', { exact: true }).fill('Case A');
+    await page.getByLabel('Shelf number or name').fill('2');
     await page.getByRole('button', { name: 'Apply to 2 books' }).click();
     await expect(page.getByText('Organized 2 books to add.')).toBeVisible();
     await page.getByRole('button', { name: 'Add 2 new books' }).click();
 
     await expect.poll(() => page.evaluate((key) => {
       const data = JSON.parse(window.localStorage.getItem(key) ?? '{}');
-      return (data.state?.books ?? []).map(({ title, status, shelfIds }: typeof dune) => ({ title, status, shelfIds }))
+      return (data.state?.books ?? []).map(({ title, status, shelfIds, locationRoom, locationCase, locationShelf }: typeof dune & {
+        locationRoom?: string; locationCase?: string; locationShelf?: string;
+      }) => ({ title, status, shelfIds, locationRoom: locationRoom ?? '', locationCase: locationCase ?? '', locationShelf: locationShelf ?? '' }))
         .sort((a: typeof dune, b: typeof dune) => a.title.localeCompare(b.title));
     }, BOOK_STORAGE_KEY)).toEqual([
-      { title: 'Dune', status: 'read', shelfIds: [] },
-      { title: 'Kindred', status: 'read', shelfIds: ['fiction'] },
-      { title: 'Mystery Spine', status: 'read', shelfIds: ['fiction'] },
+      { title: 'Dune', status: 'read', shelfIds: [], locationRoom: '', locationCase: '', locationShelf: '' },
+      { title: 'Kindred', status: 'read', shelfIds: ['fiction'], locationRoom: 'Living room', locationCase: 'Case A', locationShelf: '2' },
+      { title: 'Mystery Spine', status: 'read', shelfIds: ['fiction'], locationRoom: 'Living room', locationCase: 'Case A', locationShelf: '2' },
     ]);
+  });
+
+  test('Intelligence tab records a real-measurement entry and downloads an aggregate snapshot', async ({ page }) => {
+    await seedReady(page);
+    await seedBook(page);
+    await page.goto('./data#intelligence');
+    await expect(page.getByRole('tab', { name: 'Intelligence' })).toHaveAttribute('aria-selected', 'true');
+    await expect(page.getByRole('heading', { name: 'Collection audit' })).toBeVisible();
+    const downloadEvent = page.waitForEvent('download');
+    await page.getByRole('button', { name: 'Download Hondo reading snapshot' }).click();
+    expect((await downloadEvent).suggestedFilename()).toBe('hondo-reading-snapshot.json');
+    await page.getByLabel(/Target books on shelf/).fill('10');
+    await page.getByLabel('Detected spines').fill('9');
+    await page.getByLabel('Correct initial matches').fill('8');
+    await page.getByLabel('Verified new books saved').fill('10');
+    await page.getByLabel('Scan + review + save (seconds)').fill('120');
+    await page.getByRole('button', { name: 'Record measured scan' }).click();
+    await expect(page.getByText(/5.0 verified books\/min/)).toBeVisible();
   });
 
   test('suggestions distinguish an empty shelf, offline, an error, and nothing new', async ({ page }) => {

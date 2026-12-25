@@ -540,7 +540,8 @@
   font-weight: 700;
 }
 
-.batchControls select {
+.batchControls select,
+.batchControls input {
   min-width: 0;
   width: 100%;
   min-height: 48px;
@@ -578,3 +579,6 @@
 .assignment {
   color: var(--text-muted);
 }
+
+.locationDetails { margin: 0 0 0.65rem; }
+.locationDetails summary { cursor: pointer; font-weight: 700; margin-bottom: 0.55rem; }

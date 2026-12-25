@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+### Library intelligence pilot
+
+- **Map a physical shelf while scanning.** Set a room, bookcase and shelf across importable photo-review rows. Matching title/author with a different valid ISBN is advisory; the reader decides whether to keep that edition.
+- **Read within your time window.** Recommendations use the existing reading-pace estimate and a 3, 7, 14 or 30-day window. Loaned copies are not recommended.
+- **Safer cloud reconciliation.** An unavailable shelf pull or failed shelf push cannot report a successful merge.
+- **Intelligence tab.** Review collection quality, group current loans by borrower, confirm a return, record manually verified shelf-scan trials, and export JSON audit and aggregate Hondo reading snapshots. These are private on-device pilot features; no billing or background transfer is configured.
+
 ### Loan reminder
 
 - **Remind the borrower.** A lent book has a Remind action on the card and in book details. It opens a ready-made message with the title and due date. Share uses the device share sheet. Text and Email open Messages or Mail with that message filled in, and you choose the borrower.
