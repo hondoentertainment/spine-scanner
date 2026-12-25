@@ -1,7 +1,8 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { detectSpineRegions } from '../detectSpines.ts';
 import {
   boxIoU,
+  cropVideoSpineToDataUrl,
   detectLiveSpineRegions,
   mapCoverBox,
   scaleRegionsToSource,
@@ -40,6 +41,39 @@ describe('live spine outlines', () => {
     expect(tracked.map((track) => track.trackId)).toEqual(started.map((track) => track.trackId));
     expect(tracked[0].box.x).toBeGreaterThan(started[0].box.x);
     expect(tracked[0].hits).toBe(2);
+  });
+
+  it('does not carry recognized titles onto different books while panning', () => {
+    const first = solidImage(240, 160, [245, 245, 245]);
+    fillRect(first, 20, 10, 40, 140, [170, 42, 42]);
+    const next = solidImage(240, 160, [245, 245, 245]);
+    fillRect(next, 20, 10, 40, 140, [15, 140, 210]);
+    const counter = { current: 0 };
+    const [original] = updateLiveTracks([], detectLiveSpineRegions(first), counter);
+    const old = { ...original, title: 'Kindred', stableReads: 2, recognitionKey: 'title:kindred|' };
+    const active = updateLiveTracks([old], detectLiveSpineRegions(next), counter).find((track) => track.misses === 0);
+    expect(active).toMatchObject({ title: '', stableReads: 0, observedBox: { x: 20, y: 10, width: 40, height: 140 } });
+    expect(active?.trackId).not.toBe(old.trackId);
+  });
+
+  it('crops upright and in both rotated directions', () => {
+    const rotate = vi.fn();
+    const drawImage = vi.fn();
+    const ctx = { translate: vi.fn(), rotate, drawImage } as unknown as CanvasRenderingContext2D;
+    const context = vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(ctx);
+    const data = vi.spyOn(HTMLCanvasElement.prototype, 'toDataURL').mockReturnValue('data:image/png;base64,test');
+    try {
+      const video = document.createElement('video');
+      const box = { x: 10, y: 20, width: 20, height: 80 };
+      for (const orientation of ['clockwise', 'counterclockwise', 'upright'] as const) {
+        expect(cropVideoSpineToDataUrl(video, box, orientation)).toBe('data:image/png;base64,test');
+      }
+      expect(rotate.mock.calls.map(([radians]) => radians)).toEqual([Math.PI / 2, -Math.PI / 2]);
+      expect(drawImage).toHaveBeenCalledTimes(3);
+    } finally {
+      context.mockRestore();
+      data.mockRestore();
+    }
   });
 
   it('maps a source box onto an object-fit cover preview', () => {

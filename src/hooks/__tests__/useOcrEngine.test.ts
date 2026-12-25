@@ -181,6 +181,26 @@ describe('useOcrEngine', () => {
   });
 
   describe('runOcr options', () => {
+    it('clears the ISBN whitelist for live titles and re-reads each fresh frame', async () => {
+      const worker = {
+        setParameters: vi.fn().mockResolvedValue(undefined),
+        recognize: vi.fn().mockImplementation(async () => ({ data: { text: mockOcrText } })),
+        terminate: vi.fn().mockResolvedValue(undefined),
+      };
+      createWorkerFn.mockResolvedValue(worker);
+      const { result } = renderHook(() => useOcrEngine({ addLog, setStatus, onOcrReady }));
+      const read = (options: Parameters<typeof result.current.runOcr>[4]) =>
+        act(async () => result.current.runOcr('data:image/png;base64,iVBORw0KGgo=', 'frame', extractIsbnCandidates, isValidIsbn, options));
+      mockOcrText = '9780141036144';
+      await read({ psm: '6', charWhitelist: '0123456789X' });
+      mockOcrText = 'Kindred';
+      expect((await read({ psm: '6', skipCache: true, fast: true })).text).toBe('Kindred');
+      mockOcrText = 'Dune';
+      expect((await read({ psm: '6', skipCache: true, fast: true })).text).toBe('Dune');
+      expect(worker.recognize).toHaveBeenCalledTimes(3);
+      expect(worker.setParameters.mock.calls.slice(-3).map(([params]) => params.tessedit_char_whitelist)).toEqual(['0123456789X', '', '']);
+    });
+
     it('passes psm and charWhitelist to worker setParameters', async () => {
       mockOcrText = '9780141036144';
 

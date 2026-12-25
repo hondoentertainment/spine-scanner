@@ -1,6 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import {
   applyLiveRecognition,
+  applyLiveOcrAttempt,
+  collectLiveReviewRow,
+  nextLiveOrientation,
   isReadyToAutoAdd,
   LiveAddGuard,
   pickNextLiveOcrTrack,
@@ -53,6 +56,41 @@ describe('live auto conversion', () => {
     track = applyLiveRecognition(track, recognition);
     expect(track.stableReads).toBe(2);
     expect(isReadyToAutoAdd(track)).toBe(true);
+  });
+
+  it('never auto-adds even a confident repeated title without a verified ISBN', () => {
+    const read = { title: 'Kindred', author: 'Octavia Butler', isbn: '', confidence: 0.99 };
+    const track = applyLiveRecognition(applyLiveRecognition(seedTrack(), read), read);
+    expect(isReadyToAutoAdd(track)).toBe(false);
+  });
+
+  it('tries both spine directions and upright before repeating the best read', () => {
+    const seed = { ...seedTrack(), observedBox: { x: 0, y: 0, width: 20, height: 100 } };
+    const weak = { title: 'Unknown Title', author: 'Unknown Author', isbn: '', confidence: 0.1 };
+    const good = { title: 'Kindred', author: 'Octavia Butler', isbn: '', confidence: 0.91 };
+    expect(nextLiveOrientation(seed)).toBe('clockwise');
+    const first = applyLiveOcrAttempt(seed, weak, 'clockwise', 1);
+    expect(nextLiveOrientation(first)).toBe('counterclockwise');
+    const second = applyLiveOcrAttempt(first, good, 'counterclockwise', 2);
+    expect(nextLiveOrientation(second)).toBe('upright');
+    const third = applyLiveOcrAttempt(second, weak, 'upright', 3);
+    expect(third.title).toBe('Kindred');
+    expect(third.stableReads).toBe(1);
+    expect(nextLiveOrientation(third)).toBe('counterclockwise');
+  });
+
+  it('retains results across pans, deduplicates by identity and requires corroboration', () => {
+    const candidate = { trackId: 'live-1', title: 'Kindred', author: 'Octavia Butler', isbn: '',
+      confidence: 0.84, stableReads: 1, previewUrl: '', rawText: 'Kindred' };
+    const first = collectLiveReviewRow([], candidate);
+    expect(first[0]).toMatchObject({ decision: 'reject', needsReview: true });
+    const repeated = collectLiveReviewRow(first, { ...candidate, stableReads: 2 });
+    expect(repeated[0]).toMatchObject({ decision: 'accept', needsReview: true });
+    const panned = collectLiveReviewRow(repeated, { ...candidate, trackId: 'live-2' });
+    expect(panned).toHaveLength(1);
+    expect(panned[0].decision).toBe('accept');
+    const more = collectLiveReviewRow(panned, { ...candidate, trackId: 'live-3', title: 'Dune', author: 'Frank Herbert' });
+    expect(more.map((row) => row.title)).toEqual(['Kindred', 'Dune']);
   });
 
   it('does not add the same spine again while it stays in view', () => {

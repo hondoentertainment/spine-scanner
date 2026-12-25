@@ -3,14 +3,18 @@ import type { RefObject } from 'react';
 import { extractIsbnCandidates } from '../utils/ocr.ts';
 import { isValidIsbn } from '../utils/isbnValidation.ts';
 import {
-  applyLiveRecognition,
+  applyLiveOcrAttempt,
   isReadyToAutoAdd,
+  isReviewableLiveRead,
+  nextLiveOrientation,
+  type LiveReviewCandidate,
   LiveAddGuard,
   pickNextLiveOcrTrack,
   readLiveRecognition,
   recognitionKey,
 } from '../shelf/liveAutoAdd.ts';
 import {
+  boxIoU,
   cropVideoSpineToDataUrl,
   detectLiveSpineRegions,
   LIVE_DETECT_INTERVAL_MS,
@@ -42,8 +46,9 @@ interface UseLiveSpineLookOptions {
     label: string,
     extractIsbnCandidates: (text: string) => string[],
     isValidIsbn: (isbn: string) => boolean,
-    options?: { psm?: string },
+    options?: { psm?: string; skipCache?: boolean; fast?: boolean },
   ) => Promise<OcrResult>;
+  onReviewCandidate?: (candidate: LiveReviewCandidate) => void;
   onAutoAdd?: (candidate: LiveAutoAddCandidate) => Promise<'added' | 'duplicate' | 'skipped'>;
 }
 
@@ -55,23 +60,25 @@ export function useLiveSpineLook({
   paused = false,
   runOcr,
   onAutoAdd,
+  onReviewCandidate,
 }: UseLiveSpineLookOptions): {
   tracks: LiveSpineTrack[];
   sourceSize: { width: number; height: number } | null;
 } {
+  const autoAddEnabled = Boolean(onAutoAdd);
   const [tracks, setTracks] = useState<LiveSpineTrack[]>([]);
   const [sourceSize, setSourceSize] = useState<{ width: number; height: number } | null>(null);
   const tracksRef = useRef<LiveSpineTrack[]>([]);
   const nextTrackNumber = useRef(0);
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const guardRef = useRef(new LiveAddGuard());
-  const ocrBusyRef = useRef(false);
-  const addBusyRef = useRef(false);
   const onAutoAddRef = useRef(onAutoAdd);
+  const onReviewRef = useRef(onReviewCandidate);
   const runOcrRef = useRef(runOcr);
   const pausedRef = useRef(paused);
 
   useEffect(() => { onAutoAddRef.current = onAutoAdd; }, [onAutoAdd]);
+  useEffect(() => { onReviewRef.current = onReviewCandidate; }, [onReviewCandidate]);
   useEffect(() => { runOcrRef.current = runOcr; }, [runOcr]);
   useEffect(() => { pausedRef.current = paused; }, [paused]);
 
@@ -81,8 +88,6 @@ export function useLiveSpineLook({
       setTracks([]);
       setSourceSize(null);
       guardRef.current.clear();
-      ocrBusyRef.current = false;
-      addBusyRef.current = false;
     };
 
     if (!enabled || !cameraReady || cameraError) {
@@ -91,6 +96,8 @@ export function useLiveSpineLook({
     }
 
     let cancelled = false;
+    let ocrBusy = false;
+    let addBusy = false;
     const canvas = canvasRef.current ?? document.createElement('canvas');
     canvasRef.current = canvas;
 
@@ -120,34 +127,43 @@ export function useLiveSpineLook({
     };
 
     const ocrTick = async () => {
-      if (cancelled || hidden() || pausedRef.current || ocrBusyRef.current) return;
+      if (cancelled || hidden() || pausedRef.current || ocrBusy) return;
       const video = videoRef.current;
       if (!video || video.readyState < 2) return;
       const candidate = pickNextLiveOcrTrack(tracksRef.current);
       if (!candidate) return;
-      const crop = cropVideoSpineToDataUrl(video, candidate.box);
+      const orientation = nextLiveOrientation(candidate);
+      const capturedBox = candidate.observedBox ?? candidate.box;
+      const crop = cropVideoSpineToDataUrl(video, capturedBox, orientation);
       if (!crop) return;
-      ocrBusyRef.current = true;
+      ocrBusy = true;
       try {
         const ocr = await runOcrRef.current(
           crop,
           `live-${candidate.trackId}`,
           extractIsbnCandidates,
           isValidIsbn,
-          { psm: '6' },
+          { psm: '6', skipCache: true, fast: true },
         );
-        if (cancelled || hidden()) return;
+        if (cancelled || hidden() || pausedRef.current) return;
+        const present = tracksRef.current.find((track) => track.trackId === candidate.trackId);
+        if (!present || present.misses > 0 || boxIoU(capturedBox, present.observedBox ?? present.box) < 0.5) return;
         const recognition = readLiveRecognition(ocr.text ?? '', ocr.confidence);
         const attemptedAt = Date.now();
         const updated = tracksRef.current.map((track) => (
           track.trackId === candidate.trackId
-            ? { ...applyLiveRecognition(track, recognition), lastOcrAt: attemptedAt }
+            ? applyLiveOcrAttempt(track, recognition, orientation, attemptedAt)
             : track
         ));
         publish(updated);
 
         const ready = updated.find((track) => track.trackId === candidate.trackId);
-        if (!ready || !isReadyToAutoAdd(ready) || addBusyRef.current) return;
+        if (!ready) return;
+        if (isReviewableLiveRead(ready) && recognitionKey(recognition) === ready.recognitionKey) {
+          onReviewRef.current?.({ trackId: ready.trackId, title: ready.title, author: ready.author, isbn: ready.isbn,
+            confidence: ready.readConfidence, stableReads: ready.stableReads, previewUrl: crop, rawText: ocr.text ?? '' });
+        }
+        if (!isReadyToAutoAdd(ready) || recognitionKey(recognition) !== ready.recognitionKey || addBusy || pausedRef.current) return;
         const key = recognitionKey(ready);
         if (!key || guardRef.current.has(key)) {
           publish(updated.map((track) => (
@@ -155,9 +171,9 @@ export function useLiveSpineLook({
           )));
           return;
         }
-        const add = onAutoAddRef.current;
+        const add = autoAddEnabled ? onAutoAddRef.current : undefined;
         if (!add) return;
-        addBusyRef.current = true;
+        addBusy = true;
         try {
           const outcome = await add({
             trackId: ready.trackId,
@@ -179,12 +195,12 @@ export function useLiveSpineLook({
               : track
           )));
         } finally {
-          addBusyRef.current = false;
+          addBusy = false;
         }
       } catch {
         /* Keep outlining even if one live read fails. */
       } finally {
-        ocrBusyRef.current = false;
+        ocrBusy = false;
       }
     };
 
@@ -193,9 +209,7 @@ export function useLiveSpineLook({
     const ocrTimer = window.setInterval(() => { void ocrTick(); }, LIVE_OCR_INTERVAL_MS);
 
     const onVisibility = () => {
-      if (document.visibilityState === 'hidden') {
-        ocrBusyRef.current = false;
-      } else if (!cancelled) {
+      if (document.visibilityState !== 'hidden' && !cancelled) {
         detectTick();
       }
     };
@@ -208,7 +222,7 @@ export function useLiveSpineLook({
       document.removeEventListener('visibilitychange', onVisibility);
       stopLook();
     };
-  }, [cameraError, cameraReady, enabled, videoRef]);
+  }, [cameraError, cameraReady, enabled, videoRef, autoAddEnabled]);
 
   return { tracks, sourceSize };
 }

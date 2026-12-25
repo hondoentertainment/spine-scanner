@@ -12,6 +12,19 @@ vi.mock('../../shelf/runBrowserShelfScan.ts', () => ({
   runBrowserShelfScan,
 }));
 
+const observeLiveOptions = vi.hoisted(() => vi.fn());
+vi.mock('../../hooks/useLiveSpineLook.ts', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../../hooks/useLiveSpineLook.ts')>();
+  return {
+    ...actual,
+    useLiveSpineLook: (options: Parameters<typeof actual.useLiveSpineLook>[0]) => {
+      observeLiveOptions(options);
+      return actual.useLiveSpineLook(options);
+    },
+  };
+});
+
+
 /* ================================================================
  *  Global DOM mocks for jsdom
  * ================================================================
@@ -815,6 +828,31 @@ describe('Scanner', () => {
   });
 
   describe('shelf photo mode', () => {
+    it('collects live reads across the shelf without importing until the user confirms', async () => {
+      const onShelfImport = vi.fn();
+      const onLiveAutoAdd = vi.fn();
+      renderWithToast(<Scanner onScan={vi.fn()} onShelfImport={onShelfImport} onLiveAutoAdd={onLiveAutoAdd} isScanning={false} />);
+      fireEvent.click(await screen.findByRole('radio', { name: 'Shelf: A row of books' }));
+      const options = observeLiveOptions.mock.calls.at(-1)?.[0];
+      expect(options.enabled).toBe(true);
+      expect(options.onAutoAdd).toBeUndefined();
+      const candidate = { trackId: 'live-1', title: 'Kindred', author: 'Octavia Butler', isbn: '',
+        confidence: 0.84, stableReads: 2, previewUrl: 'data:image/png;base64,test', rawText: 'Kindred' };
+      act(() => {
+        options.onReviewCandidate(candidate);
+        options.onReviewCandidate({ ...candidate, trackId: 'live-2', title: 'Dune', author: 'Frank Herbert', stableReads: 1 });
+      });
+      expect(onLiveAutoAdd).not.toHaveBeenCalled();
+      expect(onShelfImport).not.toHaveBeenCalled();
+      fireEvent.click(screen.getByRole('button', { name: 'Review live results (2)' }));
+      expect(screen.getByRole('heading', { name: 'Check these books' })).toBeInTheDocument();
+      expect(screen.getByText('1 kept · 1 skipped')).toBeInTheDocument();
+      fireEvent.click(screen.getByTestId('shelf-import-btn'));
+      expect(onShelfImport).toHaveBeenCalledTimes(1);
+      expect(onShelfImport.mock.calls[0][0].filter((row: { decision: string }) => row.decision === 'accept')).toHaveLength(1);
+      expect(onLiveAutoAdd).not.toHaveBeenCalled();
+    });
+
     it('explains that each detected book is reviewed before import', async () => {
       renderWithToast(<Scanner onScan={vi.fn()} isScanning={false} />);
       const shelf = await screen.findByRole('radio', { name: 'Shelf: A row of books' });
@@ -823,7 +861,7 @@ describe('Scanner', () => {
       fireEvent.click(shelf);
       expect(shelf).toHaveAttribute('aria-checked', 'true');
       expect(screen.getByRole('heading', { name: 'Scan a shelf' })).toBeInTheDocument();
-      expect(screen.getByText(/confident reads are added automatically/i)).toBeInTheDocument();
+      expect(screen.getByText(/Live matches collect for review/i)).toBeInTheDocument();
       expect(screen.getByRole('button', { name: 'Scan shelf' })).toBeInTheDocument();
     });
   });

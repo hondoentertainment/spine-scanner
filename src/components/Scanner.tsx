@@ -3,6 +3,7 @@ import { Camera, Loader2, Check, ImagePlus, Zap, X, Flashlight, Maximize2, HelpC
 import { isValidIsbn, formatIsbnForDisplay } from '../utils/isbnValidation.ts';
 import { extractIsbnCandidates } from '../utils/ocr.ts';
 import { runBrowserShelfScan } from '../shelf/runBrowserShelfScan.ts';
+import { collectLiveReviewRow, MAX_LIVE_REVIEW_ROWS, type LiveReviewCandidate } from '../shelf/liveAutoAdd.ts';
 import type { ShelfReviewItem } from '../shelf/types.ts';
 import ShelfScanReview from './ShelfScanReview.tsx';
 import LiveSpineOverlay from './LiveSpineOverlay.tsx';
@@ -112,7 +113,7 @@ const SCAN_GUIDANCE: Record<ScanMode, { title: string; pointAt: string; next: st
     auto: {
         title: 'Scan a book',
         pointAt: 'Point at the barcode, or hold the camera on the spines.',
-        next: 'Live look outlines each spine. Confident reads are added automatically.',
+        next: 'Confirmed ISBNs can be added automatically. Review other spine matches before saving.',
         ready: 'Ready. Point at the barcode or a row of spines.',
     },
     barcode: {
@@ -130,7 +131,7 @@ const SCAN_GUIDANCE: Record<ScanMode, { title: string; pointAt: string; next: st
     shelf: {
         title: 'Scan a shelf',
         pointAt: 'Point at a row of spines so they fill the frame.',
-        next: 'Live look outlines each spine. Confident reads are added automatically. Scan shelf still opens a review of a captured photo.',
+        next: 'Move slowly across the row. Live matches collect for review; nothing is saved until you confirm.',
         ready: 'Ready. Point at the shelf.',
     },
 };
@@ -186,6 +187,8 @@ const Scanner: React.FC<ScannerProps> = ({
     const [ocrElapsedSec, setOcrElapsedSec] = useState(0);
     const [shelfItems, setShelfItems] = useState<ShelfReviewItem[] | null>(null);
     const [shelfPhotoUrl, setShelfPhotoUrl] = useState<string | null>(null);
+    const [liveReviewRows, setLiveReviewRows] = useState<ShelfReviewItem[]>([]);
+    const reviewingLive = useRef(false);
     const [liveAdds, setLiveAdds] = useState<Array<{ id: string; title: string }>>([]);
     const previewActive = shelfItems === null;
     const {
@@ -321,14 +324,26 @@ const Scanner: React.FC<ScannerProps> = ({
         return 'skipped';
     }, [onLiveAutoAdd]);
 
+    const handleLiveReviewCandidate = useCallback((candidate: LiveReviewCandidate) => {
+        setLiveReviewRows((rows) => collectLiveReviewRow(rows, candidate));
+    }, []);
+
+    const reviewLiveResults = () => {
+        if (!liveReviewRows.length || processingRef.current) return;
+        reviewingLive.current = true;
+        setShelfPhotoUrl(null);
+        setShelfItems(liveReviewRows);
+    };
+
     const { tracks: liveTracks, sourceSize: liveSourceSize } = useLiveSpineLook({
         enabled: liveLookEnabled,
         cameraReady,
         cameraError,
         videoRef,
-        paused: processing || isScanning || liveScanPaused || submitting,
+        paused: processing || isScanning || liveScanPaused || submitting || liveReviewRows.length >= MAX_LIVE_REVIEW_ROWS,
         runOcr,
-        onAutoAdd: handleLiveCandidate,
+        onReviewCandidate: handleLiveReviewCandidate,
+        onAutoAdd: shelfMode ? undefined : handleLiveCandidate,
     });
 
     const undoLiveAdd = useCallback((bookId: string, title: string) => {
@@ -436,6 +451,7 @@ const Scanner: React.FC<ScannerProps> = ({
                 return;
             }
             hapticSuccess();
+            reviewingLive.current = false;
             setShelfPhotoUrl(imageSrc);
             setShelfItems(items);
             setStatus(`Found ${items.length === 1 ? '1 book' : `${items.length} books`}. Keep, edit, or skip each one.`);
@@ -712,7 +728,7 @@ const Scanner: React.FC<ScannerProps> = ({
         // barcode reader; skip the old full-frame reread so the preview stays live.
         if (liveLookEnabled && onLiveAutoAdd) {
             addLog('Live look started');
-            setStatus('Hold the camera on the spines. Confident books are added automatically.');
+            setStatus('Hold the camera on the spines. Review title matches before adding them.');
             return () => { addLog('Live look stopped'); };
         }
         addLog('Auto-scan (OCR) started');
@@ -831,6 +847,8 @@ const Scanner: React.FC<ScannerProps> = ({
                 photoUrl={shelfPhotoUrl ?? undefined}
                 onChange={setShelfItems}
                 onCancel={() => {
+                    if (reviewingLive.current) setLiveReviewRows(shelfItems);
+                    reviewingLive.current = false;
                     setShelfItems(null);
                     setShelfPhotoUrl(null);
                     setStatus(SCAN_GUIDANCE.shelf.ready);
@@ -838,6 +856,8 @@ const Scanner: React.FC<ScannerProps> = ({
                 onConfirm={(items) => {
                     const accepted = onShelfImport?.(items);
                     if (accepted !== false) {
+                        if (reviewingLive.current) setLiveReviewRows([]);
+                        reviewingLive.current = false;
                         setShelfItems(null);
                         setShelfPhotoUrl(null);
                     }
@@ -879,6 +899,19 @@ const Scanner: React.FC<ScannerProps> = ({
                         </button>
                     ))}
                 </div>
+
+                {liveLookEnabled && (
+                    <div className={s.liveReviewPanel}>
+                        <p role="status" aria-live="polite">
+                            {liveReviewRows.length === 0
+                                ? 'Live review: no readable titles yet. Hold still near a few spines.'
+                                : `${liveReviewRows.length} live ${liveReviewRows.length === 1 ? 'match' : 'matches'} collected. Confirm each before adding.`}
+                        </p>
+                        {liveReviewRows.length >= MAX_LIVE_REVIEW_ROWS && <p>Review this batch before collecting more.</p>}
+                        <button type="button" className={s.secondaryBtn} disabled={!liveReviewRows.length || processing || isScanning || submitting}
+                            onClick={reviewLiveResults}>Review live results{liveReviewRows.length ? ` (${liveReviewRows.length})` : ''}</button>
+                    </div>
+                )}
 
                 {ocrState === 'fallback' && !ocrFallbackDismissed && (
                     <div className={s.ocrFallbackBanner} role="alert">

@@ -2,7 +2,7 @@ import { detectSpineRegions } from './detectSpines.ts';
 import type { RgbaImage, SpineRegion } from './types.ts';
 
 /** Keep live analysis small so a phone preview stays responsive. */
-export const LIVE_ANALYSIS_MAX_WIDTH = 320;
+export const LIVE_ANALYSIS_MAX_WIDTH = 480;
 export const LIVE_DETECT_INTERVAL_MS = 280;
 export const LIVE_OCR_INTERVAL_MS = 900;
 export const LIVE_TRACK_IOU = 0.28;
@@ -16,9 +16,20 @@ export interface LiveBox {
   height: number;
 }
 
+export type SpineOrientation = 'clockwise' | 'counterclockwise' | 'upright';
+
+export interface LiveDetectedRegion extends SpineRegion {
+  appearance?: number[];
+}
+
 export interface LiveSpineTrack {
   trackId: string;
   box: LiveBox;
+  /** Unsmooth current measurement for OCR; smoothing is only for the overlay. */
+  observedBox?: LiveBox;
+  appearance?: number[];
+  ocrAttempts?: number;
+  preferredOrientation?: SpineOrientation;
   detectConfidence: number;
   hits: number;
   misses: number;
@@ -94,11 +105,11 @@ export function mapCoverBox(
   };
 }
 
-export function scaleRegionsToSource(
-  regions: SpineRegion[],
+export function scaleRegionsToSource<T extends SpineRegion>(
+  regions: T[],
   analyzed: { width: number; height: number },
   source: { width: number; height: number },
-): SpineRegion[] {
+): T[] {
   const sx = source.width / Math.max(1, analyzed.width);
   const sy = source.height / Math.max(1, analyzed.height);
   return regions.map((region) => ({
@@ -110,13 +121,45 @@ export function scaleRegionsToSource(
   }));
 }
 
-export function detectLiveSpineRegions(image: RgbaImage): SpineRegion[] {
-  return detectSpineRegions(image);
+/** Coarse color signature rejects stale identities when panning replaces
+ * one spine with another in the same screen position. */
+function appearanceOf(image: RgbaImage, region: SpineRegion): number[] {
+  const result: number[] = [];
+  for (let y = 0; y < 5; y++) {
+    for (let x = 0; x < 3; x++) {
+      const px = Math.min(image.width - 1, region.x + Math.floor(region.width * (x + 0.5) / 3));
+      const py = Math.min(image.height - 1, region.y + Math.floor(region.height * (y + 0.5) / 5));
+      const rgb = [0, 0, 0];
+      let n = 0;
+      for (let dy = -1; dy <= 1; dy++) {
+        for (let dx = -1; dx <= 1; dx++) {
+          const cx = Math.max(region.x, Math.min(region.x + region.width - 1, px + dx));
+          const cy = Math.max(region.y, Math.min(region.y + region.height - 1, py + dy));
+          const i = (cy * image.width + cx) * 4;
+          rgb[0] += image.data[i]; rgb[1] += image.data[i + 1]; rgb[2] += image.data[i + 2]; n++;
+        }
+      }
+      result.push(...rgb.map((value) => value / n));
+    }
+  }
+  return result;
 }
 
-const emptyTrack = (trackId: string, region: SpineRegion): LiveSpineTrack => ({
+function sameAppearance(a?: number[], b?: number[]): boolean {
+  if (!a || !b || a.length !== b.length) return true;
+  return a.reduce((sum, value, index) => sum + Math.abs(value - b[index]), 0) / a.length < 46;
+}
+
+export function detectLiveSpineRegions(image: RgbaImage): LiveDetectedRegion[] {
+  return detectSpineRegions(image).map((region) => ({ ...region, appearance: appearanceOf(image, region) }));
+}
+
+const emptyTrack = (trackId: string, region: LiveDetectedRegion): LiveSpineTrack => ({
   trackId,
   box: { x: region.x, y: region.y, width: region.width, height: region.height },
+  observedBox: { x: region.x, y: region.y, width: region.width, height: region.height },
+  appearance: region.appearance,
+  ocrAttempts: 0,
   detectConfidence: region.confidence,
   hits: 1,
   misses: 0,
@@ -137,7 +180,7 @@ const emptyTrack = (trackId: string, region: SpineRegion): LiveSpineTrack => ({
  */
 export function updateLiveTracks(
   previous: LiveSpineTrack[],
-  detections: SpineRegion[],
+  detections: LiveDetectedRegion[],
   nextTrackNumber: { current: number },
 ): LiveSpineTrack[] {
   const unused = new Set(previous.map((_, index) => index));
@@ -147,8 +190,9 @@ export function updateLiveTracks(
     let bestIndex = -1;
     let bestIou = LIVE_TRACK_IOU;
     for (const index of unused) {
-      const iou = boxIoU(previous[index].box, detection);
-      if (iou > bestIou) {
+      const prior = previous[index];
+      const iou = boxIoU(prior.observedBox ?? prior.box, detection);
+      if (iou > bestIou && sameAppearance(prior.appearance, detection.appearance)) {
         bestIou = iou;
         bestIndex = index;
       }
@@ -159,6 +203,8 @@ export function updateLiveTracks(
       matched.push({
         ...prior,
         box: smoothBox(prior.box, detection),
+        observedBox: { x: detection.x, y: detection.y, width: detection.width, height: detection.height },
+        appearance: detection.appearance,
         detectConfidence: detection.confidence,
         hits: prior.hits + 1,
         misses: 0,
@@ -214,21 +260,23 @@ export function readVideoAnalysisFrame(
 export function cropVideoSpineToDataUrl(
   video: HTMLVideoElement,
   region: LiveBox,
+  orientation?: SpineOrientation,
 ): string {
   const width = Math.max(1, Math.round(region.width));
   const height = Math.max(1, Math.round(region.height));
-  const tall = height > width * 1.15;
+  const direction = orientation ?? (height > width * 1.15 ? 'clockwise' : 'upright');
+  const rotated = direction !== 'upright';
   const canvas = document.createElement('canvas');
-  canvas.width = tall ? height : width;
-  canvas.height = tall ? width : height;
+  canvas.width = rotated ? height : width;
+  canvas.height = rotated ? width : height;
   const ctx = canvas.getContext('2d');
   if (!ctx || typeof ctx.drawImage !== 'function' || typeof canvas.toDataURL !== 'function') {
     return '';
   }
   try {
-    if (tall) {
+    if (rotated) {
       ctx.translate(canvas.width / 2, canvas.height / 2);
-      ctx.rotate(Math.PI / 2);
+      ctx.rotate(direction === 'clockwise' ? Math.PI / 2 : -Math.PI / 2);
       ctx.drawImage(video, region.x, region.y, width, height, -width / 2, -height / 2, width, height);
     } else {
       ctx.drawImage(video, region.x, region.y, width, height, 0, 0, width, height);

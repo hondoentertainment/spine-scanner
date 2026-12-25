@@ -279,8 +279,8 @@ const ShelfScanReview: React.FC<ShelfScanReviewProps> = ({
         </h2>
         <p className={s.lead}>
           {items.length === 0
-            ? 'No books left from this photo. Add a missed spine, or scan another photo.'
-            : `${items.length === 1 ? '1 book' : `${items.length} books`} from this photo. Keep the ones you want. Nothing is saved until you add them.`}
+            ? (hasPhoto ? 'No books left from this photo. Add a missed spine, or scan another photo.' : 'No books left in this review. Add a missed spine, or scan again.')
+            : `${items.length === 1 ? '1 book' : `${items.length} books`} in this scan. Keep the ones you want. Nothing is saved until you add them.`}
         </p>
         <p className={s.tally} role="status">
           {kept} kept · {skipped} skipped

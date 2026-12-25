@@ -1224,3 +1224,12 @@
 .tipsChevronDown { display: none; }
 .tipsChevronUp { display: none; }
 .scanningTipsList { display: none; }
+
+.liveReviewPanel {
+    display: grid;
+    gap: 0.5rem;
+    padding: 0.75rem;
+    border: 1px solid var(--border-color, rgba(127, 127, 127, 0.25));
+    border-radius: 0.75rem;
+}
+.liveReviewPanel p { margin: 0; font-size: 0.85rem; }
