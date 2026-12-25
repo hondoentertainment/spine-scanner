@@ -54,10 +54,10 @@ export async function pullShelves(userId: string): Promise<Shelf[] | null> {
 
 
 /**
- * Push the full local library to Supabase (upsert strategy).
- * This overwrites the remote library with whatever is local — simple & conflict-free.
+ * Upsert supplied books. Absence from a device snapshot is not a deletion.
+ * Only an explicitly authoritative replacement may request stale-row pruning.
  */
-export async function pushBooks(userId: string, books: BookEntry[]): Promise<boolean> {
+export async function pushBooks(userId: string, books: BookEntry[], options: { pruneMissing?: boolean } = {}): Promise<boolean> {
   if (!supabase) return false;
   addBreadcrumb('sync', 'Pushing books', { books: books.length });
 
@@ -84,7 +84,9 @@ export async function pushBooks(userId: string, books: BookEntry[]): Promise<boo
     }
   }
 
-  // Delete remote books that are no longer in local library
+  if (!options.pruneMissing) return true;
+
+  // Only an explicitly authoritative replacement may delete absent rows.
   const localIds = books.map((b) => b.id);
 
   const { data: remoteBooks, error: fetchError } = await supabase
@@ -121,8 +123,8 @@ export async function pushBooks(userId: string, books: BookEntry[]): Promise<boo
   return true;
 }
 
-/** Push shelves to Supabase (upsert + delete stale). */
-export async function pushShelves(userId: string, shelves: Shelf[]): Promise<boolean> {
+/** Upsert shelves, preserving rows not present on this device by default. */
+export async function pushShelves(userId: string, shelves: Shelf[], options: { pruneMissing?: boolean } = {}): Promise<boolean> {
   if (!supabase) return false;
   addBreadcrumb('sync', 'Pushing shelves', { shelves: shelves.length });
 
@@ -141,7 +143,9 @@ export async function pushShelves(userId: string, shelves: Shelf[]): Promise<boo
     }
   }
 
-  // Delete stale remote shelves
+  if (!options.pruneMissing) return true;
+
+  // Only an explicitly authoritative replacement may delete absent rows.
   const localIds = shelves.map((s) => s.id);
 
   const { data: remoteShelves, error: fetchError } = await supabase
@@ -176,6 +180,21 @@ export async function pushShelves(userId: string, shelves: Shelf[]): Promise<boo
   }
 
   return true;
+}
+
+/** Explicit undo of one scanned copy; never infer deletions from a library snapshot. */
+export async function deleteScannedBook(userId: string, bookId: string): Promise<boolean> {
+  if (!supabase) return false;
+  try {
+    await withRetry(async () => {
+      const { error } = await supabase!.from('books').delete().eq('user_id', userId).eq('id', bookId);
+      if (error) throw error;
+    });
+    return true;
+  } catch (err) {
+    captureException(err, { area: 'deleteScannedBook', userId });
+    return false;
+  }
 }
 
 function missingCloudTable(error: { message?: string; code?: string } | null): boolean {
@@ -273,11 +292,14 @@ export async function deleteAllCloudData(userId: string): Promise<boolean> {
  * Smart merge: pulls remote, merges with local (local wins on conflict),
  * then pushes merged result back.
  */
+export type LibraryMergeResult = { books: BookEntry[]; shelves: Shelf[]; incomplete?: true };
+
 export async function mergeSync(
   userId: string,
   localBooks: BookEntry[],
   localShelves: Shelf[] = [],
-): Promise<{ books: BookEntry[]; shelves: Shelf[] } | null> {
+  isCurrent: () => boolean = () => true,
+): Promise<LibraryMergeResult | null> {
   if (!supabase) return null;
   addBreadcrumb('sync', 'Merge sync started', {
     localBooks: localBooks.length,
@@ -290,7 +312,7 @@ export async function mergeSync(
   const remoteShelves = await pullShelves(userId);
   // An unreachable shelf table is not an empty cloud library. Never run
   // the destructive stale-row reconciliation against an incomplete pull.
-  if (remoteShelves === null) return null;
+  if (remoteShelves === null || !isCurrent()) return null;
 
   // Keep both copies so the profile can offer "this device" vs "other device".
   const conflicts = findBookConflicts(localBooks, remoteBooks);
@@ -298,16 +320,20 @@ export async function mergeSync(
   const mergedBooks = migrateBooks(mergeBooksLists(localBooks, remoteBooks));
   const mergedShelves = mergeShelvesLists(localShelves, remoteShelves);
 
-  // Save snapshot of local books before pushing
-  useSyncQueue.getState().saveSnapshot(localBooks);
+  // Persist both versions BEFORE any remote overwrite. A retry cannot
+  // reconstruct an overwritten remote edition or note from the server.
+  const queue = useSyncQueue.getState();
+  queue.saveSnapshot(localBooks);
+  queue.setBookConflicts(conflicts, userId);
 
+  const result: LibraryMergeResult = { books: mergedBooks, shelves: mergedShelves };
   const pushOk = await pushBooks(userId, mergedBooks);
-  if (!pushOk) return null;
-
-  if (!await pushShelves(userId, mergedShelves)) return null;
-
-  // Record conflict status and both copies so the UI can list and resolve them.
-  useSyncQueue.getState().setBookConflicts(conflicts);
+  if (!isCurrent()) return null;
+  // Even a partial write must return the safely pulled union for local use.
+  // The caller applies it but retains pending changes and reports failure.
+  if (!pushOk) return { ...result, incomplete: true };
+  if (!await pushShelves(userId, mergedShelves)) return isCurrent() ? { ...result, incomplete: true } : null;
+  if (!isCurrent()) return null;
 
   addBreadcrumb('sync', 'Merge sync completed', {
     mergedBooks: mergedBooks.length,

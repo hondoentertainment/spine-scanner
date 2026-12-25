@@ -146,13 +146,16 @@ const ShelfScanReview: React.FC<ShelfScanReviewProps> = ({
   const organizeBooks = () => {
     if (!batchShelf && !batchStatus && !hasBatchLocation) return;
     const addIds = new Set(importPlan.filter((row) => row.decision === 'add').map((row) => row.item.id));
+    const location = normalizePhysicalLocation(batchLocation);
     onChange(items.map((item) => {
       if (!addIds.has(item.id)) return item;
       return {
         ...item,
         ...(batchStatus ? { status: batchStatus } : {}),
         ...(batchShelf ? { shelfIds: [...new Set([...(item.shelfIds ?? []), batchShelf.id])] } : {}),
-        ...(hasBatchLocation ? normalizePhysicalLocation(batchLocation) : {}),
+        ...(location.locationRoom ? { locationRoom: location.locationRoom } : {}),
+        ...(location.locationCase ? { locationCase: location.locationCase } : {}),
+        ...(location.locationShelf ? { locationShelf: location.locationShelf } : {}),
       };
     }));
     setBatchShelfId('');
@@ -332,7 +335,7 @@ const ShelfScanReview: React.FC<ShelfScanReviewProps> = ({
                 </label>
               ))}
             </div>
-            <p className={s.note}>Enter any part of the location, then Apply. This sets the physical location on books to add, not existing copies.</p>
+            <p className={s.note}>Enter any part of the location, then Apply. Blank fields leave previous assignments unchanged. Only books to add are affected.</p>
           </details>
           <p className={s.note}>Existing shelf assignments stay. Skipped and duplicate rows are not changed.</p>
         </fieldset>

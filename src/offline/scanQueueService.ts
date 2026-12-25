@@ -1,7 +1,7 @@
 import type { BookEntry } from '../types.ts';
 import { lookupIsbnWithFallback } from '../../packages/shared/src/fetchBookMetadata.ts';
 import { getCloudLinkDecision, shouldOfferLocalMerge } from '../lib/cloudLink.ts';
-import { mergeSync } from '../lib/syncBooks.ts';
+import { requestLibraryCloudRefresh } from '../hooks/libraryCloudRefresh.ts';
 import { useAuthStore } from '../store/useAuthStore.ts';
 import { useBookStore } from '../store/useBookStore.ts';
 import { isbnExistsInLibrary } from '../utils/libraryUtils.ts';
@@ -67,12 +67,9 @@ const defaultRuntime = (): ScanQueueRuntime => ({
   addBook: (book) => useBookStore.getState().addBook(book),
   syncLibrary: async () => {
     if (!maySyncRestoredLibrary()) return;
-    const user = useAuthStore.getState().user;
-    if (!user) return;
-    const merged = await mergeSync(user.id, useBookStore.getState().books, useBookStore.getState().shelves);
-    if (!merged) return;
-    useBookStore.getState().setBooks(merged.books);
-    useBookStore.getState().setShelves(merged.shelves);
+    // Use the same guarded flush as the rest of the app. A background
+    // scan must not independently replace local state during another sync.
+    await requestLibraryCloudRefresh();
   },
   newId: () => (
     typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function'

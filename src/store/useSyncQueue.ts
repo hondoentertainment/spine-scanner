@@ -56,6 +56,8 @@ interface SyncQueueStore {
   lastConflictBookIds: string[];
   /** Both copies for books the user can still choose between. */
   bookConflicts: BookConflictSnapshot[];
+  /** Account scope of conflict snapshots; never retain another account’s conflicts. */
+  conflictAccountId: string | null;
   /** Newest-first record of recent sync attempts. */
   syncHistory: SyncHistoryEntry[];
   /** Labels for local edits that have not been pushed yet. */
@@ -81,7 +83,7 @@ interface SyncQueueStore {
   /** Record the specific book ids that conflicted in the last sync; also updates the flag. */
   setConflictBookIds: (ids: string[]) => void;
   /** Record both copies of each conflicted book. */
-  setBookConflicts: (conflicts: BookConflictSnapshot[]) => void;
+  setBookConflicts: (conflicts: BookConflictSnapshot[], accountId?: string) => void;
   /** Drop one resolved conflict. Clears the flag when none remain. */
   resolveBookConflict: (bookId: string) => void;
 }
@@ -98,6 +100,7 @@ export const useSyncQueue = create<SyncQueueStore>()(
       hadConflictLastSync: false,
       lastConflictBookIds: [],
       bookConflicts: [],
+      conflictAccountId: null,
       syncHistory: [],
       pendingMutations: [],
 
@@ -145,6 +148,7 @@ export const useSyncQueue = create<SyncQueueStore>()(
           hadConflictLastSync: false,
           lastConflictBookIds: [],
           bookConflicts: [],
+          conflictAccountId: null,
           syncHistory: [],
           pendingMutations: [],
         }),
@@ -170,11 +174,24 @@ export const useSyncQueue = create<SyncQueueStore>()(
           bookConflicts: state.bookConflicts.filter((conflict) => ids.includes(conflict.bookId)),
         })),
 
-      setBookConflicts: (conflicts) =>
-        set({
-          hadConflictLastSync: conflicts.length > 0,
-          lastConflictBookIds: conflicts.map((conflict) => conflict.bookId),
-          bookConflicts: conflicts,
+      setBookConflicts: (conflicts, accountId) =>
+        set((state) => {
+          const scope = accountId ?? state.conflictAccountId;
+          // An unchanged retry must not discard unresolved copies. A new
+          // conflict for the same ID retains the first unresolved remote copy.
+          const previous = scope === state.conflictAccountId ? state.bookConflicts : [];
+          const byId = new Map(previous.map((conflict) => [conflict.bookId, conflict]));
+          for (const conflict of conflicts) {
+            const earlier = byId.get(conflict.bookId);
+            byId.set(conflict.bookId, earlier ? { ...conflict, remote: earlier.remote } : conflict);
+          }
+          const bookConflicts = [...byId.values()];
+          return {
+            conflictAccountId: scope,
+            hadConflictLastSync: bookConflicts.length > 0,
+            lastConflictBookIds: bookConflicts.map((conflict) => conflict.bookId),
+            bookConflicts,
+          };
         }),
 
       resolveBookConflict: (bookId) =>
@@ -199,6 +216,7 @@ export const useSyncQueue = create<SyncQueueStore>()(
         hadConflictLastSync: state.hadConflictLastSync,
         lastConflictBookIds: state.lastConflictBookIds,
         bookConflicts: state.bookConflicts,
+        conflictAccountId: state.conflictAccountId,
         syncHistory: state.syncHistory,
         pendingMutations: state.pendingMutations,
       }),

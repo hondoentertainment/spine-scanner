@@ -202,7 +202,9 @@ describe('useSyncQueue', () => {
   it('keeps both conflict copies and resolves one book at a time', () => {
     const local = { id: 'b1', title: 'Local' } as never;
     const remote = { id: 'b1', title: 'Remote' } as never;
-    useSyncQueue.getState().setBookConflicts([{ bookId: 'b1', local, remote }]);
+    useSyncQueue.getState().setBookConflicts([{ bookId: 'b1', local, remote }], 'account-a');
+    useSyncQueue.getState().setBookConflicts([], 'account-a');
+    expect(useSyncQueue.getState().bookConflicts).toHaveLength(1);
     expect(useSyncQueue.getState().bookConflicts[0].remote.title).toBe('Remote');
     useSyncQueue.getState().resolveBookConflict('b1');
     expect(useSyncQueue.getState().hadConflictLastSync).toBe(false);

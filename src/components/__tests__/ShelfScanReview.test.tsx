@@ -365,6 +365,9 @@ describe('ShelfScanReview import preparation', () => {
     expect(within(screen.getByTestId('shelf-review-new')).getByText('Read · Fiction · Living room')).toBeInTheDocument();
     expect(within(screen.getByTestId('shelf-review-manual')).getByText('Read · Living room')).toBeInTheDocument();
     expect(useBookStore.getState().books).toEqual(existing);
+    // A subsequent shelf-only change must preserve each earlier room/case.
+    fireEvent.change(screen.getByLabelText('Shelf number or name'), { target: { value: '3' } });
+    fireEvent.click(apply);
 
     fireEvent.click(screen.getByRole('button', { name: 'Add 2 new books' }));
     const reviewed = confirm.mock.calls[0][0] as ShelfReviewItem[];
@@ -373,7 +376,7 @@ describe('ShelfScanReview import preparation', () => {
     expect(reviewed[4]).toEqual(initial[4]);
     const imported = shelfItemsToBooks(reviewed, existing);
     expect(imported.skippedDuplicates).toBe(2);
-    expect(imported.books.every((book) => book.locationRoom === 'Living room' && book.locationShelf === '2')).toBe(true);
+    expect(imported.books.every((book) => book.locationRoom === 'Living room' && book.locationCase === 'Case A' && book.locationShelf === '3')).toBe(true);
     expect(imported.books.map(({ status, shelfIds }) => ({ status, shelfIds }))).toEqual([
       { status: 'read', shelfIds: ['fiction', 'living-room'] },
       { status: 'read', shelfIds: ['living-room'] },

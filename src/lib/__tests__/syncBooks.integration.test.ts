@@ -10,6 +10,7 @@ import type { BookEntry, Shelf } from '../../types';
 const cloud = vi.hoisted(() => {
   type CloudRow = Record<string, unknown> & { id: string; user_id: string };
   const tables: Record<string, CloudRow[]> = { books: [], shelves: [], profiles: [] };
+  let failShelfUpsert = false;
 
   function table(name: string): CloudRow[] {
     if (!tables[name]) tables[name] = [];
@@ -35,6 +36,10 @@ const cloud = vi.hoisted(() => {
         };
       },
       upsert(payload: CloudRow | CloudRow[]) {
+        if (name === 'shelves' && failShelfUpsert) {
+          failShelfUpsert = false;
+          return Promise.resolve({ error: { message: 'shelf write interrupted' } });
+        }
         const incoming = Array.isArray(payload) ? payload : [payload];
         const rows = table(name);
         for (const row of incoming) {
@@ -62,7 +67,9 @@ const cloud = vi.hoisted(() => {
 
   return {
     tables,
+    failNextShelfUpsert() { failShelfUpsert = true; },
     reset() {
+      failShelfUpsert = false;
       tables.books = [];
       tables.shelves = [];
       tables.profiles = [];
@@ -74,8 +81,10 @@ const cloud = vi.hoisted(() => {
 vi.mock('../supabase', () => ({
   supabase: cloud.client,
 }));
+// Inject an exhausted write failure without real retry backoff in the test.
+vi.mock('../syncRetry', () => ({ withRetry: (fn: () => Promise<unknown>) => fn() }));
 
-import { mergeSync, pullBooks } from '../syncBooks';
+import { mergeSync, pullBooks, pushBooks } from '../syncBooks';
 import { useSyncQueue } from '../../store/useSyncQueue';
 
 const book = (id: string, title: string, dateAdded: string): BookEntry => ({
@@ -118,6 +127,24 @@ describe('syncBooks across devices and accounts', () => {
     cloud.reset();
     localStorage.clear();
     useSyncQueue.getState().reset();
+  });
+
+  it('preserves unseen cloud books and the first remote conflict through a failed shelf write, scan and retry', async () => {
+    const date = '2026-01-01T00:00:00.000Z';
+    await mergeSync('account-a', [book('shared', 'Other device title', date), book('remote-only', 'Cloud copy', date)]);
+    const local = [book('shared', 'This device title', date)];
+    cloud.failNextShelfUpsert();
+    const interrupted = await mergeSync('account-a', local, [shelf('shelf-a', 'Study')]);
+    expect(interrupted?.incomplete).toBe(true);
+    expect(ids(interrupted?.books)).toEqual(['remote-only', 'shared']);
+    expect(useSyncQueue.getState().bookConflicts[0]?.remote.title).toBe('Other device title');
+    // A new scanner upload has no authority to delete other devices' books.
+    await pushBooks('account-a', [book('new-scan', 'New scan', date)]);
+    expect(ids(await pullBooks('account-a'))).toEqual(['new-scan', 'remote-only', 'shared']);
+    const retried = await mergeSync('account-a', interrupted!.books, interrupted!.shelves);
+    expect(retried?.incomplete).toBeUndefined();
+    expect(ids(retried?.books)).toEqual(['new-scan', 'remote-only', 'shared']);
+    expect(useSyncQueue.getState().bookConflicts[0]?.remote.title).toBe('Other device title');
   });
 
   it('merges two devices, keeps device books on refresh, and leaves a parked account alone', async () => {

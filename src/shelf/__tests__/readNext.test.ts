@@ -486,3 +486,14 @@ it('does not recommend a later series volume when the next volume is outside the
   ];
   expect(selectReadNext({ books, maxPages: 120, availableOnly: true, filter: 'series' })).toEqual([]);
 });
+
+it('chooses an eligible alternate copy of the next series volume without skipping to a later one', () => {
+  const books = [
+    makeBook({ id: 'one', status: 'read', seriesName: 'Series', seriesIndex: 1 }),
+    makeBook({ id: 'two-lent', seriesName: 'Series', seriesIndex: 2, pageCount: 80, loan: { borrowerName: 'Reader', lentAt: '2026-12-01' } }),
+    makeBook({ id: 'two-long', seriesName: 'Series', seriesIndex: 2, pageCount: 500 }),
+    makeBook({ id: 'two-available', seriesName: 'Series', seriesIndex: 2, pageCount: 100 }),
+    makeBook({ id: 'three', seriesName: 'Series', seriesIndex: 3, pageCount: 80 }),
+  ];
+  expect(selectReadNext({ books, maxPages: 120, availableOnly: true, filter: 'series' }).map((pick) => pick.book.id)).toEqual(['two-available']);
+});

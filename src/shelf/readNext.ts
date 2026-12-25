@@ -165,7 +165,7 @@ function seriesProgressMap(books: BookEntry[]): Map<string, SeriesProgress> {
   return map;
 }
 
-function nextInSeriesCandidates(unread: BookEntry[], progress: Map<string, SeriesProgress>): BookEntry[] {
+function nextInSeriesCandidates(unread: BookEntry[], progress: Map<string, SeriesProgress>, eligibleIds: Set<string>): BookEntry[] {
   const grouped = new Map<string, BookEntry[]>();
   for (const book of unread) {
     const key = seriesKey(book.seriesName);
@@ -187,11 +187,13 @@ function nextInSeriesCandidates(unread: BookEntry[], progress: Map<string, Serie
         : indexed.filter((book) => (book.seriesIndex as number) > floor);
       const pool = ahead.length > 0 ? ahead : indexed;
       pool.sort((a, b) => (a.seriesIndex as number) - (b.seriesIndex as number) || compareDateAddedAsc(a, b));
-      nextBooks.push(pool[0]);
+      const nextIndex = pool[0].seriesIndex;
+      const eligible = pool.find((book) => book.seriesIndex === nextIndex && eligibleIds.has(book.id));
+      if (eligible) nextBooks.push(eligible);
       continue;
     }
     const fallback = [...members].sort(compareDateAddedAsc);
-    if (fallback[0]) nextBooks.push(fallback[0]);
+    if (fallback[0] && eligibleIds.has(fallback[0].id)) nextBooks.push(fallback[0]);
   }
 
   return nextBooks.sort((a, b) => {
@@ -410,7 +412,7 @@ export function selectReadNext(options: SelectReadNextOptions): ReadNextPick[] {
   const eligibleIds = new Set(unread.map((book) => book.id));
   // A later volume is not the next unread one just because its predecessor
   // is on loan or too long for the chosen reading window.
-  const seriesNext = nextInSeriesCandidates(allUnread, progress).filter((book) => eligibleIds.has(book.id));
+  const seriesNext = nextInSeriesCandidates(allUnread, progress, eligibleIds);
   const quick = unread.filter(isQuickWin).sort((a, b) => a.pageCount - b.pageCount || compareDateAddedAsc(a, b));
   const waiting = [...unread].sort(compareDateAddedAsc);
   const signals = moodSignals(books, shelves, now);

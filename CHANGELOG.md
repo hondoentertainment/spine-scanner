@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Hardened cloud sync after interrupted writes: preserve cloud-only books and unresolved conflict copies, isolate signed-in libraries, and keep edits made during a refresh. Scanner writes now target newly added copies; shelf-location reapply and alternate series-copy selection preserve existing context.
+
 ### Library intelligence pilot
 
 - **Map a physical shelf while scanning.** Set a room, bookcase and shelf across importable photo-review rows. Matching title/author with a different valid ISBN is advisory; the reader decides whether to keep that edition.
