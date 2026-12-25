@@ -120,12 +120,13 @@
 
 .tabs {
   display: flex;
+  flex-wrap: wrap;
   gap: 0.4rem;
   margin-bottom: 1.25rem;
 }
 
 .tab {
-  flex: 1 1 0;
+  flex: 1 1 6rem;
   min-height: 44px;
   border-radius: 999px;
   background: var(--surface-solid);

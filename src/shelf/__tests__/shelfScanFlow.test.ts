@@ -150,6 +150,22 @@ describe('shelf scan → review → import', () => {
     expect(books.slice(1).every((book) => book.isPhotoOnly)).toBe(true);
   });
 
+  it('maps accepted ISBN and photo-only copies to the physical shelf and flags other editions without auto-skipping', async () => {
+    const detected = await scanFixture();
+    const existing = shelfItemsToBooks([detected[0]]).books;
+    const location = { locationRoom: ' Living room ', locationCase: 'Case A', locationShelf: '2' };
+    const rows = [
+      { ...detected[0], id: 'other-edition', isbn: '9780306406157', ...location },
+      { ...detected[1], id: 'photo-only', isbn: '', ...location },
+    ];
+    const plan = planShelfImport(rows, existing);
+    expect(plan[0].decision).toBe('add');
+    expect(plan[0].possibleEditions).toEqual(existing);
+    const { books } = shelfItemsToBooks(rows, existing);
+    expect(books).toHaveLength(2);
+    expect(books.every((book) => book.locationRoom === 'Living room' && book.locationCase === 'Case A' && book.locationShelf === '2')).toBe(true);
+  });
+
   it('saves a spine without an ISBN as a photo-only book', () => {
     const items: ShelfReviewItem[] = [{
       id: 'spine-1-1',

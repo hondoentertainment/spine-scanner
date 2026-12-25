@@ -15,6 +15,7 @@ interface TableMock {
   upsert: ReturnType<typeof vi.fn>;
   /** Resolves `{ error }` for delete().in(col, ids). */
   deleteIn: ReturnType<typeof vi.fn>;
+  deleteEq: ReturnType<typeof vi.fn>;
 }
 
 function makeTable(): TableMock {
@@ -22,6 +23,7 @@ function makeTable(): TableMock {
     select: vi.fn().mockResolvedValue({ data: [], error: null }),
     upsert: vi.fn().mockResolvedValue({ error: null }),
     deleteIn: vi.fn().mockResolvedValue({ error: null }),
+    deleteEq: vi.fn().mockResolvedValue({ error: null }),
   };
 }
 
@@ -48,6 +50,7 @@ vi.mock('../supabase', () => ({
         upsert: (...args: unknown[]) => t.upsert(...args),
         delete: () => ({
           in: (...args: unknown[]) => t.deleteIn(...args),
+          eq: (...scope: unknown[]) => ({ eq: (...id: unknown[]) => t.deleteEq(...scope, ...id) }),
         }),
       };
     },
@@ -70,7 +73,7 @@ vi.mock('../../store/useSyncQueue', () => ({
 }));
 
 // Import AFTER the mocks so the implementation picks them up.
-import { pullBooks, pullShelves, pushBooks, pushShelves, mergeSync } from '../syncBooks';
+import { pullBooks, pullShelves, pushBooks, pushShelves, mergeSync, deleteScannedBook } from '../syncBooks';
 import { captureException } from '../errorMonitoring';
 
 const makeBook = (overrides: Partial<BookEntry> = {}): BookEntry => ({
@@ -111,6 +114,7 @@ beforeEach(() => {
     tables[name].select = fresh.select;
     tables[name].upsert = fresh.upsert;
     tables[name].deleteIn = fresh.deleteIn;
+    tables[name].deleteEq = fresh.deleteEq;
   }
   vi.mocked(captureException).mockClear();
   saveSnapshot.mockClear();
@@ -163,13 +167,20 @@ describe('pullShelves', () => {
 });
 
 describe('pushBooks', () => {
+  it('upserts only supplied IDs by default and never prunes an unseen cloud book', async () => {
+    tables.books.select.mockResolvedValueOnce({ data: [{ id: 'cloud-only' }], error: null });
+    await expect(pushBooks('user-1', [makeBook()])).resolves.toBe(true);
+    expect(tables.books.select).not.toHaveBeenCalled();
+    expect(tables.books.deleteIn).not.toHaveBeenCalled();
+  });
+
   it('upserts local books and deletes stale remote rows', async () => {
     tables.books.select.mockResolvedValueOnce({
       data: [{ id: 'b1' }, { id: 'stale' }],
       error: null,
     });
 
-    const ok = await pushBooks('user-1', [makeBook({ id: 'b1' })]);
+    const ok = await pushBooks('user-1', [makeBook({ id: 'b1' })], { pruneMissing: true });
 
     expect(ok).toBe(true);
     expect(tables.books.upsert).toHaveBeenCalledTimes(1);
@@ -183,7 +194,7 @@ describe('pushBooks', () => {
   it('skips the delete step when nothing is stale', async () => {
     tables.books.select.mockResolvedValueOnce({ data: [{ id: 'b1' }], error: null });
 
-    const ok = await pushBooks('user-1', [makeBook({ id: 'b1' })]);
+    const ok = await pushBooks('user-1', [makeBook({ id: 'b1' })], { pruneMissing: true });
 
     expect(ok).toBe(true);
     expect(tables.books.deleteIn).not.toHaveBeenCalled();
@@ -192,7 +203,7 @@ describe('pushBooks', () => {
   it('skips the upsert entirely for an empty library but still prunes remote rows', async () => {
     tables.books.select.mockResolvedValueOnce({ data: [{ id: 'stale' }], error: null });
 
-    const ok = await pushBooks('user-1', []);
+    const ok = await pushBooks('user-1', [], { pruneMissing: true });
 
     expect(ok).toBe(true);
     expect(tables.books.upsert).not.toHaveBeenCalled();
@@ -276,7 +287,7 @@ describe('pushBooks', () => {
   it('returns false when fetching remote IDs fails', async () => {
     tables.books.select.mockResolvedValueOnce({ data: null, error: { message: 'fetch boom' } });
 
-    const ok = await pushBooks('user-1', [makeBook()]);
+    const ok = await pushBooks('user-1', [makeBook()], { pruneMissing: true });
 
     expect(ok).toBe(false);
     expect(captureException).toHaveBeenCalledOnce();
@@ -287,10 +298,18 @@ describe('pushBooks', () => {
     tables.books.select.mockResolvedValueOnce({ data: [{ id: 'stale' }], error: null });
     tables.books.deleteIn.mockResolvedValueOnce({ error: new Error('delete boom') });
 
-    const ok = await pushBooks('user-1', [makeBook({ id: 'b1' })]);
+    const ok = await pushBooks('user-1', [makeBook({ id: 'b1' })], { pruneMissing: true });
 
     expect(ok).toBe(false);
     expect(captureException).toHaveBeenCalledOnce();
+  });
+});
+
+describe('explicit scan undo', () => {
+  it('deletes only the selected copy in the current account', async () => {
+    await expect(deleteScannedBook('user-1', 'copy-1')).resolves.toBe(true);
+    expect(tables.books.deleteEq).toHaveBeenCalledWith('user_id', 'user-1', 'id', 'copy-1');
+    expect(tables.books.deleteIn).not.toHaveBeenCalled();
   });
 });
 
@@ -301,7 +320,7 @@ describe('pushShelves', () => {
       error: null,
     });
 
-    const ok = await pushShelves('user-1', [{ id: 's1', name: 'Fiction', color: '#f00' }]);
+    const ok = await pushShelves('user-1', [{ id: 's1', name: 'Fiction', color: '#f00' }], { pruneMissing: true });
 
     expect(ok).toBe(true);
     expect(tables.shelves.upsert).toHaveBeenCalledTimes(1);
@@ -320,7 +339,7 @@ describe('pushShelves', () => {
   it('returns false when fetching remote shelf ids fails', async () => {
     tables.shelves.select.mockResolvedValueOnce({ data: null, error: { message: 'shelf fetch boom' } });
 
-    const ok = await pushShelves('user-1', [{ id: 's1', name: 'Fiction', color: '#f00' }]);
+    const ok = await pushShelves('user-1', [{ id: 's1', name: 'Fiction', color: '#f00' }], { pruneMissing: true });
 
     expect(ok).toBe(false);
     expect(captureException).toHaveBeenCalledOnce();
@@ -331,7 +350,7 @@ describe('pushShelves', () => {
     tables.shelves.select.mockResolvedValueOnce({ data: [{ id: 'stale' }], error: null });
     tables.shelves.deleteIn.mockResolvedValueOnce({ error: new Error('shelf delete boom') });
 
-    const ok = await pushShelves('user-1', [{ id: 's1', name: 'Fiction', color: '#f00' }]);
+    const ok = await pushShelves('user-1', [{ id: 's1', name: 'Fiction', color: '#f00' }], { pruneMissing: true });
 
     expect(ok).toBe(false);
     expect(captureException).toHaveBeenCalledOnce();
@@ -360,7 +379,7 @@ describe('mergeSync', () => {
     expect(result).not.toBeNull();
     expect(result!.books.map((b) => b.id).sort()).toEqual(['local-1', 'remote-1']);
     expect(saveSnapshot).toHaveBeenCalledWith(local);
-    expect(setBookConflicts).toHaveBeenCalledWith([]);
+    expect(setBookConflicts).toHaveBeenCalledWith([], 'user-1');
   });
 
   it('flags a conflict when the same book differs locally and remotely', async () => {
@@ -383,17 +402,17 @@ describe('mergeSync', () => {
         local: expect.objectContaining({ title: 'Local Title' }),
         remote: expect.objectContaining({ title: 'Remote Title' }),
       }),
-    ]);
+    ], 'user-1');
   });
 
-  it('returns null when the push fails after a successful pull', async () => {
+  it('returns the pulled union as incomplete when the push fails after a successful pull', async () => {
     tables.books.select.mockResolvedValueOnce({ data: [makeRow('b1')], error: null });
     tables.books.upsert.mockResolvedValueOnce({ error: new Error('push boom') });
 
-    await expect(mergeSync('user-1', [makeBook({ id: 'b2' })])).resolves.toBeNull();
+    await expect(mergeSync('user-1', [makeBook({ id: 'b2' })])).resolves.toMatchObject({ incomplete: true, books: expect.arrayContaining([expect.objectContaining({ id: 'b1' }), expect.objectContaining({ id: 'b2' })]) });
     // Snapshot is taken before the push attempt so recovery is possible.
     expect(saveSnapshot).toHaveBeenCalled();
-    expect(setBookConflicts).not.toHaveBeenCalled();
+    expect(setBookConflicts).toHaveBeenCalledWith([], 'user-1');
   });
 
   it('merges shelves and still succeeds when there are no remote shelves', async () => {
@@ -401,8 +420,8 @@ describe('mergeSync', () => {
       .mockResolvedValueOnce({ data: [], error: null })
       .mockResolvedValueOnce({ data: [], error: null });
     tables.shelves.select
-      // pullShelves fails → mergeSync falls back to local shelves only
-      .mockResolvedValueOnce({ data: null, error: { message: 'shelves boom' } })
+      // A successful empty pull is distinct from a failed pull.
+      .mockResolvedValueOnce({ data: [], error: null })
       // pushShelves remote-ID fetch
       .mockResolvedValueOnce({ data: [], error: null });
 
@@ -411,4 +430,30 @@ describe('mergeSync', () => {
     expect(result).not.toBeNull();
     expect(result!.shelves).toEqual([{ id: 's1', name: 'Fiction', color: '#f00' }]);
   });
+  it('aborts without any writes when the remote shelves pull fails', async () => {
+    tables.shelves.select.mockResolvedValueOnce({ data: null, error: { message: 'shelves unavailable' } });
+    await expect(mergeSync('user-1', [makeBook()])).resolves.toBeNull();
+    expect(tables.books.upsert).not.toHaveBeenCalled();
+    expect(tables.shelves.deleteIn).not.toHaveBeenCalled();
+    expect(saveSnapshot).not.toHaveBeenCalled();
+  });
+
+  it('retains cloud-only rows and conflict versions before a partial shelf write', async () => {
+    tables.books.select.mockResolvedValueOnce({ data: [makeRow('remote-only'), makeRow('b1', { title: 'Remote title', notes: 'Remote notes' })], error: null });
+    tables.shelves.upsert.mockResolvedValueOnce({ error: { message: 'shelf write failed' } });
+    const result = await mergeSync('user-1', [makeBook({ title: 'Local title' })], [{ id: 's1', name: 'Fiction', color: '#f00' }]);
+    expect(result?.incomplete).toBe(true);
+    expect(result?.books.map((book) => book.id).sort()).toEqual(['b1', 'remote-only']);
+    expect(setBookConflicts).toHaveBeenCalledWith([expect.objectContaining({ bookId: 'b1', remote: expect.objectContaining({ notes: 'Remote notes' }) })], 'user-1');
+    expect(setBookConflicts.mock.invocationCallOrder[0]).toBeLessThan(tables.books.upsert.mock.invocationCallOrder[0]);
+    expect(tables.books.deleteIn).not.toHaveBeenCalled();
+    expect(tables.shelves.deleteIn).not.toHaveBeenCalled();
+  });
+
+  it('does not write or snapshot after the active account changes during a pull', async () => {
+    await expect(mergeSync('user-1', [makeBook()], [], () => false)).resolves.toBeNull();
+    expect(tables.books.upsert).not.toHaveBeenCalled();
+    expect(setBookConflicts).not.toHaveBeenCalled();
+  });
+
 });
