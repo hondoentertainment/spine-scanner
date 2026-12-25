@@ -8,8 +8,9 @@ import { photoBlobForQueue } from '../offline/scanQueuePhoto.ts';
 import { queueCapturedScan } from '../offline/scanQueueService.ts';
 import { titleAuthorExists } from '../shelf/liveAutoAdd.ts';
 import { importShelfBooks } from '../shelf/reviewImport.ts';
-import { lookupShelfByTitleAuthor } from '../shelf/shelfLookup.ts';
-import type { ShelfReviewItem } from '../shelf/types.ts';
+import { lookupShelfCandidates } from '../shelf/shelfLookup.ts';
+import { canonicalizeLiveHit, pickVerifiedLiveHit } from '../shelf/liveMatch.ts';
+import type { ShelfMetadataHit, ShelfReviewItem } from '../shelf/types.ts';
 import { useAnalyticsStore } from '../store/useAnalyticsStore.ts';
 import { useAuthStore } from '../store/useAuthStore.ts';
 import { useBookStore } from '../store/useBookStore.ts';
@@ -38,6 +39,7 @@ export type LiveAutoAddRequest = {
   isbn: string;
   confidence: number;
   previewUrl?: string;
+  ocrText?: string;
 };
 
 export type LiveAutoAddResult =
@@ -199,11 +201,40 @@ export function useScanCapture(online: boolean) {
     let pageCount = 0;
     let coverImg = request.previewUrl || '';
     let metadataSource: BookEntry['metadataSource'] = 'manual';
+    let verifiedHit = false;
 
+    const ocrText = (request.ocrText || `${title} ${author}`).trim();
     if (!isbn && title !== 'Unknown Title' && online && isOnline()) {
       try {
-        const hit = await lookupShelfByTitleAuthor(title, author === 'Unknown Author' ? '' : author);
+        const titleTokens = ocrText
+          .toLowerCase()
+          .replace(/[^a-z0-9]+/g, ' ')
+          .split(/\s+/)
+          .filter((token) => token.length >= 4)
+          .sort((a, b) => b.length - a.length);
+        const queries = [
+          [ocrText || title, author === 'Unknown Author' ? '' : author],
+          [title, author === 'Unknown Author' ? '' : author],
+          [title, ''],
+          ...titleTokens.slice(0, 2).map((token) => [token, ''] as [string, string]),
+        ];
+        const hits: ShelfMetadataHit[] = [];
+        const seen = new Set<string>();
+        for (const [queryTitle, queryAuthor] of queries) {
+          if (!queryTitle || queryTitle === 'Unknown Title') continue;
+          const found = await lookupShelfCandidates(queryTitle, queryAuthor);
+          for (const candidate of found) {
+            const key = (candidate.isbn || `${candidate.title}|${candidate.author}`).toLowerCase();
+            if (seen.has(key)) continue;
+            seen.add(key);
+            hits.push(candidate);
+          }
+          if (pickVerifiedLiveHit(hits, ocrText, { title, author })) break;
+        }
+        const picked = pickVerifiedLiveHit(hits, ocrText, { title, author });
+        const hit = picked ? canonicalizeLiveHit(picked, ocrText) : null;
         if (hit) {
+          verifiedHit = true;
           title = hit.title || title;
           author = hit.author || author;
           pageCount = hit.pageCount || 0;
@@ -221,6 +252,12 @@ export function useScanCapture(online: boolean) {
       } catch {
         /* Keep the on-device read when lookup is unreachable. */
       }
+    }
+
+    // Live conversion only writes a confirmed book. A weak OCR mashup or an
+    // unverified first search hit stays outlined instead of entering the library.
+    if (!isbn && !verifiedHit) {
+      return { status: 'skipped' };
     }
 
     if (isbn) {
@@ -244,8 +281,6 @@ export function useScanCapture(online: boolean) {
       });
     }
 
-    if (title === 'Unknown Title') return { status: 'skipped' };
-
     const id = createId();
     return finishAdd({
       id,
@@ -261,8 +296,8 @@ export function useScanCapture(online: boolean) {
       dateAdded: new Date().toISOString(),
       shelfIds: [],
       needsReview: true,
-      reviewReason: 'Live spine had no confirmed ISBN. Add details when you can.',
-      metadataSource: 'manual',
+      reviewReason: 'Matched from the spine text. Confirm the edition if needed.',
+      metadataSource,
     });
   }, [addBook, batchMode, lookupByIsbn, online, takeLookupMiss, toast, track, user]);
 

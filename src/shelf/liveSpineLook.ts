@@ -210,30 +210,61 @@ export function readVideoAnalysisFrame(
   }
 }
 
+const insetRegion = (video: HTMLVideoElement, region: LiveBox): LiveBox => {
+  const insetX = Math.max(1, Math.round(region.width * 0.06));
+  const insetY = Math.max(1, Math.round(region.height * 0.03));
+  const x = Math.max(0, Math.round(region.x) + insetX);
+  const y = Math.max(0, Math.round(region.y) + insetY);
+  const maxW = Math.max(1, (video.videoWidth || region.x + region.width) - x);
+  const maxH = Math.max(1, (video.videoHeight || region.y + region.height) - y);
+  return {
+    x,
+    y,
+    width: Math.max(1, Math.min(maxW, Math.round(region.width) - insetX * 2)),
+    height: Math.max(1, Math.min(maxH, Math.round(region.height) - insetY * 2)),
+  };
+};
+
 /** Crop a live spine and rotate tall crops so vertical text reads horizontally. */
 export function cropVideoSpineToDataUrl(
   video: HTMLVideoElement,
   region: LiveBox,
+  rotateDeg: 90 | 270 = 90,
 ): string {
-  const width = Math.max(1, Math.round(region.width));
-  const height = Math.max(1, Math.round(region.height));
+  const cropped = insetRegion(video, region);
+  const width = Math.max(1, Math.round(cropped.width));
+  const height = Math.max(1, Math.round(cropped.height));
   const tall = height > width * 1.15;
   const canvas = document.createElement('canvas');
-  canvas.width = tall ? height : width;
-  canvas.height = tall ? width : height;
+  const scale = Math.max(1, Math.min(3, 280 / Math.max(width, 1)));
+  const outW = Math.max(1, Math.round((tall ? height : width) * scale));
+  const outH = Math.max(1, Math.round((tall ? width : height) * scale));
+  canvas.width = outW;
+  canvas.height = outH;
   const ctx = canvas.getContext('2d');
   if (!ctx || typeof ctx.drawImage !== 'function' || typeof canvas.toDataURL !== 'function') {
     return '';
   }
   try {
+    ctx.filter = 'contrast(1.28) saturate(0.85)';
     if (tall) {
       ctx.translate(canvas.width / 2, canvas.height / 2);
-      ctx.rotate(Math.PI / 2);
-      ctx.drawImage(video, region.x, region.y, width, height, -width / 2, -height / 2, width, height);
+      ctx.rotate((rotateDeg * Math.PI) / 180);
+      ctx.drawImage(
+        video,
+        cropped.x,
+        cropped.y,
+        width,
+        height,
+        (-width * scale) / 2,
+        (-height * scale) / 2,
+        width * scale,
+        height * scale,
+      );
     } else {
-      ctx.drawImage(video, region.x, region.y, width, height, 0, 0, width, height);
+      ctx.drawImage(video, cropped.x, cropped.y, width, height, 0, 0, canvas.width, canvas.height);
     }
-    return canvas.toDataURL('image/jpeg', 0.82);
+    return canvas.toDataURL('image/jpeg', 0.86);
   } catch {
     return '';
   }

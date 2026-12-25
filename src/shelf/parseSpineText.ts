@@ -8,11 +8,18 @@ export interface ParsedSpineText {
   confidence: number;
 }
 
+const NAME_WORD = /^[A-Z][a-zA-Z.'’-]*$/;
+const INITIAL = /^[A-Z]\.$/;
+
+const cleanLine = (line: string): string => (
+  line.replace(/[|¦_~*]+/g, ' ').replace(/\s+/g, ' ').trim()
+);
+
 const looksLikeAuthor = (line: string): boolean => {
   if (/^(the|a|an)\b/i.test(line)) return false;
   const words = line.split(/\s+/);
   if (words.length < 2 || words.length > 4) return false;
-  return words.every((word) => /^[A-Z][a-zA-Z.'’-]*$/.test(word) || /^[A-Z]\.$/.test(word));
+  return words.every((word) => NAME_WORD.test(word) || INITIAL.test(word));
 };
 
 const isIsbnLine = (line: string, isbn: string | null): boolean => {
@@ -20,6 +27,32 @@ const isIsbnLine = (line: string, isbn: string | null): boolean => {
   const digits = line.replace(/[^0-9Xx]/g, '');
   if (isbn && digits.includes(isbn)) return true;
   return digits.length >= 10 && digits.length <= 13 && digits.length / Math.max(line.replace(/\s/g, '').length, 1) > 0.6;
+};
+
+const splitSingleLine = (line: string): { title: string; author: string } | null => {
+  const words = line.split(/\s+/).filter(Boolean);
+  if (words.length < 3) return null;
+
+  const titleThenAuthor = {
+    title: words[0],
+    author: words.slice(1).join(' '),
+  };
+  const authorThenTitle = {
+    title: words[words.length - 1],
+    author: words.slice(0, -1).join(' '),
+  };
+
+  const firstOk = titleThenAuthor.title.length >= 3
+    && !/^(the|a|an)$/i.test(titleThenAuthor.title)
+    && looksLikeAuthor(titleThenAuthor.author);
+  const lastOk = authorThenTitle.title.length >= 3
+    && looksLikeAuthor(authorThenTitle.author);
+
+  // Split only when one reading is possible. If both look like names, keep the
+  // full line so a title such as "Brave New World" is not cut into a fake author.
+  if (firstOk && !lastOk) return titleThenAuthor;
+  if (lastOk && !firstOk) return authorThenTitle;
+  return null;
 };
 
 /**
@@ -31,7 +64,7 @@ export function parseSpineText(raw: string): ParsedSpineText {
   const isbn = extractIsbnCandidates(text).find((candidate) => isValidIsbn(candidate)) ?? null;
   const lines = text
     .split('\n')
-    .map((line) => line.trim())
+    .map((line) => cleanLine(line.trim()))
     .filter(Boolean)
     .filter((line) => !isIsbnLine(line, isbn));
 
@@ -48,11 +81,22 @@ export function parseSpineText(raw: string): ParsedSpineText {
     }
   }
 
-  const titlePool = lines
-    .filter((line) => line !== byLine && line !== author)
-    .map((line) => line.replace(/^by\s+/i, '').trim())
-    .filter(Boolean);
-  const title = titlePool.slice().sort((a, b) => b.length - a.length)[0] ?? '';
+  let title = '';
+  if (!author && lines.length === 1) {
+    const split = splitSingleLine(lines[0]);
+    if (split) {
+      title = split.title;
+      author = split.author;
+    }
+  }
+
+  if (!title) {
+    const titlePool = lines
+      .filter((line) => line !== byLine && line !== author)
+      .map((line) => line.replace(/^by\s+/i, '').trim())
+      .filter(Boolean);
+    title = titlePool.slice().sort((a, b) => b.length - a.length)[0] ?? '';
+  }
 
   let confidence = 0.3;
   if (title) confidence += 0.3;

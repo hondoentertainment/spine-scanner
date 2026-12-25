@@ -1,6 +1,7 @@
 import { parseSpineText } from './parseSpineText.ts';
 import type { LiveSpineTrack } from './liveSpineLook.ts';
 import { isValidIsbn, normalizeToIsbn13 } from '../utils/isbnValidation.ts';
+import { isUsableLiveTitle } from './liveMatch.ts';
 
 export const LIVE_MIN_HITS = 3;
 export const LIVE_MIN_STABLE_READS = 2;
@@ -68,6 +69,7 @@ export function isConfidentLiveRead(track: LiveSpineTrack): boolean {
     return track.readConfidence >= 0.55;
   }
   if (normalizeLiveTitle(track.title) === UNKNOWN_TITLE || !track.title.trim()) return false;
+  if (!isUsableLiveTitle(track.title)) return false;
   return track.readConfidence >= LIVE_MIN_CONFIDENCE;
 }
 

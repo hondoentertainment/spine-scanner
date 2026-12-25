@@ -10,6 +10,7 @@
 
 - **Outlines on the live camera.** In Auto and Shelf, the scanner finds book spines in the live video and draws a box around each one. The boxes follow the spines as the camera moves. After a spine is read, its title sits on the outline.
 - **Adds confident books automatically.** A spine is added to the library once the read is stable and confident. A weak read stays outlined and is not added yet. The same spine is not added again while it stays in view, and a book already in the library is skipped. The scanner shows what was just added, with Undo.
+- **Converts a row to the matching books.** Live look keeps a titled spine as one outline, reads the spine text, and adds a catalog match only when the title and author agree with that read. A nearby or partial search hit stays outlined instead of entering the library.
 - **Captured shelf photos still review first.** Scan shelf still opens the review list for a photo. Barcode and single-spine capture are unchanged.
 
 ### Read next from your shelf

@@ -123,6 +123,62 @@ export async function lookupShelfByTitleAuthor(
   return google ?? openLibrary;
 }
 
+/**
+ * Several catalog candidates for a live spine. Live conversion verifies these
+ * against the OCR text instead of trusting the first search hit.
+ */
+export async function lookupShelfCandidates(
+  title: string,
+  author: string,
+  fetchImpl: typeof fetch = fetch,
+): Promise<ShelfMetadataHit[]> {
+  const cleanTitle = title.trim();
+  if (cleanTitle.length < 2 || cleanTitle.toLowerCase() === UNKNOWN_TITLE) return [];
+  const cleanAuthor = author.trim();
+  const authorQuery = cleanAuthor && cleanAuthor.toLowerCase() !== UNKNOWN_AUTHOR ? cleanAuthor : '';
+  const query = [cleanTitle, authorQuery].filter(Boolean).join(' ');
+
+  const [google, openLibrary] = await Promise.all([
+    fetchImpl(`https://www.googleapis.com/books/v1/volumes?q=${encodeURIComponent(query)}&maxResults=8`)
+      .then(async (response) => {
+        if (!response.ok) return [] as ShelfMetadataHit[];
+        const data = await response.json() as { items?: Array<{ volumeInfo?: GoogleVolumeInfo }> };
+        return (data.items ?? [])
+          .map((item) => hitFromGoogleInfo(item.volumeInfo))
+          .filter((hit): hit is ShelfMetadataHit => hit !== null);
+      })
+      .catch(() => [] as ShelfMetadataHit[]),
+    fetchImpl(`https://openlibrary.org/search.json?${new URLSearchParams({ q: query, limit: '8' }).toString()}`)
+      .then(async (response) => {
+        if (!response.ok) return [] as ShelfMetadataHit[];
+        const data = await response.json() as {
+          docs?: Array<{
+            title?: string;
+            author_name?: string[];
+            number_of_pages_median?: number;
+            cover_i?: number;
+            isbn?: string[];
+          }>;
+        };
+        return (data.docs ?? [])
+          .map((doc) => hitFromOpenLibraryDoc(doc))
+          .filter((hit): hit is ShelfMetadataHit => hit !== null);
+      })
+      .catch(() => [] as ShelfMetadataHit[]),
+  ]);
+
+  const hits: ShelfMetadataHit[] = [];
+  const seen = new Set<string>();
+  for (const hit of [...google, ...openLibrary]) {
+    const key = (hit.isbn || `${hit.title}|${hit.author}`).toLowerCase();
+    if (seen.has(key)) continue;
+    seen.add(key);
+    hits.push(hit);
+    if (hits.length >= 8) break;
+  }
+  return hits;
+}
+
 type GoogleVolumeInfo = {
   title?: string;
   authors?: string[];

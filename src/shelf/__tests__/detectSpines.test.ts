@@ -37,6 +37,25 @@ describe('detectSpineRegions', () => {
     expect(regions[0].width).toBeGreaterThan(70);
   });
 
+  it('keeps three touching books separate when the middle book is full width', () => {
+    const image = solidImage(320, 120, [245, 245, 245]);
+    fillRect(image, 40, 12, 50, 96, [170, 42, 42]);
+    fillRect(image, 90, 12, 50, 96, [36, 72, 168]);
+    fillRect(image, 140, 12, 50, 96, [170, 42, 42]);
+    expect(detectSpineRegions(image)).toHaveLength(3);
+  });
+
+  it('rejoins a spine that title lettering split into two same-colored halves', () => {
+    const image = solidImage(320, 120, [42, 28, 18]);
+    fillRect(image, 40, 12, 70, 96, [196, 154, 72]);
+    fillRect(image, 68, 28, 16, 64, [48, 32, 16]);
+    fillRect(image, 130, 12, 70, 96, [140, 32, 48]);
+    const regions = detectSpineRegions(image);
+    expect(regions).toHaveLength(2);
+    expect(regions[0].width).toBeGreaterThan(55);
+    expect(regions[1].x).toBeGreaterThan(regions[0].x + regions[0].width - 4);
+  });
+
   it('still finds spines after the analysis image is downscaled', () => {
     const image = solidImage(960, 220, [245, 245, 245]);
     fillRect(image, 30, 20, 210, 180, [170, 42, 42]);
