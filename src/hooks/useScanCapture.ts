@@ -87,7 +87,7 @@ export function useScanCapture(online: boolean) {
       return false;
     }
     added.forEach((book) => track('book_added', { method: 'shelf_scan', isbn: book.isbn }));
-    const skippedNote = skippedDuplicates > 0 ? ` Skipped ${skippedDuplicates} already in your library.` : '';
+    const skippedNote = skippedDuplicates > 0 ? ` Skipped ${skippedDuplicates} duplicate ISBN${skippedDuplicates === 1 ? '' : 's'}.` : '';
     const label = added.length === 1 ? added[0].title : `${added.length} books`;
     setRecentAdd({ title: label, isbn: added[0].isbn });
     toast(`Added ${label}${skippedNote}`, 'success', 6000, undefined, {

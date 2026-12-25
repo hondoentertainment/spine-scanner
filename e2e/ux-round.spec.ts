@@ -118,6 +118,43 @@ test.describe('UX round', () => {
     await expect(page.getByText('Mystery Spine')).toHaveCount(0);
   });
 
+  test('shelf review previews duplicate ISBNs and organizes a batch before saving', async ({ page }) => {
+    await seedReady(page);
+    await page.addInitScript(({ key, book }) => {
+      window.localStorage.setItem(key, JSON.stringify({
+        state: { books: [book], shelves: [{ id: 'fiction', name: 'Fiction', color: '#6366f1' }] },
+        version: 0,
+      }));
+    }, { key: BOOK_STORAGE_KEY, book: dune });
+    await page.addInitScript((items) => {
+      (window as unknown as { __SPINE_E2E_SHELF_REVIEW__: unknown }).__SPINE_E2E_SHELF_REVIEW__ = items;
+    }, [
+      ...shelfSeed,
+      { ...shelfSeed[0], id: 'spine-repeat' },
+      { ...shelfSeed[0], id: 'spine-owned', title: dune.title, isbn: dune.isbn, author: dune.author },
+    ]);
+
+    await page.goto('./scan');
+    await expect(page.getByText('2 to add · 2 duplicate ISBNs will be skipped')).toBeVisible();
+    await expect(page.getByText('Same ISBN as an earlier kept spine')).toBeVisible();
+    await expect(page.getByText('ISBN already in library')).toBeVisible();
+    await page.getByLabel('Add to shelf').selectOption('fiction');
+    await page.getByLabel('Set reading status').selectOption('read');
+    await page.getByRole('button', { name: 'Apply to 2 books' }).click();
+    await expect(page.getByText('Organized 2 books to add.')).toBeVisible();
+    await page.getByRole('button', { name: 'Add 2 new books' }).click();
+
+    await expect.poll(() => page.evaluate((key) => {
+      const data = JSON.parse(window.localStorage.getItem(key) ?? '{}');
+      return (data.state?.books ?? []).map(({ title, status, shelfIds }: typeof dune) => ({ title, status, shelfIds }))
+        .sort((a: typeof dune, b: typeof dune) => a.title.localeCompare(b.title));
+    }, BOOK_STORAGE_KEY)).toEqual([
+      { title: 'Dune', status: 'read', shelfIds: [] },
+      { title: 'Kindred', status: 'read', shelfIds: ['fiction'] },
+      { title: 'Mystery Spine', status: 'read', shelfIds: ['fiction'] },
+    ]);
+  });
+
   test('suggestions distinguish an empty shelf, offline, an error, and nothing new', async ({ page }) => {
     await seedReady(page);
     await page.goto('./recommendations');

@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { Camera, Check, Pencil, Plus, Search, Trash2, X } from 'lucide-react';
 import { lookupReplacementByIsbn } from '../barcode/lookupReplacement.ts';
 import {
@@ -9,6 +9,7 @@ import {
   photoPointFromEvent,
   type PhotoSize,
 } from '../shelf/overlayLayout.ts';
+import { planShelfImport } from '../shelf/reviewImport.ts';
 import { searchShelfMatches } from '../shelf/shelfLookup.ts';
 import type { ShelfMetadataHit, ShelfReviewItem } from '../shelf/types.ts';
 import { useBookStore } from '../store/useBookStore.ts';
@@ -72,6 +73,10 @@ const ShelfScanReview: React.FC<ShelfScanReviewProps> = ({
   const headingRef = useRef<HTMLHeadingElement>(null);
   const photoFrameRef = useRef<HTMLDivElement>(null);
   const itemNodes = useRef<Record<string, HTMLLIElement | null>>({});
+  const latestItems = useRef(items);
+  const searchRequest = useRef(0);
+  const focusMissedId = useRef<string | null>(null);
+  const storeBooks = useBookStore((state) => state.books);
   const storeShelves = useBookStore((state) => state.shelves);
   const shelves = shelvesProp ?? storeShelves;
   const [editingId, setEditingId] = useState<string | null>(null);
@@ -83,6 +88,12 @@ const ShelfScanReview: React.FC<ShelfScanReviewProps> = ({
   const [noteForId, setNoteForId] = useState<string | null>(null);
   const [photoSize, setPhotoSize] = useState<PhotoSize | null>(null);
   const [liveNote, setLiveNote] = useState('');
+  const [batchShelfId, setBatchShelfId] = useState('');
+  const [batchStatus, setBatchStatus] = useState<BookEntry['status'] | ''>('');
+  const importPlan = useMemo(() => planShelfImport(items, storeBooks), [items, storeBooks]);
+  const addable = importPlan.filter((row) => row.decision === 'add').length;
+  const duplicates = importPlan.filter((row) => row.decision === 'in-library' || row.decision === 'in-photo').length;
+  const batchShelf = shelves.find((shelf) => shelf.id === batchShelfId);
   const kept = items.filter((item) => item.decision === 'accept').length;
   const skipped = items.length - kept;
   const boxedItems = useMemo(
@@ -94,10 +105,55 @@ const ShelfScanReview: React.FC<ShelfScanReviewProps> = ({
 
   useEffect(() => {
     headingRef.current?.focus();
+    return () => { searchRequest.current += 1; };
   }, []);
 
+  useLayoutEffect(() => {
+    latestItems.current = items;
+    const id = focusMissedId.current;
+    if (!id || editingId !== id) return;
+    const node = itemNodes.current[id];
+    const input = node?.querySelector<HTMLInputElement>('input');
+    if (input) {
+      focusMissedId.current = null;
+      node?.scrollIntoView?.({ block: 'nearest' });
+      input.focus();
+    }
+  }, [items, editingId]);
+
+  const clearSearch = () => {
+    searchRequest.current += 1;
+    setSearching(false);
+    setMatches([]);
+    setSearchNote('');
+    setNoteForId(null);
+  };
+
   const update = (id: string, patch: Partial<ShelfReviewItem>) => {
-    onChange(items.map((item) => (item.id === id ? { ...item, ...patch } : item)));
+    // A barcode lookup may finish after the reader organizes other rows.
+    // Merge into the latest review instead of the lookup's original snapshot.
+    onChange(latestItems.current.map((item) => (item.id === id ? { ...item, ...patch } : item)));
+  };
+
+  const updateIdentity = (id: string, patch: Partial<ShelfReviewItem>) => {
+    clearSearch();
+    update(id, patch);
+  };
+
+  const organizeBooks = () => {
+    if (!batchShelf && !batchStatus) return;
+    const addIds = new Set(importPlan.filter((row) => row.decision === 'add').map((row) => row.item.id));
+    onChange(items.map((item) => {
+      if (!addIds.has(item.id)) return item;
+      return {
+        ...item,
+        ...(batchStatus ? { status: batchStatus } : {}),
+        ...(batchShelf ? { shelfIds: [...new Set([...(item.shelfIds ?? []), batchShelf.id])] } : {}),
+      };
+    }));
+    setBatchShelfId('');
+    setBatchStatus('');
+    setLiveNote(`Organized ${addable} ${addable === 1 ? 'book' : 'books'} to add.`);
   };
 
   const revealItem = (id: string, openEditor: boolean) => {
@@ -105,8 +161,7 @@ const ShelfScanReview: React.FC<ShelfScanReviewProps> = ({
     if (openEditor) {
       setEditingId(id);
       setBarcodeId(null);
-      setMatches([]);
-      setSearchNote('');
+      clearSearch();
     }
     const node = itemNodes.current[id];
     node?.scrollIntoView?.({ block: 'nearest', behavior: 'smooth' });
@@ -117,21 +172,22 @@ const ShelfScanReview: React.FC<ShelfScanReviewProps> = ({
     setSelectedId(id);
     setEditingId((current) => (current === id ? null : id));
     setBarcodeId(null);
-    setMatches([]);
-    setSearchNote('');
+    clearSearch();
   };
 
   const openBarcode = (id: string) => {
     setEditingId(null);
-    setMatches([]);
-    setSearchNote('');
+    clearSearch();
     setBarcodeId(id);
   };
 
   const removeItem = (id: string) => {
     const next = items.filter((item) => item.id !== id);
     onChange(next);
-    if (editingId === id) setEditingId(null);
+    if (editingId === id) {
+      setEditingId(null);
+      clearSearch();
+    }
     if (barcodeId === id) setBarcodeId(null);
     if (selectedId === id) setSelectedId(null);
     setLiveNote('Removed that detection.');
@@ -143,12 +199,9 @@ const ShelfScanReview: React.FC<ShelfScanReviewProps> = ({
     setSelectedId(item.id);
     setEditingId(item.id);
     setBarcodeId(null);
-    setMatches([]);
-    setSearchNote('');
+    clearSearch();
+    focusMissedId.current = item.id;
     setLiveNote('Added a missed spine. Enter the title and author.');
-    queueMicrotask(() => {
-      itemNodes.current[item.id]?.scrollIntoView?.({ block: 'nearest', behavior: 'smooth' });
-    });
   };
 
   const startAddMissed = () => {
@@ -179,17 +232,22 @@ const ShelfScanReview: React.FC<ShelfScanReviewProps> = ({
 
   const findMatch = async (item: ShelfReviewItem) => {
     const query = `${item.title} ${item.author}`.replace(/\s+/g, ' ').trim();
+    const request = ++searchRequest.current;
     setSearching(true);
+    setNoteForId(item.id);
     setSearchNote('');
     setMatches([]);
     try {
       const found = await searchMatches(query);
+      if (searchRequest.current !== request) return;
       setMatches(found);
       setSearchNote(found.length === 0 ? 'No other match. Edit the title, then search again.' : '');
     } catch {
-      setSearchNote('Could not search right now. You can still edit the title and author.');
+      if (searchRequest.current === request) {
+        setSearchNote('Could not search right now. You can still edit the title and author.');
+      }
     } finally {
-      setSearching(false);
+      if (searchRequest.current === request) setSearching(false);
     }
   };
 
@@ -207,7 +265,7 @@ const ShelfScanReview: React.FC<ShelfScanReviewProps> = ({
       reviewReason: '',
       ...(fromBarcode ? { detectionMethod: 'barcode' as const } : {}),
     });
-    setMatches([]);
+    clearSearch();
     setBarcodeId(null);
     setNoteForId(item.id);
     setSearchNote('Match updated.');
@@ -227,7 +285,40 @@ const ShelfScanReview: React.FC<ShelfScanReviewProps> = ({
         <p className={s.tally} role="status">
           {kept} kept · {skipped} skipped
         </p>
+        {duplicates > 0 && (
+          <p className={s.duplicateSummary} role="status">
+            {addable} to add · {duplicates} duplicate {duplicates === 1 ? 'ISBN will' : 'ISBNs will'} be skipped
+          </p>
+        )}
       </div>
+
+      {addable > 0 && (
+        <fieldset className={s.batchFields}>
+          <legend>Organize books to add</legend>
+          <div className={s.batchControls}>
+            {shelves.length > 0 && (
+              <label>
+                Add to shelf
+                <select value={batchShelfId} onChange={(event) => setBatchShelfId(event.target.value)}>
+                  <option value="">Leave unchanged</option>
+                  {shelves.map((shelf) => <option key={shelf.id} value={shelf.id}>{shelf.name}</option>)}
+                </select>
+              </label>
+            )}
+            <label>
+              Set reading status
+              <select value={batchStatus} onChange={(event) => setBatchStatus(event.target.value as BookEntry['status'] | '')}>
+                <option value="">Leave unchanged</option>
+                {STATUS_OPTIONS.map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}
+              </select>
+            </label>
+            <button type="button" className={s.choice} disabled={!batchShelf && !batchStatus} onClick={organizeBooks}>
+              Apply to {addable} {addable === 1 ? 'book' : 'books'}
+            </button>
+          </div>
+          <p className={s.note}>Existing shelf assignments stay. Skipped and duplicate rows are not changed.</p>
+        </fieldset>
+      )}
 
       <div className={s.reviewBody}>
         <div className={s.photoColumn}>
@@ -324,6 +415,9 @@ const ShelfScanReview: React.FC<ShelfScanReviewProps> = ({
             const inputId = `shelf-${item.id}`;
             const bookName = item.title || 'this book';
             const shelfId = item.shelfIds?.[0] ?? '';
+            const importDecision = importPlan[index].decision;
+            const assignedShelves = shelves.filter((shelf) => item.shelfIds?.includes(shelf.id)).map((shelf) => shelf.name);
+            const statusLabel = STATUS_OPTIONS.find((option) => option.value === item.status)?.label;
             return (
               <li
                 key={item.id}
@@ -351,6 +445,11 @@ const ShelfScanReview: React.FC<ShelfScanReviewProps> = ({
                     <h3 className={s.bookTitle}>{item.title || 'Untitled'}</h3>
                     <span className={s.author}>{item.author || 'Unknown author'}</span>
                     <span className={s.hint}>{confidenceHint(item)}</span>
+                    {importDecision === 'in-library' && <span className={s.duplicateSummary}>ISBN already in library</span>}
+                    {importDecision === 'in-photo' && <span className={s.duplicateSummary}>Same ISBN as an earlier kept spine</span>}
+                    {(statusLabel || assignedShelves.length > 0) && (
+                      <span className={s.assignment}>{[statusLabel, ...assignedShelves].filter(Boolean).join(' · ')}</span>
+                    )}
                   </span>
                 </button>
 
@@ -434,13 +533,13 @@ const ShelfScanReview: React.FC<ShelfScanReviewProps> = ({
                       <input
                         id={`${inputId}-title`}
                         value={item.title}
-                        onChange={(event) => update(item.id, { title: event.target.value })}
+                        onChange={(event) => updateIdentity(item.id, { title: event.target.value })}
                       />
                       <label htmlFor={`${inputId}-author`}>Author</label>
                       <input
                         id={`${inputId}-author`}
                         value={item.author}
-                        onChange={(event) => update(item.id, { author: event.target.value })}
+                        onChange={(event) => updateIdentity(item.id, { author: event.target.value })}
                       />
                       <label htmlFor={`${inputId}-isbn`}>ISBN</label>
                       <input
@@ -448,7 +547,7 @@ const ShelfScanReview: React.FC<ShelfScanReviewProps> = ({
                         value={item.isbn}
                         inputMode="text"
                         spellCheck={false}
-                        onChange={(event) => update(item.id, { isbn: event.target.value })}
+                        onChange={(event) => updateIdentity(item.id, { isbn: event.target.value })}
                       />
                       <label htmlFor={`${inputId}-status`}>Status</label>
                       <select
@@ -517,12 +616,14 @@ const ShelfScanReview: React.FC<ShelfScanReviewProps> = ({
           type="button"
           className={s.primary}
           data-testid="shelf-import-btn"
-          disabled={kept === 0}
-          aria-label={kept === 1 ? 'Add all kept, 1 book' : `Add all kept, ${kept} books`}
+          disabled={addable === 0}
+          aria-label={duplicates > 0
+            ? `Add ${addable} new ${addable === 1 ? 'book' : 'books'}`
+            : kept === 1 ? 'Add all kept, 1 book' : `Add all kept, ${kept} books`}
           onClick={() => onConfirm(items)}
         >
           <Check size={18} aria-hidden />
-          Add all kept
+          {duplicates > 0 ? `Add ${addable} new ${addable === 1 ? 'book' : 'books'}` : 'Add all kept'}
         </button>
       </div>
     </section>

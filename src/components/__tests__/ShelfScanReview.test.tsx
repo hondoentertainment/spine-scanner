@@ -1,8 +1,14 @@
-import { describe, expect, it, vi } from 'vitest';
-import { fireEvent, render, screen } from '@testing-library/react';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import ShelfScanReview from '../ShelfScanReview.tsx';
 import { shelfItemsToBooks } from '../../shelf/reviewImport.ts';
 import type { ShelfMetadataHit, ShelfReviewItem } from '../../shelf/types.ts';
+import { useBookStore } from '../../store/useBookStore.ts';
+import { useState } from 'react';
+
+beforeEach(() => {
+  useBookStore.setState({ books: [], shelves: [] });
+});
 
 const items: ShelfReviewItem[] = [
   {
@@ -318,6 +324,142 @@ describe('ShelfScanReview', () => {
   });
 });
 
+describe('ShelfScanReview import preparation', () => {
+  const shelves = [
+    { id: 'fiction', name: 'Fiction', color: '#6366f1' },
+    { id: 'living-room', name: 'Living room', color: '#6366f1' },
+  ];
+
+  it('previews exact duplicates and organizes only the books that will be imported', () => {
+    const existing = shelfItemsToBooks([items[0]]).books;
+    useBookStore.setState({ books: existing });
+    const initial: ShelfReviewItem[] = [
+      items[0],
+      { ...items[0], id: 'new', ...replacement, coverImg: '', metadataSource: replacement.source, shelfIds: ['fiction'] },
+      { ...items[0], id: 'duplicate', title: replacement.title, isbn: replacement.isbn },
+      { ...items[1], id: 'manual', decision: 'accept', title: 'Handwritten notebook' },
+      { ...items[1], id: 'skip' },
+    ];
+    const confirm = vi.fn();
+    function StatefulReview() {
+      const [review, setReview] = useState(initial);
+      return <ShelfScanReview items={review} shelves={shelves} onChange={setReview} onConfirm={confirm} onCancel={vi.fn()} />;
+    }
+    render(<StatefulReview />);
+
+    expect(screen.getByText('2 to add · 2 duplicate ISBNs will be skipped')).toBeInTheDocument();
+    expect(within(screen.getByTestId('shelf-review-spine-1-1')).getByText('ISBN already in library')).toBeInTheDocument();
+    expect(within(screen.getByTestId('shelf-review-duplicate')).getByText('Same ISBN as an earlier kept spine')).toBeInTheDocument();
+
+    const apply = screen.getByRole('button', { name: 'Apply to 2 books' });
+    expect(apply).toBeDisabled();
+    fireEvent.change(screen.getByLabelText('Add to shelf'), { target: { value: 'living-room' } });
+    fireEvent.change(screen.getByLabelText('Set reading status'), { target: { value: 'read' } });
+    fireEvent.click(apply);
+
+    expect(screen.getByText('Organized 2 books to add.')).toBeInTheDocument();
+    expect(within(screen.getByTestId('shelf-review-new')).getByText('Read · Fiction · Living room')).toBeInTheDocument();
+    expect(within(screen.getByTestId('shelf-review-manual')).getByText('Read · Living room')).toBeInTheDocument();
+    expect(useBookStore.getState().books).toEqual(existing);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Add 2 new books' }));
+    const reviewed = confirm.mock.calls[0][0] as ShelfReviewItem[];
+    expect(reviewed[0]).toEqual(initial[0]);
+    expect(reviewed[2]).toEqual(initial[2]);
+    expect(reviewed[4]).toEqual(initial[4]);
+    const imported = shelfItemsToBooks(reviewed, existing);
+    expect(imported.skippedDuplicates).toBe(2);
+    expect(imported.books.map(({ status, shelfIds }) => ({ status, shelfIds }))).toEqual([
+      { status: 'read', shelfIds: ['fiction', 'living-room'] },
+      { status: 'read', shelfIds: ['living-room'] },
+    ]);
+  });
+
+  it('updates importability after a duplicate is skipped, or its ISBN is corrected', () => {
+    const initial = [items[0], { ...items[0], id: 'copy' }];
+    function StatefulReview() {
+      const [review, setReview] = useState(initial);
+      return <ShelfScanReview items={review} onChange={setReview} onConfirm={vi.fn()} onCancel={vi.fn()} />;
+    }
+    render(<StatefulReview />);
+    expect(screen.getByRole('button', { name: 'Add 1 new book' })).toBeEnabled();
+    const first = within(screen.getByTestId('shelf-review-spine-1-1'));
+    fireEvent.click(first.getByRole('button', { name: 'Skip Kindred' }));
+    expect(screen.queryByText('Same ISBN as an earlier kept spine')).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Add all kept, 1 book' })).toBeEnabled();
+    fireEvent.click(first.getByRole('button', { name: 'Keep Kindred' }));
+    fireEvent.click(within(screen.getByTestId('shelf-review-copy')).getByRole('button', { name: 'Edit Kindred' }));
+    fireEvent.change(screen.getByLabelText('ISBN'), { target: { value: replacement.isbn } });
+    expect(screen.getByRole('button', { name: 'Add all kept, 2 books' })).toBeEnabled();
+    expect(screen.queryByText('Same ISBN as an earlier kept spine')).not.toBeInTheDocument();
+  });
+
+  it('disables import when every kept ISBN is already in the library', () => {
+    useBookStore.setState({ books: shelfItemsToBooks([items[0]]).books });
+    render(<ShelfScanReview items={items} onChange={vi.fn()} onConfirm={vi.fn()} onCancel={vi.fn()} />);
+    expect(screen.getByText('0 to add · 1 duplicate ISBN will be skipped')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Add 0 new books' })).toBeDisabled();
+    expect(screen.queryByRole('group', { name: 'Organize books to add' })).not.toBeInTheDocument();
+  });
+
+  it('does not show late search results on another row or replace its newer search', async () => {
+    let resolveFirst!: (hits: ShelfMetadataHit[]) => void;
+    const firstSearch = new Promise<ShelfMetadataHit[]>((resolve) => { resolveFirst = resolve; });
+    const searchMatches = vi.fn()
+      .mockReturnValueOnce(firstSearch)
+      .mockResolvedValueOnce([{ ...replacement, title: 'Newer result' }]);
+    render(<ShelfScanReview items={items} onChange={vi.fn()} onConfirm={vi.fn()} onCancel={vi.fn()} searchMatches={searchMatches} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Edit Kindred' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Find a different match' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Edit Unknown Title' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Find a different match' }));
+    expect(await screen.findByRole('button', { name: 'Use Newer result by Octavia E. Butler' })).toBeInTheDocument();
+    await act(async () => { resolveFirst([replacement]); });
+    expect(screen.queryByRole('button', { name: 'Use Parable of the Sower by Octavia E. Butler' })).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Use Newer result by Octavia E. Butler' })).toBeInTheDocument();
+  });
+
+  it('invalidates a pending search when the title is manually edited', async () => {
+    let resolve!: (hits: ShelfMetadataHit[]) => void;
+    const searchMatches = vi.fn(() => new Promise<ShelfMetadataHit[]>((done) => { resolve = done; }));
+    function StatefulReview() {
+      const [review, setReview] = useState(items);
+      return <ShelfScanReview items={review} onChange={setReview} onConfirm={vi.fn()} onCancel={vi.fn()} searchMatches={searchMatches} />;
+    }
+    render(<StatefulReview />);
+    fireEvent.click(screen.getByRole('button', { name: 'Edit Kindred' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Find a different match' }));
+    fireEvent.change(screen.getByLabelText('Title'), { target: { value: 'Manually corrected' } });
+    await act(async () => { resolve([replacement]); });
+    expect(screen.getByLabelText('Title')).toHaveValue('Manually corrected');
+    expect(screen.queryByRole('button', { name: 'Use Parable of the Sower by Octavia E. Butler' })).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Find a different match' })).toBeEnabled();
+  });
+
+  it('keeps batch edits to other rows when an earlier ISBN lookup finishes', async () => {
+    let resolve!: (hit: ShelfMetadataHit) => void;
+    const lookupIsbn = vi.fn(() => new Promise<ShelfMetadataHit>((done) => { resolve = done; }));
+    const initial = [items[0], { ...items[1], decision: 'accept' as const }];
+    const onConfirm = vi.fn();
+    function StatefulReview() {
+      const [review, setReview] = useState(initial);
+      return <ShelfScanReview items={review} shelves={shelves} onChange={setReview} onConfirm={onConfirm} onCancel={vi.fn()} lookupIsbn={lookupIsbn} />;
+    }
+    render(<StatefulReview />);
+    fireEvent.click(screen.getByRole('button', { name: 'Scan ISBN barcode for Unknown Title' }));
+    fireEvent.change(screen.getByRole('textbox', { name: 'Type the ISBN for Unknown Title' }), { target: { value: replacement.isbn } });
+    fireEvent.click(screen.getByRole('button', { name: 'Replace match' }));
+    fireEvent.change(screen.getByLabelText('Add to shelf'), { target: { value: 'living-room' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Apply to 2 books' }));
+    await act(async () => { resolve(replacement); });
+    fireEvent.click(screen.getByRole('button', { name: 'Add all kept, 2 books' }));
+    expect(onConfirm.mock.calls[0][0]).toMatchObject([
+      { id: items[0].id, shelfIds: ['living-room'] },
+      { id: items[1].id, title: replacement.title, shelfIds: ['living-room'] },
+    ]);
+  });
+});
+
 const PHOTO = 'data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///ywAAAAAAQABAAACAUwAOw==';
 
 const boxedItems: ShelfReviewItem[] = [
@@ -488,6 +630,7 @@ describe('ShelfScanReview photo overlay', () => {
     loadShelfPhoto();
     expect(screen.getByTestId('shelf-review-missed-1')).toBeInTheDocument();
     expect(screen.getByLabelText('Title')).toHaveValue('');
+    expect(screen.getByLabelText('Title')).toHaveFocus();
     expect(screen.getByTestId('shelf-box-missed-1')).toBeInTheDocument();
 
     const stage = screen.getByTestId('shelf-photo-stage');
