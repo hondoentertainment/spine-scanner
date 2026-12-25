@@ -50,6 +50,10 @@
 
 ### Shelf photo review
 
+- **Organize a shelf in one pass.** The review can add every importable book to a named shelf and set its reading status before saving. Existing assignments are preserved; skipped and duplicate rows are left alone.
+- **Know what will be added.** ISBN-10 and ISBN-13 duplicates already in the library or repeated within the photo are marked before import, with the exact number of new books. Correcting an ISBN or skipping the earlier occurrence updates the preview.
+- **Safer corrections.** Changing or switching a review row discards stale match-search results. A delayed barcode match no longer overwrites other rows’ batch edits, and a newly added missed spine focuses its title field.
+
 - **See the spines on the photo.** After a whole-shelf scan, the captured picture shows numbered boxes for each detected book. Tap a box to open that row, or tap a row to highlight its box. Edit the title, author, shelf, and status, or remove a false detection, without leaving the review screen.
 - **Add a missed spine.** Tap an empty spot on the photo, or use Add missed spine, to place a book the scan skipped. The button works from the keyboard and does not require a tap on the photo. Removing the last detection keeps the review open so a missed book can still be added. Scans without box geometry still review as a list.
 

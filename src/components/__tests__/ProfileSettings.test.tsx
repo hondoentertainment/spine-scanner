@@ -159,7 +159,8 @@ describe('ProfileSettings', () => {
       user: {
         id: 'u1',
         email: 'reader@example.com',
-        created_at: '2024-03-01T00:00:00.000Z',
+        // Use a mid-month instant for the local-format date assertion.
+        created_at: '2024-03-15T12:00:00.000Z',
         user_metadata: { full_name: 'Fallback Name', avatar_url: 'https://example.com/a.png' },
       } as never,
       profile: { username: 'hondo', displayName: 'Hondo', avatarUrl: 'https://example.com/me.png' },

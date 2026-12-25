@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import type { BookEntry } from '../../types.ts';
 import { useBookStore } from '../../store/useBookStore.ts';
-import { importShelfBooks, shelfItemsToBooks } from '../reviewImport.ts';
+import { importShelfBooks, planShelfImport, shelfItemsToBooks } from '../reviewImport.ts';
 import { scanShelfPhoto } from '../scanShelf.ts';
 import type { ShelfMetadataHit, ShelfReviewItem } from '../types.ts';
 import { shelfRowImage } from './imageFixture.ts';
@@ -125,6 +125,29 @@ describe('shelf scan → review → import', () => {
     });
     expect(books).toEqual([]);
     expect(skippedDuplicates).toBe(1);
+  });
+
+  it('previews ISBN-10/13 equivalence, only counts kept rows, and matches actual import', async () => {
+    const detected = await scanFixture();
+    const existing = shelfItemsToBooks([detected[0]]).books;
+    const rows: ShelfReviewItem[] = [
+      detected[0],
+      { ...detected[2], id: 'skipped', decision: 'reject' },
+      { ...detected[2], id: 'isbn10', isbn: '0-306-40615-2' },
+      { ...detected[2], id: 'isbn13' },
+      { ...detected[2], id: 'unknown-one', isbn: '' },
+      { ...detected[2], id: 'unknown-two', isbn: '' },
+    ];
+    const plan = planShelfImport(rows, existing);
+    expect(plan.map(({ decision }) => decision)).toEqual([
+      'in-library', 'rejected', 'add', 'in-photo', 'add', 'add',
+    ]);
+    expect(plan[2].isbn13).toBe('9780306406157');
+    const { books, skippedDuplicates } = shelfItemsToBooks(rows, existing);
+    expect(skippedDuplicates).toBe(2);
+    expect(books).toHaveLength(3);
+    expect(books[0].isbn).toBe('9780306406157');
+    expect(books.slice(1).every((book) => book.isPhotoOnly)).toBe(true);
   });
 
   it('saves a spine without an ISBN as a photo-only book', () => {
