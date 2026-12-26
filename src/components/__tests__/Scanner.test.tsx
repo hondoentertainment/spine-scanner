@@ -918,6 +918,79 @@ describe('Scanner', () => {
       expect(onLiveAutoAdd).toHaveBeenCalledTimes(1);
     });
 
+    it.each([true, false])('keeps Skip decisions after a successful batch import (explicit click: %s)', async (explicit) => {
+      const onShelfImport = vi.fn();
+      const onLiveAutoAdd = vi.fn().mockResolvedValue({ status: 'duplicate' });
+      renderWithToast(<Scanner onScan={vi.fn()} onShelfImport={onShelfImport} onLiveAutoAdd={onLiveAutoAdd} isScanning={false} />);
+      const skipped = { trackId: 'live-1', title: 'Kindred', author: 'Octavia Butler', isbn: '9780807083697',
+        confidence: 0.73, stableReads: explicit ? 2 : 1, previewUrl: '', rawText: 'Kindred' };
+      const kept = { ...skipped, trackId: 'live-2', title: 'Dune', author: 'Frank Herbert', isbn: '9780441172719', stableReads: 2 };
+      act(() => {
+        const options = observeLiveOptions.mock.calls.at(-1)?.[0];
+        options.onReviewCandidate(skipped);
+        options.onReviewCandidate(kept);
+      });
+      fireEvent.click(screen.getByRole('button', { name: 'Review live results (2)' }));
+      if (explicit) fireEvent.click(screen.getByRole('button', { name: 'Skip Kindred' }));
+      expect(screen.getByRole('button', { name: 'Skip Kindred' })).toHaveAttribute('aria-pressed', 'true');
+      fireEvent.click(screen.getByTestId('shelf-import-btn'));
+      expect(onShelfImport).toHaveBeenCalledTimes(1);
+      expect(onShelfImport.mock.calls[0][0]).toEqual([
+        expect.objectContaining({ title: 'Kindred', decision: 'reject' }),
+        expect.objectContaining({ title: 'Dune', decision: 'accept' }),
+      ]);
+      const options = observeLiveOptions.mock.calls.at(-1)?.[0];
+      const rescan = { ...skipped, confidence: 0.9, trackId: 'live-3' };
+      act(() => options.onReviewCandidate(rescan));
+      expect(screen.getByRole('button', { name: 'Review live results' })).toBeDisabled();
+      await act(async () => {
+        expect(await options.onAutoAdd(rescan)).toBe('skipped');
+        expect(await options.onAutoAdd({ ...kept, confidence: 0.9, trackId: 'live-4' })).toBe('duplicate');
+      });
+      expect(onLiveAutoAdd).toHaveBeenCalledTimes(1);
+    });
+
+    it.each([
+      ['cancel', '9780807083697'],
+      ['import', '9780807083697'],
+      ['cancel', ''],
+      ['import', ''],
+    ])('does not recollect or auto-add a removed live detection after %s (initial ISBN: %s)', async (exit, isbn) => {
+      const onShelfImport = vi.fn();
+      const onLiveAutoAdd = vi.fn().mockResolvedValue({ status: 'duplicate' });
+      renderWithToast(<Scanner onScan={vi.fn()} onShelfImport={onShelfImport} onLiveAutoAdd={onLiveAutoAdd} isScanning={false} />);
+      const removed = { trackId: 'live-1', title: 'Kindred', author: 'Octavia Butler', isbn,
+        confidence: 0.73, stableReads: 2, previewUrl: '', rawText: 'Kindred' };
+      const other = { ...removed, trackId: 'live-2', title: 'Dune', author: 'Frank Herbert', isbn: '9780441172719' };
+      act(() => {
+        const options = observeLiveOptions.mock.calls.at(-1)?.[0];
+        options.onReviewCandidate(removed);
+        options.onReviewCandidate(other);
+      });
+      fireEvent.click(screen.getByRole('button', { name: 'Review live results (2)' }));
+      fireEvent.click(screen.getByRole('button', { name: 'Remove Kindred' }));
+      expect(screen.queryByRole('heading', { name: 'Kindred' })).not.toBeInTheDocument();
+      if (exit === 'import') {
+        fireEvent.click(screen.getByTestId('shelf-import-btn'));
+        expect(onShelfImport.mock.calls[0][0]).toEqual([expect.objectContaining({ title: 'Dune' })]);
+      } else {
+        fireEvent.click(screen.getByRole('button', { name: 'Scan another photo' }));
+        expect(onShelfImport).not.toHaveBeenCalled();
+      }
+      const options = observeLiveOptions.mock.calls.at(-1)?.[0];
+      const rescan = { ...removed, trackId: 'live-3', isbn: '9780807083697', confidence: 0.9 };
+      act(() => {
+        options.onReviewCandidate(rescan);
+        options.onReviewCandidate({ ...other, trackId: 'live-4', confidence: 0.9 });
+      });
+      expect(screen.getByRole('button', { name: 'Review live results (1)' })).toBeEnabled();
+      await act(async () => {
+        expect(await options.onAutoAdd(rescan)).toBe('skipped');
+        expect(await options.onAutoAdd({ ...other, trackId: 'live-4', confidence: 0.9 })).toBe('duplicate');
+      });
+      expect(onLiveAutoAdd).toHaveBeenCalledTimes(1);
+    });
+
     it('explains that each detected book is reviewed before import', async () => {
       renderWithToast(<Scanner onScan={vi.fn()} isScanning={false} />);
       const shelf = await screen.findByRole('radio', { name: 'Shelf: A row of books' });

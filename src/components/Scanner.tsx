@@ -3,8 +3,8 @@ import { Camera, Loader2, Check, ImagePlus, Zap, X, Flashlight, Maximize2, HelpC
 import { isValidIsbn, formatIsbnForDisplay } from '../utils/isbnValidation.ts';
 import { extractIsbnCandidates } from '../utils/ocr.ts';
 import { runBrowserShelfScan } from '../shelf/runBrowserShelfScan.ts';
-import { collectLiveReviewRow, hasUserReviewedLiveCandidate, MAX_LIVE_REVIEW_ROWS, type LiveReviewCandidate } from '../shelf/liveAutoAdd.ts';
-import type { ShelfReviewItem } from '../shelf/types.ts';
+import { collectLiveReviewRow, hasExhaustedLiveRead, summarizeVisibleRows, hasUserReviewedLiveCandidate, LiveReviewRejections, MAX_LIVE_REVIEW_ROWS, type LiveReviewCandidate } from '../shelf/liveAutoAdd.ts';
+import type { ShelfPhotoCoverage, ShelfReviewItem } from '../shelf/types.ts';
 import ShelfScanReview from './ShelfScanReview.tsx';
 import LiveSpineOverlay from './LiveSpineOverlay.tsx';
 import { useToast } from './Toast.tsx';
@@ -185,10 +185,13 @@ const Scanner: React.FC<ScannerProps> = ({
     const [submitting, setSubmitting] = useState(false);
     const [lastScanMeta, setLastScanMeta] = useState<ScanResultMeta | null>(null);
     const [ocrElapsedSec, setOcrElapsedSec] = useState(0);
+    const [shelfCoverage, setShelfCoverage] = useState<ShelfPhotoCoverage | null>(null);
     const [shelfItems, setShelfItems] = useState<ShelfReviewItem[] | null>(null);
     const [shelfPhotoUrl, setShelfPhotoUrl] = useState<string | null>(null);
     const [liveReviewRows, setLiveReviewRows] = useState<ShelfReviewItem[]>([]);
+    const [focusedRow, setFocusedRow] = useState<number | null>(null);
     const reviewingLive = useRef(false);
+    const liveRejections = useRef(new LiveReviewRejections());
     const [liveAdds, setLiveAdds] = useState<Array<{ id: string; title: string }>>([]);
     const previewActive = shelfItems === null;
     const {
@@ -306,7 +309,8 @@ const Scanner: React.FC<ScannerProps> = ({
     });
 
     const handleLiveCandidate = useCallback(async (candidate: LiveAutoAddCandidate): Promise<'added' | 'duplicate' | 'skipped'> => {
-        if (!onLiveAutoAdd || hasUserReviewedLiveCandidate(liveReviewRows, candidate)) return 'skipped';
+        if (!onLiveAutoAdd || liveRejections.current.has(candidate)
+            || hasUserReviewedLiveCandidate(liveReviewRows, candidate)) return 'skipped';
         const result = await onLiveAutoAdd({
             title: candidate.title,
             author: candidate.author,
@@ -325,6 +329,7 @@ const Scanner: React.FC<ScannerProps> = ({
     }, [onLiveAutoAdd, liveReviewRows]);
 
     const handleLiveReviewCandidate = useCallback((candidate: LiveReviewCandidate) => {
+        if (liveRejections.current.has(candidate)) return;
         setLiveReviewRows((rows) => collectLiveReviewRow(rows, candidate));
     }, []);
 
@@ -335,16 +340,23 @@ const Scanner: React.FC<ScannerProps> = ({
         setShelfItems(liveReviewRows);
     };
 
-    const { tracks: liveTracks, sourceSize: liveSourceSize } = useLiveSpineLook({
+    const { tracks: liveTracks, sourceSize: liveSourceSize, retryUnresolved } = useLiveSpineLook({
         enabled: liveLookEnabled,
         cameraReady,
         cameraError,
         videoRef,
         paused: processing || isScanning || liveScanPaused || submitting || liveReviewRows.length >= MAX_LIVE_REVIEW_ROWS,
+        focusedRow: shelfMode ? focusedRow : null,
         runOcr,
         onReviewCandidate: handleLiveReviewCandidate,
         onAutoAdd: shelfMode ? undefined : handleLiveCandidate,
     });
+
+    const visibleRows = summarizeVisibleRows(liveTracks);
+    const focusMissing = focusedRow !== null && !visibleRows.some((row) => row.rowIndex === focusedRow);
+    const canRetryVisible = liveTracks.some((track) => !track.misses && !track.added && !track.skippedDuplicate
+        && hasExhaustedLiveRead(track) && (!shelfMode || focusedRow === null || (track.rowIndex ?? 1) === focusedRow));
+    const unreadableReviewCount = liveReviewRows.filter((item) => item.title === 'Unknown Title' && !item.isbn).length;
 
     const undoLiveAdd = useCallback((bookId: string, title: string) => {
         onUndoLiveAdd?.(bookId);
@@ -427,6 +439,7 @@ const Scanner: React.FC<ScannerProps> = ({
         setProcessing(true);
         setScanProgress(null);
         setStatus('Looking for books on the shelf…');
+        setShelfCoverage(null);
         setIsbnSuggestions([]);
         setRepairedMap({});
         setLastScanMeta(null);
@@ -434,9 +447,10 @@ const Scanner: React.FC<ScannerProps> = ({
             const items = await runBrowserShelfScan(imageSrc, {
                 signal,
                 onProgress: setStatus,
+                onCoverage: setShelfCoverage,
                 recognizeText: async (crop, regionId) => {
                     if (!crop) return { text: '', confidence: 0 };
-                    const ocr = await runOcr(crop, `shelf-${regionId}`, extractIsbnCandidates, isValidIsbn);
+                    const ocr = await runOcr(crop, `shelf-${regionId}`, extractIsbnCandidates, isValidIsbn, { psm: '6', skipCache: true, fast: true });
                     return { text: ocr.text ?? '', confidence: ocr.confidence };
                 },
             });
@@ -844,8 +858,12 @@ const Scanner: React.FC<ScannerProps> = ({
         return (
             <ShelfScanReview
                 items={shelfItems}
+                coverage={reviewingLive.current ? undefined : shelfCoverage ?? undefined}
                 photoUrl={shelfPhotoUrl ?? undefined}
                 onChange={setShelfItems}
+                onRemove={(item) => {
+                    if (reviewingLive.current) liveRejections.current.remember(item);
+                }}
                 onCancel={() => {
                     if (reviewingLive.current) setLiveReviewRows(shelfItems);
                     reviewingLive.current = false;
@@ -856,7 +874,16 @@ const Scanner: React.FC<ScannerProps> = ({
                 onConfirm={(items) => {
                     const accepted = onShelfImport?.(items);
                     if (accepted !== false) {
-                        if (reviewingLive.current) setLiveReviewRows([]);
+                        if (reviewingLive.current) {
+                            // A confirmed batch closes its review queue, not the
+                            // skipped rows the user left out of that confirmed batch.
+                            for (const item of items) {
+                                if (item.decision === 'reject') {
+                                    liveRejections.current.remember(item);
+                                }
+                            }
+                            setLiveReviewRows([]);
+                        }
                         reviewingLive.current = false;
                         setShelfItems(null);
                         setShelfPhotoUrl(null);
@@ -891,6 +918,7 @@ const Scanner: React.FC<ScannerProps> = ({
                             className={`${s.scanModeBtn} ${scanMode === mode ? s.scanModeBtnActive : ''}`}
                             onClick={() => {
                                 setScanMode(mode);
+                                setFocusedRow(null);
                                 setStatus(SCAN_GUIDANCE[mode].ready);
                                 addLog(`Scan mode: ${label}`);
                             }}>
@@ -905,8 +933,36 @@ const Scanner: React.FC<ScannerProps> = ({
                         <p role="status" aria-live="polite">
                             {liveReviewRows.length === 0
                                 ? 'Live review: no readable titles yet. Hold still near a few spines.'
-                                : `${liveReviewRows.length} live ${liveReviewRows.length === 1 ? 'match' : 'matches'} collected. Confirm each before adding.`}
+                                : `${liveReviewRows.length} live ${liveReviewRows.length === 1 ? 'result' : 'results'} collected${unreadableReviewCount ? `, ${unreadableReviewCount} unreadable` : ''}. Confirm before adding.`}
                         </p>
+                        {shelfMode && (
+                            <div className={s.rowCoverage} aria-label="Visible shelf rows">
+                                {visibleRows.length > 0 || focusedRow !== null ? (
+                                  <>
+                                    <label htmlFor="shelf-row-focus">Read rows in view</label>
+                                    <select id="shelf-row-focus" value={focusedRow ?? 'all'}
+                                      onChange={(e) => setFocusedRow(e.target.value === 'all' ? null : Number(e.target.value))}>
+                                      <option value="all">All visible rows</option>
+                                      {focusMissing && <option value={focusedRow!}>Row {focusedRow} (not in view)</option>}
+                                      {visibleRows.map((row) => <option key={row.rowIndex} value={row.rowIndex}>Row {row.rowIndex} · {row.detected} detected</option>)}
+                                    </select>
+                                    <ul className={s.rowCoverageList}>
+                                      {visibleRows.map((row) => (
+                                        <li key={row.rowIndex} className={focusedRow !== null && row.rowIndex !== focusedRow ? s.rowCoverageDim : ''}>
+                                          <strong>Row {row.rowIndex}</strong>
+                                          <span>{row.detected} detected · {row.readable + row.completed} read · {row.pending} reading{row.unreadable ? ` · ${row.unreadable} unreadable` : ''}{row.clipped ? ` · ${row.clipped} at edge` : ''}</span>
+                                          <progress value={row.readable + row.completed + row.unreadable} max={row.detected} aria-label={`Row ${row.rowIndex} reviewed or attempted`} />
+                                        </li>
+                                      ))}
+                                    </ul>
+                                  </>
+                                ) : <p>Keep shelves level and fill the camera with a few spines at a time.</p>}
+                                {focusMissing && <p>Selected row is not in view. Reframe or select all rows.</p>}
+                                <p>Counts reflect the current camera view, not the full shelf. Hold steady until reads finish, then pan.</p>
+                            </div>
+                        )}
+                        {canRetryVisible && <button type="button" className={s.secondaryBtn} disabled={processing || submitting || isScanning}
+                            onClick={retryUnresolved}>Retry difficult spines in view</button>}
                         {liveReviewRows.length >= MAX_LIVE_REVIEW_ROWS && <p>Review this batch before collecting more.</p>}
                         <button type="button" className={s.secondaryBtn} disabled={!liveReviewRows.length || processing || isScanning || submitting}
                             onClick={reviewLiveResults}>Review live results{liveReviewRows.length ? ` (${liveReviewRows.length})` : ''}</button>
@@ -1059,7 +1115,7 @@ const Scanner: React.FC<ScannerProps> = ({
             </div>
 
             {/* Right panel: camera feed */}
-            <div ref={cameraPanelRef} className={s.cameraPanel} data-testid="scanner-camera">
+            <div ref={cameraPanelRef} className={`${s.cameraPanel} ${shelfMode ? s.shelfCameraPanel : ''}`} data-testid="scanner-camera">
                 {/* muted + playsInline are required for iOS Safari autoplay. webkit-playsinline is set when the stream attaches. */}
                 <video
                     ref={videoRef}
@@ -1156,6 +1212,8 @@ const Scanner: React.FC<ScannerProps> = ({
                         tracks={liveTracks}
                         sourceSize={liveSourceSize}
                         panelRef={cameraPanelRef}
+                        focusedRow={shelfMode ? focusedRow : null}
+                        fit={shelfMode ? 'contain' : 'cover'}
                     />
                 )}
 

@@ -1,9 +1,12 @@
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import type { RefObject } from 'react';
 import { extractIsbnCandidates } from '../utils/ocr.ts';
 import { isValidIsbn } from '../utils/isbnValidation.ts';
 import {
-  applyLiveOcrAttempt,
+  applyLiveOcrResult,
+  hasExhaustedLiveRead,
+  retryVisibleLiveReads,
+  recordLiveOcrAttempt,
   isReadyToAutoAdd,
   isReviewableLiveRead,
   nextLiveOrientation,
@@ -12,6 +15,7 @@ import {
   pickNextLiveOcrTrack,
   readLiveRecognition,
   recognitionKey,
+  shouldEnhanceLiveOcr,
 } from '../shelf/liveAutoAdd.ts';
 import {
   boxIoU,
@@ -21,6 +25,7 @@ import {
   LIVE_OCR_INTERVAL_MS,
   readVideoAnalysisFrame,
   scaleRegionsToSource,
+  sameLiveAppearance,
   updateLiveTracks,
   type LiveSpineTrack,
 } from '../shelf/liveSpineLook.ts';
@@ -41,6 +46,8 @@ interface UseLiveSpineLookOptions {
   cameraError: string | null;
   videoRef: RefObject<HTMLVideoElement | null>;
   paused?: boolean;
+  /** View-relative row focus, null reads all visible rows. */
+  focusedRow?: number | null;
   runOcr: (
     processedImage: string,
     label: string,
@@ -58,12 +65,14 @@ export function useLiveSpineLook({
   cameraError,
   videoRef,
   paused = false,
+  focusedRow = null,
   runOcr,
   onAutoAdd,
   onReviewCandidate,
 }: UseLiveSpineLookOptions): {
   tracks: LiveSpineTrack[];
   sourceSize: { width: number; height: number } | null;
+  retryUnresolved: () => void;
 } {
   const autoAddEnabled = Boolean(onAutoAdd);
   const [tracks, setTracks] = useState<LiveSpineTrack[]>([]);
@@ -76,11 +85,18 @@ export function useLiveSpineLook({
   const onReviewRef = useRef(onReviewCandidate);
   const runOcrRef = useRef(runOcr);
   const pausedRef = useRef(paused);
+  const focusedRowRef = useRef(focusedRow);
+  const retryUnresolved = useCallback(() => {
+    const next = retryVisibleLiveReads(tracksRef.current, focusedRowRef.current);
+    tracksRef.current = next;
+    setTracks(next);
+  }, []);
 
   useEffect(() => { onAutoAddRef.current = onAutoAdd; }, [onAutoAdd]);
   useEffect(() => { onReviewRef.current = onReviewCandidate; }, [onReviewCandidate]);
   useEffect(() => { runOcrRef.current = runOcr; }, [runOcr]);
   useEffect(() => { pausedRef.current = paused; }, [paused]);
+  useEffect(() => { focusedRowRef.current = focusedRow; }, [focusedRow]);
 
   useEffect(() => {
     const stopLook = () => {
@@ -98,6 +114,7 @@ export function useLiveSpineLook({
     let cancelled = false;
     let ocrBusy = false;
     let addBusy = false;
+    let sourceResolution = '';
     const canvas = canvasRef.current ?? document.createElement('canvas');
     canvasRef.current = canvas;
 
@@ -120,7 +137,9 @@ export function useLiveSpineLook({
         frame.image,
         { width: frame.sourceWidth, height: frame.sourceHeight },
       );
-      const next = updateLiveTracks(tracksRef.current, regions, nextTrackNumber);
+      const resolution = `${frame.sourceWidth}x${frame.sourceHeight}`;
+      const next = updateLiveTracks(sourceResolution && sourceResolution !== resolution ? [] : tracksRef.current, regions, nextTrackNumber);
+      sourceResolution = resolution;
       guardRef.current.retain(next.map((track) => track.recognitionKey).filter(Boolean));
       setSourceSize({ width: frame.sourceWidth, height: frame.sourceHeight });
       publish(next);
@@ -130,29 +149,40 @@ export function useLiveSpineLook({
       if (cancelled || hidden() || pausedRef.current || ocrBusy) return;
       const video = videoRef.current;
       if (!video || video.readyState < 2) return;
-      const candidate = pickNextLiveOcrTrack(tracksRef.current, autoAddEnabled);
+      const candidate = pickNextLiveOcrTrack(tracksRef.current, autoAddEnabled, focusedRowRef.current);
       if (!candidate) return;
       const orientation = nextLiveOrientation(candidate);
+      const focusAtCapture = focusedRowRef.current;
       const capturedBox = candidate.observedBox ?? candidate.box;
+      // Charge the attempt before capturing/awaiting OCR. A moved, missed,
+      // failed or uncroppable track must yield to other eligible spines.
+      const attemptedAt = Date.now();
+      publish(tracksRef.current.map((track) => track.trackId === candidate.trackId
+        ? recordLiveOcrAttempt(track, attemptedAt) : track));
       const crop = cropVideoSpineToDataUrl(video, capturedBox, orientation);
       if (!crop) return;
       ocrBusy = true;
       try {
+        // One OCR call per tick, with a raw fallback if enhancement is unsupported.
+        // Keep the original crop for review and never change the captured box.
+        const ocrCrop = shouldEnhanceLiveOcr(candidate)
+          ? cropVideoSpineToDataUrl(video, capturedBox, orientation, true) || crop
+          : crop;
         const ocr = await runOcrRef.current(
-          crop,
+          ocrCrop,
           `live-${candidate.trackId}`,
           extractIsbnCandidates,
           isValidIsbn,
           { psm: '6', skipCache: true, fast: true },
         );
-        if (cancelled || hidden() || pausedRef.current) return;
+        if (cancelled || hidden() || pausedRef.current || focusedRowRef.current !== focusAtCapture) return;
         const present = tracksRef.current.find((track) => track.trackId === candidate.trackId);
-        if (!present || present.misses > 0 || boxIoU(capturedBox, present.observedBox ?? present.box) < 0.5) return;
+        if (!present || present.misses > 0 || boxIoU(capturedBox, present.observedBox ?? present.box) < 0.5
+          || !sameLiveAppearance(candidate.appearance, present.appearance)) return;
         const recognition = readLiveRecognition(ocr.text ?? '', ocr.confidence);
-        const attemptedAt = Date.now();
         const updated = tracksRef.current.map((track) => (
           track.trackId === candidate.trackId
-            ? applyLiveOcrAttempt(track, recognition, orientation, attemptedAt)
+            ? applyLiveOcrResult(track, recognition, orientation)
             : track
         ));
         publish(updated);
@@ -161,7 +191,10 @@ export function useLiveSpineLook({
         if (!ready) return;
         if (isReviewableLiveRead(ready) && recognitionKey(recognition) === ready.recognitionKey) {
           onReviewRef.current?.({ trackId: ready.trackId, title: ready.title, author: ready.author, isbn: ready.isbn,
-            confidence: ready.readConfidence, stableReads: ready.stableReads, previewUrl: crop, rawText: ocr.text ?? '' });
+            confidence: ready.readConfidence, stableReads: ready.stableReads, previewUrl: crop, rawText: ocr.text ?? '', clipped: ready.clipped });
+        } else if (!isReviewableLiveRead(ready) && hasExhaustedLiveRead(ready)) {
+          onReviewRef.current?.({ trackId: ready.trackId, title: 'Unknown Title', author: 'Unknown Author', isbn: '',
+            confidence: 0, stableReads: 0, previewUrl: crop, rawText: ocr.text ?? '', unreadable: true, clipped: ready.clipped });
         }
         if (!isReadyToAutoAdd(ready) || recognitionKey(recognition) !== ready.recognitionKey || addBusy || pausedRef.current) return;
         const key = recognitionKey(ready);
@@ -224,5 +257,5 @@ export function useLiveSpineLook({
     };
   }, [cameraError, cameraReady, enabled, videoRef, autoAddEnabled]);
 
-  return { tracks, sourceSize };
+  return { tracks, sourceSize, retryUnresolved };
 }

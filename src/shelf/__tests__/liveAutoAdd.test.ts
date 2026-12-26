@@ -6,10 +6,14 @@ import {
   nextLiveOrientation,
   isReadyToAutoAdd,
   LiveAddGuard,
+  LiveReviewRejections,
   pickNextLiveOcrTrack,
   readLiveRecognition,
   recognitionKey,
   titleAuthorExists,
+  summarizeVisibleRows,
+  retryVisibleLiveReads,
+  LIVE_UNREADABLE_ATTEMPTS,
 } from '../liveAutoAdd.ts';
 import { detectLiveSpineRegions, updateLiveTracks, type LiveSpineTrack } from '../liveSpineLook.ts';
 import { shelfRowImage } from './imageFixture.ts';
@@ -91,6 +95,59 @@ describe('live auto conversion', () => {
     expect(panned[0].decision).toBe('accept');
     const more = collectLiveReviewRow(panned, { ...candidate, trackId: 'live-3', title: 'Dune', author: 'Frank Herbert' });
     expect(more.map((row) => row.title)).toEqual(['Kindred', 'Dune']);
+  });
+
+  it('corroborates a stronger stored read with a weaker repeat without downgrading its metadata or reason', () => {
+    const first = { trackId: 'live-1', title: 'Kindred', author: 'Octavia Butler', isbn: '9780807083697',
+      confidence: 0.94, stableReads: 1, previewUrl: 'sharp', rawText: 'strong text' };
+    const rows = collectLiveReviewRow([], first);
+    expect(rows[0].decision).toBe('reject');
+    const weak = { ...first, title: 'Kmdred', confidence: 0.76, stableReads: 2,
+      previewUrl: 'blurred', rawText: 'weak text' };
+    const confirmed = collectLiveReviewRow(rows, weak);
+    expect(confirmed[0]).toMatchObject({
+      title: first.title, confidence: first.confidence, previewUrl: first.previewUrl,
+      rawText: first.rawText, decision: 'accept', needsReview: true,
+      reviewReason: expect.stringContaining('Repeated live read'),
+    });
+    const later = collectLiveReviewRow(confirmed, { ...weak, trackId: 'live-2', stableReads: 1 });
+    expect(later).toEqual(confirmed);
+    expect(collectLiveReviewRow(confirmed, { ...weak, isbn: '9780441172719', title: 'Dune' })).toEqual(confirmed);
+  });
+
+  it('does not promote a weak repeat below the corroboration threshold or override an explicit Skip', () => {
+    const first = { trackId: 'live-1', title: 'Kindred', author: 'Octavia Butler', isbn: '',
+      confidence: 0.94, stableReads: 1, previewUrl: 'sharp', rawText: 'strong text' };
+    const rows = collectLiveReviewRow([], first);
+    expect(collectLiveReviewRow(rows, { ...first, confidence: 0.71, stableReads: 2 })[0].decision).toBe('reject');
+    const skipped = [{ ...rows[0], liveReview: { sourceKey: recognitionKey(first), userEdited: true } }];
+    expect(collectLiveReviewRow(skipped, { ...first, confidence: 0.76, stableReads: 2 })).toEqual(skipped);
+  });
+
+  it('remembers a rejected source and corrected identity across new tracks, but not unrelated books', () => {
+    const candidate = { trackId: 'live-1', title: 'Kmdred', author: 'Octavia Butler', isbn: '',
+      confidence: 0.84, stableReads: 2, previewUrl: '', rawText: 'Kmdred' };
+    const [row] = collectLiveReviewRow([], candidate);
+    const rejections = new LiveReviewRejections();
+    rejections.remember({ ...row, title: 'Kindred', isbn: '9780807083697' });
+    expect(rejections.has({ ...candidate, trackId: 'live-2' })).toBe(true);
+    expect(rejections.has({ ...candidate, trackId: 'live-3', title: 'Kindred', isbn: '0807083690' })).toBe(true);
+    expect(rejections.has({ ...candidate, title: 'Another title' })).toBe(true);
+    expect(rejections.has({ ...candidate, trackId: 'live-4', title: 'Dune', isbn: '9780441172719' })).toBe(false);
+    expect(new LiveReviewRejections().has(candidate)).toBe(false);
+  });
+
+  it('blocks a title-only rejection that later acquires an ISBN but allows distinct known editions', () => {
+    const candidate = { trackId: 'live-1', title: 'Kindred', author: 'Octavia Butler', isbn: '',
+      confidence: 0.84, stableReads: 2, previewUrl: '', rawText: 'Kindred' };
+    const [row] = collectLiveReviewRow([], candidate);
+    const rejections = new LiveReviewRejections();
+    rejections.remember(row);
+    expect(rejections.has({ ...candidate, trackId: 'live-2', isbn: '9780807083697' })).toBe(true);
+    const editionRejections = new LiveReviewRejections();
+    editionRejections.remember({ ...row, isbn: '9780807083697', liveReview: { sourceKey: 'isbn:9780807083697' } });
+    expect(editionRejections.has({ ...candidate, trackId: 'live-2' })).toBe(true);
+    expect(editionRejections.has({ ...candidate, trackId: 'live-2', isbn: '9780441172719' })).toBe(false);
   });
 
   it.each([0.72, 0.73, 0.749])('retries corroborated ISBN reads at %s until auto-add is ready', (confidence) => {
@@ -218,4 +275,28 @@ describe('live auto conversion', () => {
       { title: 'Kindred', author: 'Octavia Butler' },
     ])).toBe(true);
   });
+  it('focuses and retries a single visible row without losing other rows', () => {
+    const first = { ...seedTrack(), rowIndex: 1, trackId: 'a', ocrAttempts: LIVE_UNREADABLE_ATTEMPTS };
+    const second = { ...seedTrack(), rowIndex: 2, trackId: 'b', ocrAttempts: LIVE_UNREADABLE_ATTEMPTS };
+    const pending = { ...seedTrack(), rowIndex: 2, trackId: 'c', clipped: true };
+    expect(pickNextLiveOcrTrack([first, second, pending], false, 1)).toBeUndefined();
+    expect(summarizeVisibleRows([first, second, pending])).toEqual([
+      { rowIndex: 1, detected: 1, readable: 0, unreadable: 1, pending: 0, clipped: 0, completed: 0 },
+      { rowIndex: 2, detected: 2, readable: 0, unreadable: 1, pending: 1, clipped: 1, completed: 0 },
+    ]);
+    const retried = retryVisibleLiveReads([first, second, pending], 1);
+    expect(pickNextLiveOcrTrack(retried, false, 1)?.trackId).toBe('a');
+    expect(retried[1]).toBe(second);
+  });
+
+  it('resets accumulated evidence after conflicting ISBNs and never auto-adds clipped tracks', () => {
+    const read = readLiveRecognition('Kindred\n9780807083697', 98);
+    const ready = applyLiveRecognition(applyLiveRecognition(seedTrack(), read), read);
+    expect(isReadyToAutoAdd(ready)).toBe(true);
+    expect(isReadyToAutoAdd({ ...ready, clipped: true })).toBe(false);
+    const next = applyLiveOcrAttempt(ready, readLiveRecognition('9780807083697\n9780306406157', 99), 'clockwise', 8);
+    expect(next.stableReads).toBe(0);
+    expect(isReadyToAutoAdd(next)).toBe(false);
+  });
+
 });

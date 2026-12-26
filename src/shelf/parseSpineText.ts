@@ -1,11 +1,12 @@
-import { extractIsbnCandidates } from '../utils/ocr.ts';
-import { isValidIsbn } from '../utils/isbnValidation.ts';
+import { validatedCatalogIsbn } from './catalogRanking.ts';
 
 export interface ParsedSpineText {
   title: string;
   author: string;
   isbn: string | null;
   confidence: number;
+  /** Several different printed identifiers in one crop: do not choose an edition. */
+  conflictingIsbns?: boolean;
 }
 
 const looksLikeAuthor = (line: string): boolean => {
@@ -22,18 +23,38 @@ const isIsbnLine = (line: string, isbn: string | null): boolean => {
   return digits.length >= 10 && digits.length <= 13 && digits.length / Math.max(line.replace(/\s/g, '').length, 1) > 0.6;
 };
 
+/** Only direct printed, checksum-valid book identifiers count as edition
+ * evidence on a shelf. Do not turn a repaired digit or arbitrary EAN into a book.
+ * Equivalent ISBN-10/13 representations collapse to a single identity. */
+export function directShelfIsbns(raw: string): string[] {
+  const found = new Set<string>();
+  for (const line of raw.slice(0, 8000).split(/[\r\n]/)) {
+    const clean = line.replace(/\bISBN(?:[- ]?1[03])?[:=\s]*/gi, '');
+    for (const match of clean.matchAll(/[0-9][0-9Xx \u00a0-]{8,40}[0-9Xx]/g)) {
+      const isbn = validatedCatalogIsbn(match[0]);
+      if (isbn) found.add(isbn);
+    }
+  }
+  return [...found];
+}
+
+const isNoiseLine = (line: string): boolean =>
+  /^(?:a novel|a memoir|new york times bestseller|national bestseller|international bestseller|published by .+|copyright .+)$/i.test(line)
+  || !/\p{L}{2}/u.test(line);
+
 /**
  * Turn one spine's OCR block into a title, author, and ISBN candidate.
  * ISBN parsing reuses the single-spine extractor so checksum rules stay shared.
  */
 export function parseSpineText(raw: string): ParsedSpineText {
   const text = (raw ?? '').replace(/\r/g, '\n');
-  const isbn = extractIsbnCandidates(text).find((candidate) => isValidIsbn(candidate)) ?? null;
+  const identifiers = directShelfIsbns(text);
+  const isbn = identifiers.length === 1 ? identifiers[0] : null;
   const lines = text
     .split('\n')
     .map((line) => line.trim())
     .filter(Boolean)
-    .filter((line) => !isIsbnLine(line, isbn));
+    .filter((line) => !isIsbnLine(line, isbn) && !isNoiseLine(line));
 
   let author = '';
   const byLine = lines.find((line) => /^by\s+/i.test(line));
@@ -44,7 +65,8 @@ export function parseSpineText(raw: string): ParsedSpineText {
     if (nameLines.length === 1 && lines.length > 1) {
       author = nameLines[0];
     } else if (nameLines.length > 1) {
-      author = nameLines.slice().sort((a, b) => a.length - b.length)[0];
+      const sorted = nameLines.slice().sort((a, b) => a.length - b.length);
+      if (sorted[1].length - sorted[0].length >= 3) author = sorted[0];
     }
   }
 
@@ -63,6 +85,7 @@ export function parseSpineText(raw: string): ParsedSpineText {
     title: title || 'Unknown Title',
     author: author || 'Unknown Author',
     isbn,
-    confidence: Math.min(0.95, confidence),
+    confidence: Math.min(identifiers.length > 1 ? 0.55 : 0.95, confidence),
+    ...(identifiers.length > 1 ? { conflictingIsbns: true } : {}),
   };
 }
