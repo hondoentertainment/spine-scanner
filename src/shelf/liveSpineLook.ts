@@ -1,4 +1,5 @@
 import { detectSpineRegions } from './detectSpines.ts';
+import { enhanceLiveOcrPixels, liveOcrCropSize } from './liveOcrEnhancement.ts';
 import type { RgbaImage, SpineRegion } from './types.ts';
 
 /** Keep live analysis small so a phone preview stays responsive. */
@@ -261,14 +262,16 @@ export function cropVideoSpineToDataUrl(
   video: HTMLVideoElement,
   region: LiveBox,
   orientation?: SpineOrientation,
+  enhanceForOcr = false,
 ): string {
   const width = Math.max(1, Math.round(region.width));
   const height = Math.max(1, Math.round(region.height));
   const direction = orientation ?? (height > width * 1.15 ? 'clockwise' : 'upright');
   const rotated = direction !== 'upright';
   const canvas = document.createElement('canvas');
-  canvas.width = rotated ? height : width;
-  canvas.height = rotated ? width : height;
+  const draw = enhanceForOcr ? liveOcrCropSize(width, height) : { width, height };
+  canvas.width = rotated ? draw.height : draw.width;
+  canvas.height = rotated ? draw.width : draw.height;
   const ctx = canvas.getContext('2d');
   if (!ctx || typeof ctx.drawImage !== 'function' || typeof canvas.toDataURL !== 'function') {
     return '';
@@ -277,9 +280,20 @@ export function cropVideoSpineToDataUrl(
     if (rotated) {
       ctx.translate(canvas.width / 2, canvas.height / 2);
       ctx.rotate(direction === 'clockwise' ? Math.PI / 2 : -Math.PI / 2);
-      ctx.drawImage(video, region.x, region.y, width, height, -width / 2, -height / 2, width, height);
+      ctx.drawImage(video, region.x, region.y, width, height, -draw.width / 2, -draw.height / 2, draw.width, draw.height);
     } else {
-      ctx.drawImage(video, region.x, region.y, width, height, 0, 0, width, height);
+      ctx.drawImage(video, region.x, region.y, width, height, 0, 0, draw.width, draw.height);
+    }
+    if (enhanceForOcr) {
+      if (typeof ctx.getImageData !== 'function' || typeof ctx.putImageData !== 'function') return '';
+      const pixels = ctx.getImageData(0, 0, canvas.width, canvas.height);
+      const enhanced = enhanceLiveOcrPixels({ width: canvas.width, height: canvas.height, data: pixels.data });
+      if (enhanced) {
+        pixels.data.set(enhanced);
+        ctx.putImageData(pixels, 0, 0);
+      }
+      // Keep enhanced pixels lossless; the original JPEG remains the review preview.
+      return canvas.toDataURL('image/png');
     }
     return canvas.toDataURL('image/jpeg', 0.82);
   } catch {

@@ -12,6 +12,7 @@ import {
   pickNextLiveOcrTrack,
   readLiveRecognition,
   recognitionKey,
+  shouldEnhanceLiveOcr,
 } from '../shelf/liveAutoAdd.ts';
 import {
   boxIoU,
@@ -138,8 +139,13 @@ export function useLiveSpineLook({
       if (!crop) return;
       ocrBusy = true;
       try {
+        // One OCR call per tick, with a raw fallback if enhancement is unsupported.
+        // Keep the original crop for review and never change the captured box.
+        const ocrCrop = shouldEnhanceLiveOcr(candidate)
+          ? cropVideoSpineToDataUrl(video, capturedBox, orientation, true) || crop
+          : crop;
         const ocr = await runOcrRef.current(
-          crop,
+          ocrCrop,
           `live-${candidate.trackId}`,
           extractIsbnCandidates,
           isValidIsbn,
