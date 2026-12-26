@@ -42,6 +42,13 @@ const STATUS_OPTIONS: { value: BookEntry['status']; label: string }[] = [
   { value: 'dnf', label: 'Did Not Finish' },
 ];
 
+// Even clicking the already-selected Keep/Skip is an explicit user decision.
+function markLiveReviewed(item: ShelfReviewItem): ShelfReviewItem {
+  return item.liveReview
+    ? { ...item, liveReview: { ...item.liveReview, userEdited: true } }
+    : item;
+}
+
 function offerIsbnBarcode(item: ShelfReviewItem, editing: boolean): boolean {
   if (editing) return true;
   return item.needsReview || item.confidence < 0.85;
@@ -132,7 +139,7 @@ const ShelfScanReview: React.FC<ShelfScanReviewProps> = ({
   const update = (id: string, patch: Partial<ShelfReviewItem>) => {
     // A barcode lookup may finish after the reader organizes other rows.
     // Merge into the latest review instead of the lookup's original snapshot.
-    onChange(latestItems.current.map((item) => (item.id === id ? { ...item, ...patch } : item)));
+    onChange(latestItems.current.map((item) => (item.id === id ? markLiveReviewed({ ...item, ...patch }) : item)));
   };
 
   const updateIdentity = (id: string, patch: Partial<ShelfReviewItem>) => {
@@ -145,11 +152,11 @@ const ShelfScanReview: React.FC<ShelfScanReviewProps> = ({
     const addIds = new Set(importPlan.filter((row) => row.decision === 'add').map((row) => row.item.id));
     onChange(items.map((item) => {
       if (!addIds.has(item.id)) return item;
-      return {
+      return markLiveReviewed({
         ...item,
         ...(batchStatus ? { status: batchStatus } : {}),
         ...(batchShelf ? { shelfIds: [...new Set([...(item.shelfIds ?? []), batchShelf.id])] } : {}),
-      };
+      });
     }));
     setBatchShelfId('');
     setBatchStatus('');
@@ -279,8 +286,8 @@ const ShelfScanReview: React.FC<ShelfScanReviewProps> = ({
         </h2>
         <p className={s.lead}>
           {items.length === 0
-            ? 'No books left from this photo. Add a missed spine, or scan another photo.'
-            : `${items.length === 1 ? '1 book' : `${items.length} books`} from this photo. Keep the ones you want. Nothing is saved until you add them.`}
+            ? (hasPhoto ? 'No books left from this photo. Add a missed spine, or scan another photo.' : 'No books left in this review. Add a missed spine, or scan again.')
+            : `${items.length === 1 ? '1 book' : `${items.length} books`} in this scan. Keep the ones you want. Nothing is saved until you add them.`}
         </p>
         <p className={s.tally} role="status">
           {kept} kept · {skipped} skipped

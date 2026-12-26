@@ -24,6 +24,23 @@ describe('detectSpineRegions', () => {
     expect(regions.filter((region) => region.y > 90)).toHaveLength(2);
   });
 
+  it('retains thin spines across a wide shelf', () => {
+    const image = solidImage(640, 180, [245, 245, 245]);
+    for (let i = 0; i < 30; i++) {
+      fillRect(image, 12 + i * 18, 20, 14, 130, i % 2 ? [36, 72, 168] : [170, 42, 42]);
+    }
+    expect(detectSpineRegions(image).map((region) => region.x)).toEqual(
+      Array.from({ length: 30 }, (_, i) => 12 + i * 18),
+    );
+  });
+
+  it('separates similar neighboring colors when there is a persistent seam', () => {
+    const image = solidImage(240, 180, [245, 245, 245]);
+    fillRect(image, 30, 20, 35, 140, [60, 80, 100]);
+    fillRect(image, 65, 20, 35, 140, [77, 92, 106]);
+    expect(detectSpineRegions(image).map((region) => [region.x, region.width])).toEqual([[30, 35], [65, 35]]);
+  });
+
   it('returns no spines for a blank photo', () => {
     expect(detectSpineRegions(solidImage(200, 80, [250, 250, 250]))).toEqual([]);
   });

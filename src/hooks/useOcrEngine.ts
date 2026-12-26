@@ -138,6 +138,7 @@ export function useOcrEngine({ addLog, setStatus, onOcrReady }: UseOcrEngineOpti
     const workerPromise = useRef<Promise<any> | null>(null);
     const workerRetries = useRef(0);
     const getWorkerRef = useRef<(() => Promise<ReturnType<TessModule['createWorker']> | null>) | null>(null);
+    const recognitionTail = useRef<Promise<void>>(Promise.resolve());
     const progressCallbackRef = useRef<((pct: number) => void) | null>(null);
     const prefetchControllerRef = useRef<AbortController | null>(null);
     const [ocrState, setOcrState] = useState<OcrEngineState>('idle');
@@ -265,11 +266,10 @@ export function useOcrEngine({ addLog, setStatus, onOcrReady }: UseOcrEngineOpti
         label: string,
         extractIsbnCandidates: (text: string) => string[],
         isValidIsbn: (isbn: string) => boolean,
-        options?: { psm?: string; charWhitelist?: string; onRecognizeProgress?: (pct: number) => void },
+        options?: { psm?: string; charWhitelist?: string; onRecognizeProgress?: (pct: number) => void; skipCache?: boolean; fast?: boolean },
     ): Promise<OcrResult> => {
         const psmOverride = options?.psm;
         const charWhitelist = options?.charWhitelist;
-        progressCallbackRef.current = options?.onRecognizeProgress ?? null;
         let text = '';
 
         if (!isValidOcrInput(processedImage, addLog)) {
@@ -277,23 +277,30 @@ export function useOcrEngine({ addLog, setStatus, onOcrReady }: UseOcrEngineOpti
         }
 
         // Cache lookup: fast approximate key from bookend chars + length
-        const cacheKey = processedImage.slice(0, 200) + processedImage.slice(-200) + ':' + processedImage.length;
-        const cached = ocrCacheRef.current.get(cacheKey);
+        const cacheKey = (psmOverride ?? PSM.SINGLE_BLOCK) + ':' + (charWhitelist ?? '') + ':' + processedImage.slice(0, 200) + processedImage.slice(-200) + ':' + processedImage.length;
+        const cached = options?.skipCache ? undefined : ocrCacheRef.current.get(cacheKey);
         if (cached) {
             addLog(`[${label}] OCR cache hit`);
             return cached;
         }
 
+        // Live and shutter OCR share one worker; changing its parameters
+        // while another recognition is pending can corrupt both results.
+        const previous = recognitionTail.current;
+        let release!: () => void;
+        recognitionTail.current = new Promise<void>((resolve) => { release = resolve; });
+        await previous;
+        progressCallbackRef.current = options?.onRecognizeProgress ?? null;
         try {
         // Path A: Persistent worker
         const currentWorker = await getWorker();
         let confidence: number | undefined;
         let symbolConfidences: Array<{text: string, confidence: number}> | undefined;
         if (currentWorker) {
-            const params: Record<string, string> = { tessedit_pageseg_mode: psmOverride ?? PSM.SINGLE_BLOCK };
-            if (charWhitelist) params.tessedit_char_whitelist = charWhitelist;
+            const params: Record<string, string> = { tessedit_pageseg_mode: psmOverride ?? PSM.SINGLE_BLOCK, tessedit_char_whitelist: charWhitelist ?? '' };
 
-            for (let attempt = 0; attempt < RECOGNIZE_RETRIES && !text; attempt++) {
+            const maxAttempts = options?.fast ? 1 : RECOGNIZE_RETRIES;
+            for (let attempt = 0; attempt < maxAttempts && !text; attempt++) {
                 try {
                     await currentWorker.setParameters(params);
                     // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -308,7 +315,7 @@ export function useOcrEngine({ addLog, setStatus, onOcrReady }: UseOcrEngineOpti
                 } catch (err) {
                     const msg = err instanceof Error ? err.message : String(err);
                     addLog(`Worker recognize failed (attempt ${attempt + 1}/${RECOGNIZE_RETRIES}): ${msg}`);
-                    if (attempt < RECOGNIZE_RETRIES - 1) {
+                    if (attempt < maxAttempts - 1) {
                         const delay = RETRY_BASE_DELAY * Math.pow(2, attempt);
                         addLog(`Retrying in ${delay}ms (exponential backoff)`);
                         await new Promise(r => setTimeout(r, delay));
@@ -323,7 +330,7 @@ export function useOcrEngine({ addLog, setStatus, onOcrReady }: UseOcrEngineOpti
         }
 
         // Path B: One-shot recognize() fallback — use local worker/core paths so it works offline
-        if (!text) {
+        if (!text && (!options?.fast || !currentWorker)) {
             try {
                 const tess = await loadTessModule();
                 if (tess.recognize) {
@@ -395,7 +402,7 @@ export function useOcrEngine({ addLog, setStatus, onOcrReady }: UseOcrEngineOpti
         const ocrResult: OcrResult = { isbn: validIsbn, allCandidates: candidates, confidence, symbolConfidences, text: trimmed };
 
         // Store in cache; evict oldest if over limit
-        ocrCacheRef.current.set(cacheKey, ocrResult);
+        if (!options?.skipCache) ocrCacheRef.current.set(cacheKey, ocrResult);
         if (ocrCacheRef.current.size > OCR_CACHE_MAX) {
             const oldest = ocrCacheRef.current.keys().next().value;
             if (oldest !== undefined) ocrCacheRef.current.delete(oldest);
@@ -404,6 +411,7 @@ export function useOcrEngine({ addLog, setStatus, onOcrReady }: UseOcrEngineOpti
         return ocrResult;
         } finally {
             progressCallbackRef.current = null;
+            release();
         }
     }, [getWorker, loadTessModule, addLog, setStatus]);
 

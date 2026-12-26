@@ -13,7 +13,7 @@ import type { RgbaImage, SpineRegion } from './types.ts';
  * fill those in when configured.
  */
 
-const ANALYSIS_MAX_WIDTH = 480;
+const ANALYSIS_MAX_WIDTH = 640;
 const ROW_EDGE_DISTANCE = 24;
 const MIN_ROW_EDGES = 2;
 const COLOR_SPLIT_DISTANCE = 28;
@@ -197,20 +197,16 @@ const mergeSimilarRuns = (runs: ColorRun[]): ColorRun[] => {
   return merged;
 };
 
-const averageRange = (colors: RGB[], start: number, end: number): RGB | null => {
-  if (end <= start) return null;
-  let mixed = colors[start];
-  for (let i = start + 1; i < end; i++) {
-    mixed = mixColors(mixed, i - start, colors[i], 1);
-  }
-  return mixed;
+const medianEdgeColor = (colors: RGB[]): RGB => {
+  const median = (channel: keyof RGB) => colors.map((color) => color[channel]).sort((a, b) => a - b)[Math.floor(colors.length / 2)];
+  return { r: median('r'), g: median('g'), b: median('b') };
 };
 
 const borderBackground = (colors: RGB[]): RGB | null => {
   const edge = Math.max(1, Math.round(colors.length * 0.02));
-  const left = averageRange(colors, 0, edge);
-  const right = averageRange(colors, colors.length - edge, colors.length);
-  if (!left || !right) return null;
+  // A thin spine just inside the border should not contaminate the background estimate.
+  const left = medianEdgeColor(colors.slice(0, edge));
+  const right = medianEdgeColor(colors.slice(-edge));
   if (colorDistance(left, right) > BACKGROUND_DISTANCE) return null;
   return mixColors(left, 1, right, 1);
 };
@@ -227,19 +223,48 @@ const segmentStddev = (image: RgbaImage, x0: number, x1: number, y: number): num
   return Math.sqrt(variance);
 };
 
+/** A long vertical contrast seam can separate similarly colored spines.
+ * Require support along most of the book height so isolated lettering is not a boundary. */
+function splitAtVerticalSeams(image: RgbaImage, band: Band, runs: ColorRun[], minWidth: number): ColorRun[] {
+  const result: ColorRun[] = [];
+  const top = band.y + Math.floor(band.height * 0.12);
+  const bottom = band.y + Math.floor(band.height * 0.88);
+  const step = Math.max(1, Math.floor((bottom - top) / 28));
+  for (const run of runs) {
+    let start = run.start;
+    for (let x = run.start + minWidth; x <= run.end - minWidth; x++) {
+      if (x - start < minWidth) continue;
+      let support = 0;
+      let samples = 0;
+      for (let y = top; y < bottom; y += step) {
+        samples++;
+        if (colorDistance(pixelColor(image, x - 1, y), pixelColor(image, x, y)) >= 20) support++;
+      }
+      if (samples && support / samples >= 0.76) {
+        result.push({ ...run, start, end: x });
+        start = x;
+        x += Math.max(0, minWidth - 2);
+      }
+    }
+    result.push({ ...run, start });
+  }
+  return result;
+}
+
 const findSpinesInBand = (image: RgbaImage, band: Band): UnscaledSpine[] => {
   const colors = columnColors(image, band);
-  const runs = splitColorRuns(colors);
-  const minSpine = Math.max(8, Math.round(image.width * 0.028));
+  // A fixed 2.8% image-width minimum discarded thin books in wide shelves.
+  const minSpine = Math.max(5, Math.round(image.width * 0.009));
+  const runs = splitAtVerticalSeams(image, band, splitColorRuns(colors), minSpine);
   const maxSpine = Math.round(image.width * 0.62);
   const background = borderBackground(colors);
-  const midY = band.y + Math.floor(band.height / 2);
   const spines: UnscaledSpine[] = [];
 
   for (const run of runs) {
     const width = run.end - run.start;
     if (width < minSpine || width > maxSpine) continue;
-    const textured = segmentStddev(image, run.start, run.end, midY) >= TEXT_STDDEV;
+    const textured = [0.2, 0.35, 0.5, 0.65, 0.8].some((fraction) =>
+      segmentStddev(image, run.start, run.end, band.y + Math.floor(band.height * fraction)) >= TEXT_STDDEV);
     if (background && colorDistance(run.color, background) < BACKGROUND_DISTANCE && !textured) continue;
     const contrast = background ? colorDistance(run.color, background) : 48;
     spines.push({

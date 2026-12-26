@@ -47,6 +47,8 @@ export interface ShelfReviewItem {
   needsReview: boolean;
   reviewReason: string;
   rawText: string;
+  /** Live OCR provenance; a review action makes the row user-owned until import. */
+  liveReview?: { sourceKey: string; userEdited?: boolean };
   /** Source-image pixel box, when the detector or the reader placed one. */
   box?: SpineBox;
   /** Reading status applied on import. Defaults to to-read. */
