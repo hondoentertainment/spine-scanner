@@ -11,6 +11,7 @@ import {
 } from '../shelf/overlayLayout.ts';
 import { planShelfImport } from '../shelf/reviewImport.ts';
 import { searchShelfMatches } from '../shelf/shelfLookup.ts';
+import { normalizeCatalogText, validatedCatalogIsbn } from '../shelf/catalogRanking.ts';
 import type { ShelfMetadataHit, ShelfReviewItem } from '../shelf/types.ts';
 import { useBookStore } from '../store/useBookStore.ts';
 import type { BookEntry, Shelf } from '../types.ts';
@@ -56,6 +57,7 @@ function offerIsbnBarcode(item: ShelfReviewItem, editing: boolean): boolean {
 
 function confidenceHint(item: ShelfReviewItem): string {
   if (item.detectionMethod === 'manual') return 'Added by hand. Confirm the title and author.';
+  if (item.detectionMethod === 'text-search' && !item.isbn && item.reviewReason) return item.reviewReason;
   if (item.confidence >= 0.85 && !item.needsReview) return 'Looks right';
   if (item.confidence >= 0.6) return 'Check this match';
   if (item.reviewReason) return item.reviewReason;
@@ -73,7 +75,7 @@ const ShelfScanReview: React.FC<ShelfScanReviewProps> = ({
   onCancel,
   photoUrl,
   shelves: shelvesProp,
-  searchMatches = searchShelfMatches,
+  searchMatches,
   lookupIsbn = lookupReplacementByIsbn,
   readBarcode,
 }) => {
@@ -245,7 +247,9 @@ const ShelfScanReview: React.FC<ShelfScanReviewProps> = ({
     setSearchNote('');
     setMatches([]);
     try {
-      const found = await searchMatches(query);
+      const found = searchMatches
+        ? await searchMatches(query)
+        : await searchShelfMatches(query, fetch, { title: item.title, author: item.author });
       if (searchRequest.current !== request) return;
       setMatches(found);
       setSearchNote(found.length === 0 ? 'No other match. Edit the title, then search again.' : '');
@@ -259,23 +263,24 @@ const ShelfScanReview: React.FC<ShelfScanReviewProps> = ({
   };
 
   const applyMatch = (item: ShelfReviewItem, hit: ShelfMetadataHit, fromBarcode = false) => {
+    const isbn = fromBarcode ? normalizeToIsbn13(hit.isbn) : validatedCatalogIsbn(hit.isbn);
     update(item.id, {
       title: hit.title,
       author: hit.author,
-      isbn: fromBarcode ? normalizeToIsbn13(hit.isbn) : hit.isbn,
-      pageCount: hit.pageCount,
-      coverImg: hit.thumbnail || item.coverImg,
+      isbn,
+      pageCount: isbn ? hit.pageCount : 0,
+      coverImg: isbn ? hit.thumbnail || '' : '',
       metadataSource: hit.source,
-      confidence: 0.92,
+      confidence: isbn ? 0.92 : item.confidence,
       decision: 'accept',
-      needsReview: false,
-      reviewReason: '',
-      ...(fromBarcode ? { detectionMethod: 'barcode' as const } : {}),
+      needsReview: !isbn,
+      reviewReason: isbn ? '' : 'Catalog work selected. Scan its ISBN or keep it without a confirmed edition.',
+      ...(fromBarcode ? { detectionMethod: 'barcode' as const } : !isbn ? { detectionMethod: 'text-search' as const } : {}),
     });
     clearSearch();
     setBarcodeId(null);
     setNoteForId(item.id);
-    setSearchNote('Match updated.');
+    setSearchNote(isbn ? 'Match updated.' : 'Title and author updated. Edition not confirmed.');
   };
 
   return (
@@ -421,6 +426,7 @@ const ShelfScanReview: React.FC<ShelfScanReviewProps> = ({
             const cover = item.coverImg || item.previewUrl;
             const inputId = `shelf-${item.id}`;
             const bookName = item.title || 'this book';
+            const searchableTitle = normalizeCatalogText(item.title);
             const shelfId = item.shelfIds?.[0] ?? '';
             const importDecision = importPlan[index].decision;
             const assignedShelves = shelves.filter((shelf) => item.shelfIds?.includes(shelf.id)).map((shelf) => shelf.name);
@@ -519,6 +525,17 @@ const ShelfScanReview: React.FC<ShelfScanReviewProps> = ({
                   </button>
                 )}
 
+                {!editing && !scanningBarcode && item.needsReview && !item.isbn
+                  && searchableTitle.length >= 2 && searchableTitle !== 'unknown title' && (
+                    <button type="button" className={s.searchBtn}
+                      aria-label={`Find catalog match for ${bookName}`}
+                      onClick={() => { revealItem(item.id, true); void findMatch(item); }}
+                    >
+                      <Search size={18} aria-hidden />
+                      Find catalog match
+                    </button>
+                  )}
+
                 {scanningBarcode && (
                   <IsbnBarcodeFallback
                     bookTitle={bookName}
@@ -592,16 +609,28 @@ const ShelfScanReview: React.FC<ShelfScanReviewProps> = ({
                     {searchNote ? <p className={s.note} role="status">{searchNote}</p> : null}
                     {matches.length > 0 && (
                       <ul className={s.matchList} aria-label={`Other matches for ${item.title}`}>
-                        {matches.map((hit) => (
-                          <li key={`${hit.source}-${hit.isbn || hit.title}`}>
+                        {matches.map((hit, index) => (
+                          <li key={`${hit.source}-${hit.isbn || hit.title}-${hit.author}-${index}`}>
                             <button
                               type="button"
                               className={s.matchBtn}
                               aria-label={`Use ${hit.title} by ${hit.author}`}
+                              aria-describedby={`${inputId}-match-evidence-${index}`}
                               onClick={() => applyMatch(item, hit)}
                             >
                               <span className={s.matchTitle}>{hit.title}</span>
                               <span className={s.matchAuthor}>{hit.author}</span>
+                              <span id={`${inputId}-match-evidence-${index}`} className={s.matchAuthor}>
+                                {hit.match && (
+                                  <>
+                                    {hit.match.level === 'strong' ? 'Strong match' : hit.match.level === 'possible' ? 'Possible match' : 'Check match'}
+                                    {' · '}{hit.match.authorScore !== null && hit.match.authorScore >= 0.92 ? 'Author verified' : 'Author unverified'}
+                                    {' · '}{hit.match.sources.length > 1 ? '2 catalogs agree on work' : hit.source === 'google_books' ? 'Google Books' : 'Open Library'}
+                                    {' · '}
+                                  </>
+                                )}
+                                {hit.isbn ? `ISBN ${hit.isbn}` : 'Edition not identified'}
+                              </span>
                             </button>
                           </li>
                         ))}

@@ -57,6 +57,15 @@ export interface ShelfReviewItem {
   shelfIds?: string[];
 }
 
+/** Work-level catalog evidence; confidence is a heuristic, not a probability. */
+export interface ShelfCatalogMatch {
+  score: number;
+  titleScore: number;
+  authorScore: number | null;
+  sources: Array<'google_books' | 'open_library'>;
+  level: 'strong' | 'possible' | 'weak';
+}
+
 export interface ShelfMetadataHit {
   title: string;
   author: string;
@@ -64,6 +73,7 @@ export interface ShelfMetadataHit {
   thumbnail: string;
   isbn: string;
   source: MetadataSource;
+  match?: ShelfCatalogMatch;
 }
 
 /** Book proposed by an optional external vision endpoint. */

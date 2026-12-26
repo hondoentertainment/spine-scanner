@@ -1,6 +1,17 @@
 import { fetchBookMetadata, type BookMetadata } from '../hooks/useBookLookup.ts';
+import {
+  chooseShelfCatalogWork,
+  distinctShelfCatalogMatches,
+  normalizeCatalogText,
+  rankShelfCatalogMatches,
+  validatedCatalogIsbn,
+  type ShelfCatalogQuery,
+} from './catalogRanking.ts';
 import type { ShelfMetadataHit } from './types.ts';
 
+const CATALOG_LIMIT = 5;
+const QUERY_LIMIT = 256;
+const REQUEST_TIMEOUT_MS = 8000;
 const UNKNOWN_TITLE = 'unknown title';
 const UNKNOWN_AUTHOR = 'unknown author';
 
@@ -25,194 +36,129 @@ export async function lookupShelfByIsbn(isbn: string): Promise<ShelfMetadataHit 
   }
 }
 
-const pickIsbn = (values: unknown): string => {
-  if (!Array.isArray(values)) return '';
-  const digits = values
-    .filter((value): value is string => typeof value === 'string')
-    .map((value) => value.replace(/[^0-9Xx]/g, ''));
-  return digits.find((value) => value.length === 13) ?? digits.find((value) => value.length === 10) ?? '';
-};
+type JsonRecord = Record<string, unknown>;
+const record = (value: unknown): JsonRecord => value && typeof value === 'object' && !Array.isArray(value) ? value as JsonRecord : {};
+const list = (value: unknown): unknown[] => Array.isArray(value) ? value : [];
+const text = (value: unknown): string => typeof value === 'string' ? value.trim() : '';
+const positiveNumber = (value: unknown): number => typeof value === 'number' && Number.isFinite(value) && value > 0 ? value : 0;
+const author = (values: unknown): string => list(values).map(text).filter(Boolean).join(', ') || 'Unknown Author';
 
-const lookupGoogleByText = async (
-  title: string,
-  author: string,
-  fetchImpl: typeof fetch,
-): Promise<ShelfMetadataHit | null> => {
-  const query = author
-    ? `intitle:${JSON.stringify(title)} inauthor:${JSON.stringify(author)}`
-    : `intitle:${JSON.stringify(title)}`;
-  const response = await fetchImpl(
-    `https://www.googleapis.com/books/v1/volumes?q=${encodeURIComponent(query)}&maxResults=1`,
-  );
-  if (!response.ok) return null;
-  const data = await response.json() as {
-    items?: Array<{
-      volumeInfo?: {
-        title?: string;
-        authors?: string[];
-        pageCount?: number;
-        imageLinks?: { thumbnail?: string };
-        industryIdentifiers?: Array<{ type?: string; identifier?: string }>;
-      };
-    }>;
-  };
-  const info = data.items?.[0]?.volumeInfo;
-  if (!info?.title) return null;
-  const identifiers = info.industryIdentifiers ?? [];
-  const isbn13 = identifiers.find((id) => id.type === 'ISBN_13')?.identifier ?? '';
-  const isbn10 = identifiers.find((id) => id.type === 'ISBN_10')?.identifier ?? '';
+/** Open Library search returns work-level lists of editions. Never choose an
+ * arbitrary edition; ISBN-10/13 equivalents count as a single identifier. */
+function uniqueIsbn(values: unknown[]): string {
+  const valid = [...new Set(values.map(text).map(validatedCatalogIsbn).filter(Boolean))];
+  return valid.length === 1 ? valid[0] : '';
+}
+
+function hitFromGoogleInfo(raw: unknown): ShelfMetadataHit | null {
+  const info = record(raw);
+  const title = text(info.title);
+  if (!title) return null;
+  const isbn = uniqueIsbn(list(info.industryIdentifiers).map(record)
+    .filter((id) => id.type === 'ISBN_13' || id.type === 'ISBN_10').map((id) => id.identifier));
   return {
-    title: info.title,
-    author: info.authors?.filter(Boolean).join(', ') || 'Unknown Author',
-    pageCount: info.pageCount || 0,
-    thumbnail: info.imageLinks?.thumbnail || '',
-    isbn: (isbn13 || isbn10 || '').replace(/[^0-9Xx]/g, ''),
+    title,
+    author: author(info.authors),
+    pageCount: isbn ? positiveNumber(info.pageCount) : 0,
+    thumbnail: text(record(info.imageLinks).thumbnail),
+    isbn,
     source: 'google_books',
   };
-};
+}
 
-const lookupOpenLibraryByText = async (
-  title: string,
-  author: string,
-  fetchImpl: typeof fetch,
-): Promise<ShelfMetadataHit | null> => {
-  const params = new URLSearchParams({ title, limit: '1' });
-  if (author) params.set('author', author);
-  const response = await fetchImpl(`https://openlibrary.org/search.json?${params.toString()}`);
-  if (!response.ok) return null;
-  const data = await response.json() as {
-    docs?: Array<{
-      title?: string;
-      author_name?: string[];
-      number_of_pages_median?: number;
-      cover_i?: number;
-      isbn?: string[];
-    }>;
-  };
-  const doc = data.docs?.find((entry) => entry.title);
-  if (!doc?.title) return null;
+function hitFromOpenLibraryDoc(raw: unknown): ShelfMetadataHit | null {
+  const doc = record(raw);
+  const title = text(doc.title);
+  if (!title) return null;
+  const isbn = uniqueIsbn(list(doc.isbn));
+  const cover = positiveNumber(doc.cover_i);
   return {
-    title: doc.title,
-    author: doc.author_name?.filter(Boolean).join(', ') || 'Unknown Author',
-    pageCount: doc.number_of_pages_median || 0,
-    thumbnail: doc.cover_i ? `https://covers.openlibrary.org/b/id/${doc.cover_i}-M.jpg` : '',
-    isbn: pickIsbn(doc.isbn),
+    title,
+    author: author(doc.author_name),
+    // Median pages and work covers are not proof of the exact physical edition.
+    pageCount: 0,
+    thumbnail: cover ? `https://covers.openlibrary.org/b/id/${cover}-M.jpg` : '',
+    isbn,
     source: 'open_library',
   };
-};
+}
 
-/**
- * Title/author search for spines that have no barcode.
- * Google Books is preferred when it returns a hit; Open Library covers the miss.
- * Network failures return null so the OCR text can still be reviewed offline.
- */
+/** Bound each provider independently, including response decoding. A slow or
+ * failed provider cannot hold the other provider's results indefinitely. */
+async function fetchCatalog(
+  url: string,
+  fetchImpl: typeof fetch,
+  parse: (data: JsonRecord) => ShelfMetadataHit[],
+): Promise<ShelfMetadataHit[]> {
+  const controller = new AbortController();
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const timeout = new Promise<ShelfMetadataHit[]>((resolve) => {
+    timer = setTimeout(() => { controller.abort(); resolve([]); }, REQUEST_TIMEOUT_MS);
+  });
+  try {
+    return await Promise.race([
+      (async () => {
+        const response = await fetchImpl(url, { signal: controller.signal });
+        if (!response.ok) return [];
+        return parse(record(await response.json())).slice(0, CATALOG_LIMIT);
+      })().catch(() => []),
+      timeout,
+    ]);
+  } finally {
+    if (timer !== undefined) clearTimeout(timer);
+  }
+}
+
+const cleanTitle = (value: string): string => normalizeCatalogText(value) === UNKNOWN_TITLE ? '' : value.trim().slice(0, QUERY_LIMIT);
+const cleanAuthor = (value: string): string => normalizeCatalogText(value) === UNKNOWN_AUTHOR ? '' : value.trim().slice(0, QUERY_LIMIT);
+
+async function fetchShelfCandidates(query: string, fetchImpl: typeof fetch): Promise<ShelfMetadataHit[]> {
+  // Broader bounded queries accommodate imperfect OCR. Selection is controlled
+  // by local title and author verification, never API result order.
+  const clean = query.trim().slice(0, QUERY_LIMIT * 2);
+  if (clean.length < 2) return [];
+  const [google, openLibrary] = await Promise.all([
+    fetchCatalog(
+      `https://www.googleapis.com/books/v1/volumes?q=${encodeURIComponent(clean)}&maxResults=${CATALOG_LIMIT}&printType=books`,
+      fetchImpl,
+      (data) => list(data.items).slice(0, CATALOG_LIMIT).map((item) => hitFromGoogleInfo(record(item).volumeInfo))
+        .filter((hit): hit is ShelfMetadataHit => hit !== null),
+    ),
+    fetchCatalog(
+      `https://openlibrary.org/search.json?${new URLSearchParams({ q: clean, limit: String(CATALOG_LIMIT), fields: 'title,author_name,isbn,cover_i' }).toString()}`,
+      fetchImpl,
+      (data) => list(data.docs).slice(0, CATALOG_LIMIT).map(hitFromOpenLibraryDoc)
+        .filter((hit): hit is ShelfMetadataHit => hit !== null),
+    ),
+  ]);
+  return [...google, ...openLibrary];
+}
+
+/** Title search may enrich a verified work, never invent a photographed ISBN.
+ * Ambiguous, weak and offline reads retain the original OCR/manual fields. */
 export async function lookupShelfByTitleAuthor(
   title: string,
-  author: string,
+  authorName: string,
   fetchImpl: typeof fetch = fetch,
 ): Promise<ShelfMetadataHit | null> {
-  const cleanTitle = title.trim();
-  if (cleanTitle.length < 2 || cleanTitle.toLowerCase() === UNKNOWN_TITLE) return null;
-  const cleanAuthor = author.trim();
-  const authorQuery = cleanAuthor && cleanAuthor.toLowerCase() !== UNKNOWN_AUTHOR ? cleanAuthor : '';
-
-  const [google, openLibrary] = await Promise.all([
-    lookupGoogleByText(cleanTitle, authorQuery, fetchImpl).catch(() => null),
-    lookupOpenLibraryByText(cleanTitle, authorQuery, fetchImpl).catch(() => null),
-  ]);
-  return google ?? openLibrary;
+  const query = { title: cleanTitle(title), author: cleanAuthor(authorName) };
+  if (query.title.length < 2 || !query.author) return null;
+  const candidates = await fetchShelfCandidates(`${query.title} ${query.author}`, fetchImpl);
+  return chooseShelfCatalogWork(rankShelfCatalogMatches(query, candidates));
 }
 
-type GoogleVolumeInfo = {
-  title?: string;
-  authors?: string[];
-  pageCount?: number;
-  imageLinks?: { thumbnail?: string };
-  industryIdentifiers?: Array<{ type?: string; identifier?: string }>;
-};
-
-function hitFromGoogleInfo(info: GoogleVolumeInfo | undefined): ShelfMetadataHit | null {
-  if (!info?.title) return null;
-  const identifiers = info.industryIdentifiers ?? [];
-  const isbn13 = identifiers.find((id) => id.type === 'ISBN_13')?.identifier ?? '';
-  const isbn10 = identifiers.find((id) => id.type === 'ISBN_10')?.identifier ?? '';
-  return {
-    title: info.title,
-    author: info.authors?.filter(Boolean).join(', ') || 'Unknown Author',
-    pageCount: info.pageCount || 0,
-    thumbnail: info.imageLinks?.thumbnail || '',
-    isbn: (isbn13 || isbn10 || '').replace(/[^0-9Xx]/g, ''),
-    source: 'google_books',
-  };
-}
-
-function hitFromOpenLibraryDoc(doc: {
-  title?: string;
-  author_name?: string[];
-  number_of_pages_median?: number;
-  cover_i?: number;
-  isbn?: string[];
-} | undefined): ShelfMetadataHit | null {
-  if (!doc?.title) return null;
-  return {
-    title: doc.title,
-    author: doc.author_name?.filter(Boolean).join(', ') || 'Unknown Author',
-    pageCount: doc.number_of_pages_median || 0,
-    thumbnail: doc.cover_i ? `https://covers.openlibrary.org/b/id/${doc.cover_i}-M.jpg` : '',
-    isbn: pickIsbn(doc.isbn),
-    source: 'open_library',
-  };
-}
-
-/**
- * A few alternate matches for a spine the reader says is wrong.
- * Google Books comes first. Open Library fills in anything Google missed.
- * A network failure returns the other source, or an empty list.
- */
+/** Explicit review search: rank against separately supplied title/author,
+ * retain alternate results including lower-ranked choices, and never write. */
 export async function searchShelfMatches(
   query: string,
   fetchImpl: typeof fetch = fetch,
+  evidence?: ShelfCatalogQuery,
 ): Promise<ShelfMetadataHit[]> {
-  const clean = query.trim();
-  if (clean.length < 2 || clean.toLowerCase() === UNKNOWN_TITLE) return [];
-
-  const [google, openLibrary] = await Promise.all([
-    fetchImpl(`https://www.googleapis.com/books/v1/volumes?q=${encodeURIComponent(clean)}&maxResults=5`)
-      .then(async (response) => {
-        if (!response.ok) return [] as ShelfMetadataHit[];
-        const data = await response.json() as { items?: Array<{ volumeInfo?: GoogleVolumeInfo }> };
-        return (data.items ?? [])
-          .map((item) => hitFromGoogleInfo(item.volumeInfo))
-          .filter((hit): hit is ShelfMetadataHit => hit !== null);
-      })
-      .catch(() => [] as ShelfMetadataHit[]),
-    fetchImpl(`https://openlibrary.org/search.json?${new URLSearchParams({ q: clean, limit: '5' }).toString()}`)
-      .then(async (response) => {
-        if (!response.ok) return [] as ShelfMetadataHit[];
-        const data = await response.json() as {
-          docs?: Array<{
-            title?: string;
-            author_name?: string[];
-            number_of_pages_median?: number;
-            cover_i?: number;
-            isbn?: string[];
-          }>;
-        };
-        return (data.docs ?? [])
-          .map((doc) => hitFromOpenLibraryDoc(doc))
-          .filter((hit): hit is ShelfMetadataHit => hit !== null);
-      })
-      .catch(() => [] as ShelfMetadataHit[]),
-  ]);
-
-  const hits: ShelfMetadataHit[] = [];
-  const seen = new Set<string>();
-  for (const hit of [...google, ...openLibrary]) {
-    const key = (hit.isbn || `${hit.title}|${hit.author}`).toLowerCase();
-    if (seen.has(key)) continue;
-    seen.add(key);
-    hits.push(hit);
-    if (hits.length >= 5) break;
-  }
-  return hits;
+  const clean = evidence
+    ? `${cleanTitle(evidence.title)} ${cleanAuthor(evidence.author)}`.trim()
+    : cleanTitle(query);
+  if (clean.length < 2) return [];
+  const candidates = await fetchShelfCandidates(clean, fetchImpl);
+  const ranked = evidence ? rankShelfCatalogMatches(evidence, candidates) : candidates;
+  return distinctShelfCatalogMatches(ranked);
 }
