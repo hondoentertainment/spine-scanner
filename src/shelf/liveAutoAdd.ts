@@ -165,6 +165,14 @@ export function nextLiveOrientation(track: LiveSpineTrack): SpineOrientation {
   return orientations[(track.ocrAttempts ?? 0) % orientations.length];
 }
 
+/** Try raw images first, then alternate raw and enhanced orientation rounds.
+ * A pending Auto write continues cycling, so a recoverable enhanced read
+ * cannot be stranded by subsequently unsuccessful raw retries. */
+export function shouldEnhanceLiveOcr(track: LiveSpineTrack): boolean {
+  const attempts = track.ocrAttempts ?? 0;
+  return attempts >= 3 && Math.floor(attempts / 3) % 2 === 1;
+}
+
 export interface LiveReviewCandidate extends LiveRecognition {
   trackId: string;
   previewUrl: string;
