@@ -39,6 +39,7 @@ const reviewReasonFor = (
   title: string,
   author: string,
 ): string => {
+  if (!isbn && method === 'text-search') return 'Catalog title and author matched. Scan or choose the edition before assigning an ISBN.';
   if (!isbn) return 'No ISBN detected. Confirm the title and author, or reject this spine.';
   if (title === 'Unknown Title' || author === 'Unknown Author') {
     return 'A likely book was found, but the title or author still needs a look.';
@@ -199,9 +200,12 @@ export async function scanShelfPhoto(image: RgbaImage, deps: ShelfScanDeps): Pro
           fields.author === 'Unknown Author' ? '' : fields.author,
         );
         if (hit) {
-          const hadIsbn = Boolean(fields.isbn);
-          applyHit(hit, fields);
-          if (!hadIsbn && fields.isbn) detectionMethod = 'text-search';
+          // Title/author evidence identifies a work, not a particular physical
+          // edition. Keep ISBN, page count and cover unset until explicit review.
+          if (hit.title) fields.title = hit.title;
+          if (hit.author) fields.author = hit.author;
+          fields.metadataSource = hit.source;
+          detectionMethod = 'text-search';
           confidence = Math.min(0.9, confidence + 0.05);
         }
       } catch {

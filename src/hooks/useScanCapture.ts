@@ -6,9 +6,7 @@ import { pushBooks } from '../lib/syncBooks.ts';
 import { isConnectivityError, type ScanCaptureSource } from '../offline/scanQueueLogic.ts';
 import { photoBlobForQueue } from '../offline/scanQueuePhoto.ts';
 import { queueCapturedScan } from '../offline/scanQueueService.ts';
-import { titleAuthorExists } from '../shelf/liveAutoAdd.ts';
 import { importShelfBooks } from '../shelf/reviewImport.ts';
-import { lookupShelfByTitleAuthor } from '../shelf/shelfLookup.ts';
 import type { ShelfReviewItem } from '../shelf/types.ts';
 import { useAnalyticsStore } from '../store/useAnalyticsStore.ts';
 import { useAuthStore } from '../store/useAuthStore.ts';
@@ -110,15 +108,14 @@ export function useScanCapture(online: boolean) {
       ? normalizeToIsbn13(rawIsbn)
       : '';
 
-    if (validIsbn && isbnExistsInLibrary(validIsbn, current)) {
-      toast('Already in your library. Keep scanning.', 'info');
-      return { status: 'duplicate' };
-    }
-    if (!validIsbn && titleAuthorExists(request.title, request.author, current)) {
-      toast('Already in your library. Keep scanning.', 'info');
-      return { status: 'duplicate' };
-    }
+    // Defense in depth: a title/author-only catalog work must stay in the
+    // review flow even if a caller bypasses the live scheduler.
+    if (!validIsbn) return { status: 'skipped' };
 
+    if (isbnExistsInLibrary(validIsbn, current)) {
+      toast('Already in your library. Keep scanning.', 'info');
+      return { status: 'duplicate' };
+    }
     const createId = () => (
       typeof crypto.randomUUID === 'function' ? crypto.randomUUID() : Math.random().toString(36).substring(2)
     );
@@ -193,75 +190,24 @@ export function useScanCapture(online: boolean) {
       }
     }
 
-    let title = request.title.trim() || 'Unknown Title';
-    let author = request.author.trim() || 'Unknown Author';
-    let isbn = validIsbn;
-    let pageCount = 0;
-    let coverImg = request.previewUrl || '';
-    let metadataSource: BookEntry['metadataSource'] = 'manual';
-
-    if (!isbn && title !== 'Unknown Title' && online && isOnline()) {
-      try {
-        const hit = await lookupShelfByTitleAuthor(title, author === 'Unknown Author' ? '' : author);
-        if (hit) {
-          title = hit.title || title;
-          author = hit.author || author;
-          pageCount = hit.pageCount || 0;
-          if (hit.thumbnail) coverImg = hit.thumbnail;
-          metadataSource = hit.source;
-          const hitIsbn = hit.isbn.replace(/[^0-9Xx]/g, '');
-          if ((hitIsbn.length === 10 || hitIsbn.length === 13) && isValidIsbn(hitIsbn)) {
-            isbn = normalizeToIsbn13(hitIsbn);
-            if (isbnExistsInLibrary(isbn, useBookStore.getState().books)) {
-              toast('Already in your library. Keep scanning.', 'info');
-              return { status: 'duplicate' };
-            }
-          }
-        }
-      } catch {
-        /* Keep the on-device read when lookup is unreachable. */
-      }
-    }
-
-    if (isbn) {
-      return finishAdd({
-        id: createId(),
-        isbn,
-        title,
-        author,
-        pageCount,
-        amazonLink: generateAmazonLink(isbn),
-        coverImg,
-        status: 'to-read',
-        notes: '',
-        dateAdded: new Date().toISOString(),
-        shelfIds: [],
-        needsReview: title === 'Unknown Title' || author === 'Unknown Author',
-        reviewReason: title === 'Unknown Title' || author === 'Unknown Author'
-          ? 'Added from a live spine. Confirm the details.'
-          : '',
-        metadataSource,
-      });
-    }
-
-    if (title === 'Unknown Title') return { status: 'skipped' };
-
-    const id = createId();
+    const title = request.title.trim() || 'Unknown Title';
+    const author = request.author.trim() || 'Unknown Author';
     return finishAdd({
-      id,
-      isbn: `photo-${id}`,
-      isPhotoOnly: true,
+      id: createId(),
+      isbn: validIsbn,
       title,
       author,
-      pageCount,
-      amazonLink: '',
-      coverImg,
+      pageCount: 0,
+      amazonLink: generateAmazonLink(validIsbn),
+      coverImg: request.previewUrl || '',
       status: 'to-read',
       notes: '',
       dateAdded: new Date().toISOString(),
       shelfIds: [],
-      needsReview: true,
-      reviewReason: 'Live spine had no confirmed ISBN. Add details when you can.',
+      needsReview: title === 'Unknown Title' || author === 'Unknown Author',
+      reviewReason: title === 'Unknown Title' || author === 'Unknown Author'
+        ? 'Added from a live spine. Confirm the details.'
+        : '',
       metadataSource: 'manual',
     });
   }, [addBook, batchMode, lookupByIsbn, online, takeLookupMiss, toast, track, user]);

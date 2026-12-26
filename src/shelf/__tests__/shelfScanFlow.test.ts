@@ -89,6 +89,20 @@ describe('shelf scan → review → import', () => {
     expect(detected[0].metadataSource).toBe('manual');
   });
 
+  it('enriches a title-only scan without assigning a catalog ISBN, edition cover, or page count', async () => {
+    const detected = await scanFixture({
+      recognizeText: async () => ({ text: 'Harbr Field Notes\nby Avery North', confidence: 80 }),
+      lookupByQuery: async () => hit('9780306406157', 'Harbor Field Notes', 'Avery North'),
+    });
+    expect(detected[0]).toMatchObject({
+      title: 'Harbor Field Notes', author: 'Avery North', isbn: '', pageCount: 0, coverImg: '',
+      detectionMethod: 'text-search', metadataSource: 'google_books', needsReview: true,
+      reviewReason: expect.stringContaining('choose the edition'),
+    });
+    const imported = shelfItemsToBooks([detected[0]], [], { createId: () => 'selected-work' });
+    expect(imported.books[0]).toMatchObject({ isbn: 'photo-selected-work', isPhotoOnly: true, needsReview: true });
+  });
+
   it('skips an ISBN that is already in the library', () => {
     const existing: BookEntry = {
       id: 'already',
