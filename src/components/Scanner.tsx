@@ -3,7 +3,7 @@ import { Camera, Loader2, Check, ImagePlus, Zap, X, Flashlight, Maximize2, HelpC
 import { isValidIsbn, formatIsbnForDisplay } from '../utils/isbnValidation.ts';
 import { extractIsbnCandidates } from '../utils/ocr.ts';
 import { runBrowserShelfScan } from '../shelf/runBrowserShelfScan.ts';
-import { collectLiveReviewRow, MAX_LIVE_REVIEW_ROWS, type LiveReviewCandidate } from '../shelf/liveAutoAdd.ts';
+import { collectLiveReviewRow, hasUserReviewedLiveCandidate, MAX_LIVE_REVIEW_ROWS, type LiveReviewCandidate } from '../shelf/liveAutoAdd.ts';
 import type { ShelfReviewItem } from '../shelf/types.ts';
 import ShelfScanReview from './ShelfScanReview.tsx';
 import LiveSpineOverlay from './LiveSpineOverlay.tsx';
@@ -306,7 +306,7 @@ const Scanner: React.FC<ScannerProps> = ({
     });
 
     const handleLiveCandidate = useCallback(async (candidate: LiveAutoAddCandidate): Promise<'added' | 'duplicate' | 'skipped'> => {
-        if (!onLiveAutoAdd) return 'skipped';
+        if (!onLiveAutoAdd || hasUserReviewedLiveCandidate(liveReviewRows, candidate)) return 'skipped';
         const result = await onLiveAutoAdd({
             title: candidate.title,
             author: candidate.author,
@@ -322,7 +322,7 @@ const Scanner: React.FC<ScannerProps> = ({
         }
         if (result.status === 'duplicate' || result.status === 'queued') return 'duplicate';
         return 'skipped';
-    }, [onLiveAutoAdd]);
+    }, [onLiveAutoAdd, liveReviewRows]);
 
     const handleLiveReviewCandidate = useCallback((candidate: LiveReviewCandidate) => {
         setLiveReviewRows((rows) => collectLiveReviewRow(rows, candidate));

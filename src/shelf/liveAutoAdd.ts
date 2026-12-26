@@ -65,7 +65,7 @@ export function applyLiveRecognition(
 
 export function isConfidentLiveRead(track: LiveSpineTrack): boolean {
   if (!track.recognitionKey) return false;
-  if (track.isbn && isValidIsbn(track.isbn.replace(/[^0-9Xx]/g, ''))) {
+  if (recognitionKey(track).startsWith('isbn:')) {
     return track.readConfidence >= 0.75;
   }
   if (normalizeLiveTitle(track.title) === UNKNOWN_TITLE || !track.title.trim()) return false;
@@ -85,10 +85,18 @@ export function isReadyToAutoAdd(track: LiveSpineTrack): boolean {
  * Pick the next spine to read. Unread tracks go first, then the one whose last
  * attempt is oldest, so an unreadable spine cannot monopolize OCR.
  */
-export function pickNextLiveOcrTrack(tracks: LiveSpineTrack[]): LiveSpineTrack | undefined {
+export function pickNextLiveOcrTrack(tracks: LiveSpineTrack[], autoAddEnabled = false): LiveSpineTrack | undefined {
   return tracks
-     .filter((track) => track.misses === 0 && track.hits >= 2 && !track.added && !track.skippedDuplicate
-      && !(track.stableReads >= 2 && track.readConfidence >= 0.72 && ((track.ocrAttempts ?? 0) >= 3 || Boolean(track.isbn))))
+    .filter((track) => {
+      if (track.misses > 0 || track.hits < 2 || track.added || track.skippedDuplicate) return false;
+      // Shelf review can rest a settled ISBN. Auto mode must keep trying until
+      // the add is actually resolved (added/duplicate/skipped above), not just
+      // eligible: a transient write failure can leave a confident track pending.
+      if (recognitionKey(track).startsWith('isbn:')) return autoAddEnabled || !isReadyToAutoAdd(track);
+      // Title-only reads never auto-add; keep the existing bounded orientation search.
+      return !(track.stableReads >= LIVE_MIN_STABLE_READS
+        && track.readConfidence >= 0.72 && (track.ocrAttempts ?? 0) >= 3);
+    })
     .sort((a, b) => (
       a.lastOcrAt - b.lastOcrAt
       || a.stableReads - b.stableReads
@@ -171,19 +179,41 @@ export function isReviewableLiveRead(track: LiveSpineTrack): boolean {
     && (Boolean(track.isbn) || /[\p{L}]{2}/u.test(track.title) && normalizeLiveTitle(track.title) !== UNKNOWN_TITLE);
 }
 
+const isUserOwned = (row: ShelfReviewItem): boolean =>
+  !row.liveReview || row.liveReview.userEdited === true;
+
+const matchesLiveIdentity = (row: ShelfReviewItem, key: string): boolean =>
+  Boolean(key) && (recognitionKey(row) === key || row.liveReview?.sourceKey === key);
+
+/** Auto mode must not write around a pending explicit review decision/edit. */
+export function hasUserReviewedLiveCandidate(rows: ShelfReviewItem[], candidate: LiveRecognition & { trackId: string }): boolean {
+  const key = recognitionKey(candidate);
+  return rows.some((row) => isUserOwned(row)
+    && (row.id === candidate.trackId || matchesLiveIdentity(row, key)));
+}
+
 /** Keep the best read for each spine across camera movement. Same catalog
- * identity across separate tracks is one suggestion, not a second copy. */
+ * identity across separate tracks is one suggestion, not a second copy.
+ * User-owned rows take precedence over automatic guesses. */
 export function collectLiveReviewRow(rows: ShelfReviewItem[], candidate: LiveReviewCandidate): ShelfReviewItem[] {
   const key = recognitionKey(candidate);
   if (!key) return rows;
   const id = candidate.trackId;
   const byTrack = rows.findIndex((row) => row.id === id);
-  const byIdentity = rows.findIndex((row) => recognitionKey(row) === key);
+  // Keep the original OCR identity even if a person corrects the title/ISBN.
+  // Prefer a user-owned match when a new track converges on an existing row.
+  const ownedIdentity = rows.findIndex((row) => isUserOwned(row) && matchesLiveIdentity(row, key));
+  const byIdentity = ownedIdentity >= 0 ? ownedIdentity : rows.findIndex((row) => matchesLiveIdentity(row, key));
   const index = byTrack >= 0 ? byTrack : byIdentity;
   const previous = rows[index];
-  const corroborated = candidate.stableReads >= 2 && candidate.confidence >= 0.72;
+  if (previous && isUserOwned(previous)) return rows;
+  const corroborated = candidate.stableReads >= LIVE_MIN_STABLE_READS && candidate.confidence >= 0.72;
   // A later low-quality alternate orientation must not erase a useful read.
   if (previous && previous.confidence > candidate.confidence + 0.05) return rows;
+  if (ownedIdentity >= 0) {
+    // Only discard a conflicting automatic suggestion, never a reviewed row.
+    return byTrack >= 0 ? rows.filter((_, i) => i !== byTrack) : rows;
+  }
   if (index < 0 && rows.length >= MAX_LIVE_REVIEW_ROWS) return rows;
   const next: ShelfReviewItem = {
     id: previous?.id ?? id,
@@ -202,6 +232,7 @@ export function collectLiveReviewRow(rows: ShelfReviewItem[], candidate: LiveRev
       ? 'Repeated live read. Verify the title, author and edition before adding.'
       : 'Unconfirmed live read. Check or edit it, then choose Keep.',
     rawText: candidate.rawText,
+    liveReview: { sourceKey: key },
   };
   if (index < 0) return [...rows, next];
   if (byIdentity >= 0 && byTrack >= 0 && byIdentity !== byTrack) {

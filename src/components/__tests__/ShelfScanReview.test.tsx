@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import ShelfScanReview from '../ShelfScanReview.tsx';
+import { collectLiveReviewRow, type LiveReviewCandidate } from '../../shelf/liveAutoAdd.ts';
 import { shelfItemsToBooks } from '../../shelf/reviewImport.ts';
 import type { ShelfMetadataHit, ShelfReviewItem } from '../../shelf/types.ts';
 import { useBookStore } from '../../store/useBookStore.ts';
@@ -329,6 +330,38 @@ describe('ShelfScanReview import preparation', () => {
     { id: 'fiction', name: 'Fiction', color: '#6366f1' },
     { id: 'living-room', name: 'Living room', color: '#6366f1' },
   ];
+
+  it('protects a selected catalog match and batch assignments from resumed live OCR', async () => {
+    const candidate: LiveReviewCandidate = { trackId: 'live-1', title: 'Kindred', author: 'Octavia Butler', isbn: '',
+      confidence: 0.84, stableReads: 2, previewUrl: 'original-crop', rawText: 'Kindred' };
+    const other = { ...candidate, trackId: 'live-2', title: 'Beloved', author: 'Toni Morrison' };
+    const initial = collectLiveReviewRow(collectLiveReviewRow([], candidate), other);
+    const confirm = vi.fn();
+    const searchMatches = vi.fn().mockResolvedValue([replacement]);
+    function StatefulReview() {
+      const [review, setReview] = useState(initial);
+      return <ShelfScanReview items={review} shelves={shelves} onChange={setReview}
+        onConfirm={confirm} onCancel={vi.fn()} searchMatches={searchMatches} />;
+    }
+    render(<StatefulReview />);
+    fireEvent.click(screen.getByRole('button', { name: 'Edit Kindred' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Find a different match' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Use Parable of the Sower by Octavia E. Butler' }));
+    fireEvent.change(screen.getByLabelText('Add to shelf'), { target: { value: 'fiction' } });
+    fireEvent.change(screen.getByLabelText('Set reading status'), { target: { value: 'read' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Apply to 2 books' }));
+    fireEvent.click(screen.getByTestId('shelf-import-btn'));
+    const reviewed = confirm.mock.calls[0][0] as ShelfReviewItem[];
+    const resumed = collectLiveReviewRow(collectLiveReviewRow(reviewed,
+      { ...candidate, trackId: 'live-3', confidence: 0.98 }), { ...other, confidence: 0.98 });
+    expect(resumed).toHaveLength(2);
+    expect(resumed[0]).toMatchObject({ title: replacement.title, author: replacement.author, isbn: replacement.isbn,
+      pageCount: replacement.pageCount, coverImg: replacement.thumbnail, metadataSource: replacement.source,
+      needsReview: false, status: 'read', shelfIds: ['fiction'], decision: 'accept' });
+    expect(resumed[1]).toMatchObject({ title: 'Beloved', status: 'read', shelfIds: ['fiction'], decision: 'accept' });
+    expect(shelfItemsToBooks(resumed).books[0]).toMatchObject({ pageCount: replacement.pageCount,
+      coverImg: replacement.thumbnail, status: 'read', shelfIds: ['fiction'] });
+  });
 
   it('previews exact duplicates and organizes only the books that will be imported', () => {
     const existing = shelfItemsToBooks([items[0]]).books;

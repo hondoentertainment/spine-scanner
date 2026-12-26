@@ -93,6 +93,79 @@ describe('live auto conversion', () => {
     expect(more.map((row) => row.title)).toEqual(['Kindred', 'Dune']);
   });
 
+  it.each([0.72, 0.73, 0.749])('retries corroborated ISBN reads at %s until auto-add is ready', (confidence) => {
+    const recognition = { title: 'Kindred', author: 'Octavia Butler', isbn: '9780807083697', confidence };
+    const first = applyLiveOcrAttempt(seedTrack(), recognition, 'clockwise', 1);
+    const second = applyLiveOcrAttempt(first, recognition, 'clockwise', 2);
+    expect(second.stableReads).toBe(2);
+    expect(isReadyToAutoAdd(second)).toBe(false);
+    expect(pickNextLiveOcrTrack([second])).toBe(second);
+    const improved = applyLiveOcrAttempt(second, { ...recognition, confidence: 0.75 }, 'clockwise', 3);
+    expect(isReadyToAutoAdd(improved)).toBe(true);
+    expect(pickNextLiveOcrTrack([improved])).toBeUndefined();
+  });
+
+  it('schedules a ready ISBN in Auto mode until the add resolves, but rests it in review mode', () => {
+    const recognition = { title: 'Kindred', author: 'Octavia Butler', isbn: '9780807083697', confidence: 0.8 };
+    const first = applyLiveOcrAttempt(seedTrack(), recognition, 'clockwise', 1);
+    const ready = applyLiveOcrAttempt(first, recognition, 'clockwise', 2);
+    expect(isReadyToAutoAdd(ready)).toBe(true);
+    expect(pickNextLiveOcrTrack([ready], true)).toBe(ready);
+    expect(pickNextLiveOcrTrack([ready], false)).toBeUndefined();
+    expect(pickNextLiveOcrTrack([{ ...ready, added: true }], true)).toBeUndefined();
+    expect(pickNextLiveOcrTrack([{ ...ready, skippedDuplicate: true }], true)).toBeUndefined();
+
+    // A pending retry should not monopolize the OCR queue.
+    const unread = { ...seedTrack(), trackId: 'live-other', lastOcrAt: 0 };
+    expect(pickNextLiveOcrTrack([ready, unread], true)).toBe(unread);
+  });
+
+  it('keeps retrying a borderline ISBN after three attempts, but lets settled title reads rest', () => {
+    const isbn = { title: 'Kindred', author: 'Octavia Butler', isbn: '9780807083697', confidence: 0.73 };
+    const read = { ...isbn, isbn: '' };
+    const retry = (recognition: typeof isbn) => [1, 2, 3].reduce(
+      (track, at) => applyLiveOcrAttempt(track, recognition, 'clockwise', at), seedTrack(),
+    );
+    const isbnTrack = retry(isbn);
+    const titleTrack = retry(read);
+    expect(pickNextLiveOcrTrack([isbnTrack])).toBe(isbnTrack);
+    expect(pickNextLiveOcrTrack([titleTrack])).toBeUndefined();
+    expect(isReadyToAutoAdd(titleTrack)).toBe(false);
+  });
+
+  it('retains a user-corrected match, including cover and organization, across subsequent frames and pans', () => {
+    const candidate = { trackId: 'live-1', title: 'Kmdred', author: 'Octavia Butler', isbn: '',
+      confidence: 0.84, stableReads: 2, previewUrl: 'old-crop', rawText: 'Kmdred' };
+    const [row] = collectLiveReviewRow([], candidate);
+    const edited = {
+      ...row, title: 'Kindred', author: 'Octavia E. Butler', isbn: '9780807083697',
+      pageCount: 264, coverImg: 'verified-cover', status: 'reading' as const, shelfIds: ['fiction'],
+      metadataSource: 'manual' as const, needsReview: false, reviewReason: '',
+      liveReview: { sourceKey: recognitionKey(candidate), userEdited: true },
+    };
+    const rows = [edited];
+    const better = { ...candidate, confidence: 0.99, previewUrl: 'fresh-crop' };
+    expect(collectLiveReviewRow(rows, better)).toEqual(rows);
+    expect(collectLiveReviewRow(rows, { ...better, trackId: 'live-2' })).toEqual(rows);
+    expect(collectLiveReviewRow(rows, { ...better, trackId: 'live-3', title: edited.title,
+      author: edited.author, isbn: edited.isbn })).toEqual(rows);
+  });
+
+  it('preserves an explicit Skip through identity collisions with an automatic suggestion', () => {
+    const candidate = { trackId: 'live-1', title: 'Kindred', author: 'Octavia Butler', isbn: '',
+      confidence: 0.84, stableReads: 1, previewUrl: '', rawText: 'Kindred' };
+    const [row] = collectLiveReviewRow([], candidate);
+    const skipped = { ...row, liveReview: { sourceKey: recognitionKey(candidate), userEdited: true } };
+    const other = { ...candidate, trackId: 'live-2', title: 'Dune', author: 'Frank Herbert' };
+    const rows = collectLiveReviewRow([skipped], other);
+    expect(collectLiveReviewRow(rows, { ...candidate, trackId: 'live-2', stableReads: 2, confidence: 0.98 }))
+      .toEqual([skipped]);
+    const editedOther = { ...rows[1], liveReview: { sourceKey: recognitionKey(other), userEdited: true } };
+    const protectedRows = [skipped, editedOther];
+    expect(collectLiveReviewRow(protectedRows, { ...candidate, trackId: 'live-2', stableReads: 2, confidence: 0.98 }))
+      .toEqual(protectedRows);
+  });
+
   it('does not add the same spine again while it stays in view', () => {
     const guard = new LiveAddGuard();
     const key = recognitionKey({ isbn: '9780807083697', title: 'Kindred', author: 'Octavia Butler' });

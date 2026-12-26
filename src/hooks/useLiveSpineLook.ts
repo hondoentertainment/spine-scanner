@@ -130,7 +130,7 @@ export function useLiveSpineLook({
       if (cancelled || hidden() || pausedRef.current || ocrBusy) return;
       const video = videoRef.current;
       if (!video || video.readyState < 2) return;
-      const candidate = pickNextLiveOcrTrack(tracksRef.current);
+      const candidate = pickNextLiveOcrTrack(tracksRef.current, autoAddEnabled);
       if (!candidate) return;
       const orientation = nextLiveOrientation(candidate);
       const capturedBox = candidate.observedBox ?? candidate.box;
