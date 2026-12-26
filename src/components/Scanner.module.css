@@ -1233,3 +1233,14 @@
     border-radius: 0.75rem;
 }
 .liveReviewPanel p { margin: 0; font-size: 0.85rem; }
+
+.rowCoverage { display: grid; gap: 0.45rem; }
+.rowCoverage label { font-size: 0.8rem; font-weight: 650; }
+.rowCoverage select { width: 100%; padding: 0.5rem; border: 1px solid var(--border-color, rgba(127,127,127,.35)); border-radius: .5rem; background: var(--bg-primary, Canvas); color: inherit; font: inherit; }
+.rowCoverageList { list-style: none; margin: 0; padding: 0; display: grid; gap: 0.4rem; max-height: 9rem; overflow-y: auto; }
+.rowCoverageList li { display: grid; gap: .2rem; padding: .35rem .45rem; border: 1px solid var(--border-color, rgba(127,127,127,.25)); border-radius: .35rem; font-size: .78rem; }
+.rowCoverageList progress { width: 100%; height: .35rem; accent-color: var(--accent-primary, #5677a0); }
+.rowCoverageDim { opacity: .65; }
+.liveSpineBoxDim { opacity: .25; }
+
+.shelfCameraPanel video { object-fit: contain; }

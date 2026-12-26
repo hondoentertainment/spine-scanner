@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { runBrowserShelfScan } from '../runBrowserShelfScan.ts';
+import { runBrowserShelfScan, recognizePhotoVariants } from '../runBrowserShelfScan.ts';
 import type { RgbaImage } from '../types.ts';
 import { shelfRowImage } from './imageFixture.ts';
 
@@ -59,4 +59,20 @@ describe('runBrowserShelfScan', () => {
       fetchSpy.mockRestore();
     }
   });
+  it('retries reverse-facing spines and stops once a strong identifier is found', async () => {
+    const region = { id: 'spine-1-1', x: 0, y: 0, width: 20, height: 100, confidence: 0.9 };
+    const read = vi.fn(async (url: string) => ({ text: url === 'counterclockwise' ? 'Kindred\nby Octavia Butler\n9780807083697' : '', confidence: url === 'counterclockwise' ? 99 : 0 }));
+    const result = await recognizePhotoVariants('first', region, read, orientation => orientation);
+    expect(result.text).toContain('9780807083697');
+    expect(read).toHaveBeenCalledTimes(2);
+  });
+
+  it('marks contradictory print evidence across alternate orientations', async () => {
+    const region = { id: 'spine-1-1', x: 0, y: 0, width: 20, height: 100, confidence: 0.9 };
+    const result = await recognizePhotoVariants('first', region, async url => ({
+      text: url === 'first' ? '9780306406157' : '9780807083697', confidence: url === 'first' ? 20 : 90,
+    }), orientation => orientation);
+    expect(result.conflictingIsbns).toBe(true);
+  });
+
 });

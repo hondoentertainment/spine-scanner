@@ -1,4 +1,5 @@
 import { detectSpineRegions } from './detectSpines.ts';
+import { enhanceLiveOcrPixels, liveOcrCropSize } from './liveOcrEnhancement.ts';
 import type { RgbaImage, SpineRegion } from './types.ts';
 
 /** Keep live analysis small so a phone preview stays responsive. */
@@ -28,6 +29,8 @@ export interface LiveSpineTrack {
   /** Unsmooth current measurement for OCR; smoothing is only for the overlay. */
   observedBox?: LiveBox;
   appearance?: number[];
+  rowIndex?: number;
+  clipped?: boolean;
   ocrAttempts?: number;
   preferredOrientation?: SpineOrientation;
   detectConfidence: number;
@@ -87,12 +90,13 @@ export function mapCoverBox(
   box: LiveBox,
   source: { width: number; height: number },
   display: { width: number; height: number },
+  fit: 'cover' | 'contain' = 'cover',
 ): CoverMappedBox {
   const sourceW = Math.max(1, source.width);
   const sourceH = Math.max(1, source.height);
   const displayW = Math.max(1, display.width);
   const displayH = Math.max(1, display.height);
-  const scale = Math.max(displayW / sourceW, displayH / sourceH);
+  const scale = fit === 'contain' ? Math.min(displayW / sourceW, displayH / sourceH) : Math.max(displayW / sourceW, displayH / sourceH);
   const drawnW = sourceW * scale;
   const drawnH = sourceH * scale;
   const offsetX = (displayW - drawnW) / 2;
@@ -145,10 +149,16 @@ function appearanceOf(image: RgbaImage, region: SpineRegion): number[] {
   return result;
 }
 
-function sameAppearance(a?: number[], b?: number[]): boolean {
-  if (!a || !b || a.length !== b.length) return true;
-  return a.reduce((sum, value, index) => sum + Math.abs(value - b[index]), 0) / a.length < 46;
+function appearanceDistance(a?: number[], b?: number[]): number | null {
+  if (!a || !b || a.length !== b.length || !a.length) return null;
+  return a.reduce((sum, value, index) => sum + Math.abs(value - b[index]), 0) / a.length;
 }
+
+export function sameLiveAppearance(a?: number[], b?: number[]): boolean {
+  const distance = appearanceDistance(a, b);
+  return distance === null || distance < 38;
+}
+
 
 export function detectLiveSpineRegions(image: RgbaImage): LiveDetectedRegion[] {
   return detectSpineRegions(image).map((region) => ({ ...region, appearance: appearanceOf(image, region) }));
@@ -159,6 +169,8 @@ const emptyTrack = (trackId: string, region: LiveDetectedRegion): LiveSpineTrack
   box: { x: region.x, y: region.y, width: region.width, height: region.height },
   observedBox: { x: region.x, y: region.y, width: region.width, height: region.height },
   appearance: region.appearance,
+  rowIndex: region.rowIndex,
+  clipped: region.clipped,
   ocrAttempts: 0,
   detectConfidence: region.confidence,
   hits: 1,
@@ -184,38 +196,70 @@ export function updateLiveTracks(
   nextTrackNumber: { current: number },
 ): LiveSpineTrack[] {
   const unused = new Set(previous.map((_, index) => index));
-  const matched: LiveSpineTrack[] = [];
-
-  for (const detection of detections) {
-    let bestIndex = -1;
-    let bestIou = LIVE_TRACK_IOU;
-    for (const index of unused) {
-      const prior = previous[index];
+  // Score every pair before assigning. Greedy left-to-right matching can
+  // consume a neighbor's identity when several books shift simultaneously.
+  const pairs: { detection: number; prior: number; score: number }[] = [];
+  detections.forEach((detection, detectionIndex) => {
+    previous.forEach((prior, priorIndex) => {
       const iou = boxIoU(prior.observedBox ?? prior.box, detection);
-      if (iou > bestIou && sameAppearance(prior.appearance, detection.appearance)) {
-        bestIou = iou;
-        bestIndex = index;
-      }
-    }
-    if (bestIndex >= 0) {
-      unused.delete(bestIndex);
-      const prior = previous[bestIndex];
-      matched.push({
-        ...prior,
-        box: smoothBox(prior.box, detection),
-        observedBox: { x: detection.x, y: detection.y, width: detection.width, height: detection.height },
-        appearance: detection.appearance,
-        detectConfidence: detection.confidence,
-        hits: prior.hits + 1,
-        misses: 0,
-      });
-    } else {
-      nextTrackNumber.current += 1;
-      matched.push(emptyTrack(`live-${nextTrackNumber.current}`, detection));
+      const appearance = appearanceDistance(prior.appearance, detection.appearance);
+      if (iou <= LIVE_TRACK_IOU || !sameLiveAppearance(prior.appearance, detection.appearance)) return;
+      if (prior.misses > 0 && (iou < 0.55 || appearance === null || appearance > 22)) return;
+      pairs.push({ detection: detectionIndex, prior: priorIndex,
+        score: iou * 0.8 + (appearance === null ? 0.1 : (1 - appearance / 38) * 0.2) - prior.misses * 0.03 });
+    });
+  });
+  pairs.sort((a, b) => b.score - a.score || a.detection - b.detection || a.prior - b.prior);
+  const assigned = new Map<number, number>();
+  // When two equally credible matches compete for a recognized identity,
+  // abstain rather than paint the wrong title onto a different book.
+  const ambiguous = new Set<number>();
+  const byPrior = new Map<number, typeof pairs>();
+  const byDetection = new Map<number, typeof pairs>();
+  for (const pair of pairs) {
+    const p = byPrior.get(pair.prior) ?? [];
+    if (p.length < 2) { p.push(pair); byPrior.set(pair.prior, p); }
+    const d = byDetection.get(pair.detection) ?? [];
+    if (d.length < 2) { d.push(pair); byDetection.set(pair.detection, d); }
+  }
+  for (const [index, best] of byPrior) {
+    if (previous[index].recognitionKey && best.length === 2 && best[0].score - best[1].score < 0.035) ambiguous.add(index);
+  }
+  for (const best of byDetection.values()) {
+    if (best.length === 2 && best[0].score - best[1].score < 0.035
+      && (previous[best[0].prior].recognitionKey || previous[best[1].prior].recognitionKey)) {
+      ambiguous.add(best[0].prior); ambiguous.add(best[1].prior);
     }
   }
+  for (const pair of pairs) {
+    if (ambiguous.has(pair.prior) || assigned.has(pair.detection) || !unused.has(pair.prior)) continue;
+    assigned.set(pair.detection, pair.prior);
+    unused.delete(pair.prior);
+  }
+  const matched = detections.map((detection, index) => {
+    const priorIndex = assigned.get(index);
+    if (priorIndex === undefined) {
+      nextTrackNumber.current += 1;
+      return emptyTrack(`live-${nextTrackNumber.current}`, detection);
+    }
+    const prior = previous[priorIndex];
+    return {
+      ...prior,
+      box: smoothBox(prior.box, detection),
+      observedBox: { x: detection.x, y: detection.y, width: detection.width, height: detection.height },
+      appearance: detection.appearance,
+      rowIndex: detection.rowIndex,
+      clipped: detection.clipped,
+      detectConfidence: detection.confidence,
+      hits: prior.misses ? 1 : prior.hits + 1,
+      // A disappeared spine must earn fresh corroboration before any write.
+      stableReads: prior.misses ? 0 : prior.stableReads,
+      misses: 0,
+    };
+  });
 
   for (const index of unused) {
+    if (ambiguous.has(index)) continue;
     const prior = previous[index];
     const misses = prior.misses + 1;
     if (misses <= LIVE_TRACK_MAX_MISSES) {
@@ -234,7 +278,7 @@ export function readVideoAnalysisFrame(
   const sourceWidth = video.videoWidth;
   const sourceHeight = video.videoHeight;
   if (video.readyState < 2 || sourceWidth < 8 || sourceHeight < 8) return null;
-  const scale = sourceWidth > maxWidth ? maxWidth / sourceWidth : 1;
+  const scale = Math.min(1, maxWidth / sourceWidth, 900 / sourceHeight);
   const width = Math.max(8, Math.round(sourceWidth * scale));
   const height = Math.max(8, Math.round(sourceHeight * scale));
   canvas.width = width;
@@ -261,14 +305,16 @@ export function cropVideoSpineToDataUrl(
   video: HTMLVideoElement,
   region: LiveBox,
   orientation?: SpineOrientation,
+  enhanceForOcr = false,
 ): string {
   const width = Math.max(1, Math.round(region.width));
   const height = Math.max(1, Math.round(region.height));
   const direction = orientation ?? (height > width * 1.15 ? 'clockwise' : 'upright');
   const rotated = direction !== 'upright';
   const canvas = document.createElement('canvas');
-  canvas.width = rotated ? height : width;
-  canvas.height = rotated ? width : height;
+  const draw = enhanceForOcr ? liveOcrCropSize(width, height) : { width, height };
+  canvas.width = rotated ? draw.height : draw.width;
+  canvas.height = rotated ? draw.width : draw.height;
   const ctx = canvas.getContext('2d');
   if (!ctx || typeof ctx.drawImage !== 'function' || typeof canvas.toDataURL !== 'function') {
     return '';
@@ -277,9 +323,20 @@ export function cropVideoSpineToDataUrl(
     if (rotated) {
       ctx.translate(canvas.width / 2, canvas.height / 2);
       ctx.rotate(direction === 'clockwise' ? Math.PI / 2 : -Math.PI / 2);
-      ctx.drawImage(video, region.x, region.y, width, height, -width / 2, -height / 2, width, height);
+      ctx.drawImage(video, region.x, region.y, width, height, -draw.width / 2, -draw.height / 2, draw.width, draw.height);
     } else {
-      ctx.drawImage(video, region.x, region.y, width, height, 0, 0, width, height);
+      ctx.drawImage(video, region.x, region.y, width, height, 0, 0, draw.width, draw.height);
+    }
+    if (enhanceForOcr) {
+      if (typeof ctx.getImageData !== 'function' || typeof ctx.putImageData !== 'function') return '';
+      const pixels = ctx.getImageData(0, 0, canvas.width, canvas.height);
+      const enhanced = enhanceLiveOcrPixels({ width: canvas.width, height: canvas.height, data: pixels.data });
+      if (enhanced) {
+        pixels.data.set(enhanced);
+        ctx.putImageData(pixels, 0, 0);
+      }
+      // Keep enhanced pixels lossless; the original JPEG remains the review preview.
+      return canvas.toDataURL('image/png');
     }
     return canvas.toDataURL('image/jpeg', 0.82);
   } catch {

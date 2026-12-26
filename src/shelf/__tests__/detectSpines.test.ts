@@ -41,6 +41,51 @@ describe('detectSpineRegions', () => {
     expect(detectSpineRegions(image).map((region) => [region.x, region.width])).toEqual([[30, 35], [65, 35]]);
   });
 
+  it('separates many short rows even when wooden uprights run the full image height', () => {
+    const image = solidImage(320, 730, [245, 245, 245]);
+    fillRect(image, 0, 0, 8, 730, [90, 55, 30]);
+    fillRect(image, 312, 0, 8, 730, [90, 55, 30]);
+    for (let row = 0; row < 9; row++) {
+      fillRect(image, 25, 10 + row * 80, 32, 44, [170, 42, 42]);
+      fillRect(image, 62, 10 + row * 80, 28, 44, [36, 72, 168]);
+      fillRect(image, 96, 10 + row * 80, 40, 44, [36, 130, 72]);
+    }
+    const regions = detectSpineRegions(image);
+    expect(regions).toHaveLength(27);
+    expect(new Set(regions.map((region) => region.rowIndex)).size).toBe(9);
+    expect(regions.every((region) => region.x >= 25 && region.x < 150)).toBe(true);
+  });
+
+  it('trims blank headroom above shorter books without trimming the taller neighbor', () => {
+    const image = solidImage(320, 180, [245, 245, 245]);
+    fillRect(image, 20, 15, 50, 145, [55, 70, 120]);
+    fillRect(image, 75, 75, 36, 85, [180, 40, 40]);
+    fillRect(image, 116, 30, 44, 130, [30, 100, 50]);
+    const regions = detectSpineRegions(image);
+    expect(regions).toHaveLength(3);
+    expect(regions.map(({ y, height }) => [y, height])).toEqual([[15, 145], [75, 85], [30, 130]]);
+  });
+
+  it('splits a horizontal stack inside a row with upright books', () => {
+    const image = solidImage(320, 180, [245, 245, 245]);
+    fillRect(image, 14, 20, 30, 140, [55, 70, 120]);
+    fillRect(image, 55, 20, 180, 45, [180, 40, 40]);
+    fillRect(image, 55, 65, 180, 50, [40, 130, 80]);
+    fillRect(image, 55, 115, 180, 45, [75, 45, 195]);
+    const stack = detectSpineRegions(image).filter((region) => region.x === 55);
+    expect(stack.map(({ y, height }) => [y, height])).toEqual([[20, 45], [65, 50], [115, 45]]);
+    expect(stack.every((region) => region.rowIndex === 1)).toBe(true);
+  });
+
+  it('marks clipped spines at camera edges for explicit review', () => {
+    const image = solidImage(240, 160, [245, 245, 245]);
+    fillRect(image, 0, 10, 25, 130, [180, 40, 40]);
+    fillRect(image, 30, 10, 35, 130, [30, 80, 180]);
+    const result = detectSpineRegions(image);
+    expect(result.find((region) => region.x === 0)?.clipped).toBe(true);
+    expect(result.find((region) => region.x === 30)?.clipped).toBe(false);
+  });
+
   it('returns no spines for a blank photo', () => {
     expect(detectSpineRegions(solidImage(200, 80, [250, 250, 250]))).toEqual([]);
   });

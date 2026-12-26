@@ -149,6 +149,51 @@ describe('ShelfScanReview', () => {
     expect(await screen.findByText('Match updated.')).toBeInTheDocument();
   });
 
+  it('ranks the real catalog review action, shows work-level evidence, and waits for explicit selection', async () => {
+    const candidate: LiveReviewCandidate = { trackId: 'live-lookup', title: 'Harbr Field Notes', author: 'Avery North',
+      isbn: '', confidence: 0.70, stableReads: 1, previewUrl: 'raw-crop', rawText: 'Harbr Field Notes' };
+    const initial = collectLiveReviewRow([], candidate);
+    const onConfirm = vi.fn();
+    const fetchImpl = vi.fn(async (url: string) => ({
+      ok: true,
+      json: async () => url.includes('googleapis.com') ? { items: [
+        { volumeInfo: { title: 'Harbor Field Notes', authors: ['Jordan North'] } },
+        { volumeInfo: { title: 'Harbor Field Notes', authors: ['Avery North'],
+          industryIdentifiers: [{ type: 'ISBN_13', identifier: '9780306406157' }] } },
+      ] } : { docs: [{ title: 'Harbor Field Notes', author_name: ['Avery North'], isbn: ['9780306406157', '9780807083697'] }] },
+    }));
+    vi.stubGlobal('fetch', fetchImpl);
+    function StatefulReview() {
+      const [review, setReview] = useState(initial);
+      return <ShelfScanReview items={review} onChange={setReview} onConfirm={onConfirm} onCancel={vi.fn()} />;
+    }
+    try {
+      render(<StatefulReview />);
+      fireEvent.click(screen.getByRole('button', { name: 'Find catalog match for Harbr Field Notes' }));
+      const results = await screen.findByRole('list', { name: 'Other matches for Harbr Field Notes' });
+      const choices = within(results).getAllByRole('button');
+      expect(choices[0]).toHaveAccessibleName('Use Harbor Field Notes by Avery North');
+      expect(choices[0]).toHaveTextContent('Strong match');
+      expect(choices[0]).toHaveTextContent('2 catalogs agree on work');
+      expect(choices[0]).toHaveTextContent('ISBN 9780306406157');
+      expect(choices[1]).toHaveTextContent('Edition not identified');
+      expect(choices[2]).toHaveTextContent('Author unverified');
+      expect(screen.getByLabelText('Title')).toHaveValue('Harbr Field Notes');
+      expect(screen.getByRole('button', { name: 'Skip Harbr Field Notes' })).toHaveAttribute('aria-pressed', 'true');
+      expect(onConfirm).not.toHaveBeenCalled();
+      fireEvent.click(choices[1]);
+      expect(screen.getByLabelText('Title')).toHaveValue('Harbor Field Notes');
+      expect(screen.getByLabelText('ISBN')).toHaveValue('');
+      expect(screen.getByText('Title and author updated. Edition not confirmed.')).toBeInTheDocument();
+      fireEvent.click(screen.getByTestId('shelf-import-btn'));
+      const rows = onConfirm.mock.calls[0][0] as ShelfReviewItem[];
+      expect(rows[0]).toMatchObject({ isbn: '', needsReview: true, previewUrl: 'raw-crop', liveReview: { userEdited: true } });
+      expect(collectLiveReviewRow(rows, { ...candidate, confidence: 0.99 })).toEqual(rows);
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
   it('offers a barcode fallback for a low-confidence match and after edit', () => {
     render(
       <ShelfScanReview items={items} onChange={vi.fn()} onConfirm={vi.fn()} onCancel={vi.fn()} />,

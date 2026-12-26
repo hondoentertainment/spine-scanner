@@ -1,0 +1,10 @@
+{
+  "expected": [
+    { "title": "Harbor Field Notes", "author": "Avery North", "isbn": "9780306406157" },
+    { "title": "Maps of Winter", "author": "Mira Vale", "isbn": "9780807083697" }
+  ],
+  "observed": [
+    { "title": "Harbor Field Notes", "author": "Avery North", "isbn": "9780306406157" },
+    { "title": "Harbor Field Notes", "author": "Avery North", "isbn": "9780306406157" }
+  ]
+}

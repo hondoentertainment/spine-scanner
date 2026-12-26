@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { liveTitleLabel } from '../shelf/liveAutoAdd.ts';
+import { hasExhaustedLiveRead, liveTitleLabel } from '../shelf/liveAutoAdd.ts';
 import { mapCoverBox, type LiveSpineTrack } from '../shelf/liveSpineLook.ts';
 import s from './Scanner.module.css';
 
@@ -7,9 +7,11 @@ interface LiveSpineOverlayProps {
   tracks: LiveSpineTrack[];
   sourceSize: { width: number; height: number } | null;
   panelRef: React.RefObject<HTMLElement | null>;
+  focusedRow?: number | null;
+  fit?: 'cover' | 'contain';
 }
 
-const LiveSpineOverlay: React.FC<LiveSpineOverlayProps> = ({ tracks, sourceSize, panelRef }) => {
+const LiveSpineOverlay: React.FC<LiveSpineOverlayProps> = ({ tracks, sourceSize, panelRef, focusedRow = null, fit = 'cover' }) => {
   const [display, setDisplay] = useState({ width: 0, height: 0 });
 
   useEffect(() => {
@@ -35,14 +37,16 @@ const LiveSpineOverlay: React.FC<LiveSpineOverlayProps> = ({ tracks, sourceSize,
   return (
     <div className={s.liveSpineOverlay} data-testid="live-spine-overlay" aria-hidden="true">
       {tracks.filter((track) => track.misses === 0).map((track) => {
-        const box = mapCoverBox(track.box, sourceSize, display);
+        const box = mapCoverBox(track.box, sourceSize, display, fit);
         const title = liveTitleLabel(track);
         const confident = Boolean(title) && (track.added || track.stableReads >= 2);
+        const exhausted = !title && hasExhaustedLiveRead(track);
+        const dimmed = focusedRow !== null && (track.rowIndex ?? 1) !== focusedRow;
         return (
           <div
             key={track.trackId}
             data-testid={`live-spine-${track.trackId}`}
-            className={`${s.liveSpineBox} ${track.added ? s.liveSpineBoxAdded : ''} ${confident ? s.liveSpineBoxRead : s.liveSpineBoxPending}`}
+            className={`${s.liveSpineBox} ${track.added ? s.liveSpineBoxAdded : ''} ${confident ? s.liveSpineBoxRead : s.liveSpineBoxPending} ${dimmed ? s.liveSpineBoxDim : ''}`}
             style={{
               left: `${box.left}px`,
               top: `${box.top}px`,
@@ -50,7 +54,7 @@ const LiveSpineOverlay: React.FC<LiveSpineOverlayProps> = ({ tracks, sourceSize,
               height: `${box.height}px`,
             }}
           >
-            {title ? <span className={s.liveSpineTitle}>{title}</span> : null}
+            {title || exhausted ? <span className={s.liveSpineTitle}>{title || 'Unreadable'}{track.clipped ? ' · edge' : ''}</span> : null}
           </div>
         );
       })}

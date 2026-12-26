@@ -76,6 +76,31 @@ describe('live spine outlines', () => {
     }
   });
 
+  it('scales the enhanced crop and writes a lossless image without touching the raw preview', () => {
+    const box = { x: 10, y: 20, width: 20, height: 80 };
+    const video = document.createElement('video');
+    const pixels = solidImage(240, 60, [30, 30, 30]);
+    fillRect(pixels, 10, 10, 150, 20, [60, 60, 60]);
+    const drawImage = vi.fn();
+    const putImageData = vi.fn();
+    const getImageData = vi.fn(() => ({ data: pixels.data }));
+    const ctx = { translate: vi.fn(), rotate: vi.fn(), drawImage, getImageData, putImageData } as unknown as CanvasRenderingContext2D;
+    const context = vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(ctx);
+    const data = vi.spyOn(HTMLCanvasElement.prototype, 'toDataURL').mockImplementation((type) => `data:${type};base64,test`);
+    try {
+      expect(cropVideoSpineToDataUrl(video, box, 'clockwise')).toBe('data:image/jpeg;base64,test');
+      expect(getImageData).not.toHaveBeenCalled();
+      expect(cropVideoSpineToDataUrl(video, box, 'clockwise', true)).toBe('data:image/png;base64,test');
+      expect(drawImage).toHaveBeenLastCalledWith(video, 10, 20, 20, 80, -30, -120, 60, 240);
+      expect(getImageData).toHaveBeenCalledWith(0, 0, 240, 60);
+      expect(putImageData).toHaveBeenCalledOnce();
+      expect(pixels.data[0]).toBe(255);
+    } finally {
+      context.mockRestore();
+      data.mockRestore();
+    }
+  });
+
   it('maps a source box onto an object-fit cover preview', () => {
     const mapped = mapCoverBox(
       { x: 10, y: 10, width: 20, height: 20 },
