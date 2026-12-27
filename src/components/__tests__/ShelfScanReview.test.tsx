@@ -56,6 +56,46 @@ const replacement: ShelfMetadataHit = {
 };
 
 describe('ShelfScanReview', () => {
+  it('shows the actual live spine alongside a catalog cover and expands it without committing a decision', () => {
+    const scanned = { ...items[0], previewUrl: 'captured-strip', coverImg: 'catalog-cover', rawText: 'K1ndred\nOctavia Butler' };
+    const onChange = vi.fn();
+    const onConfirm = vi.fn();
+    const onCancel = vi.fn();
+    render(<ShelfScanReview live items={[scanned, items[1]]} onChange={onChange} onConfirm={onConfirm} onCancel={onCancel} />);
+    const book = screen.getByRole('listitem', { name: 'Kindred' });
+    expect(book).toHaveAccessibleDescription('Octavia Butler Kept');
+    expect(screen.getByRole('listitem', { name: 'Unknown Title' })).toHaveAccessibleDescription('Unknown Author Skipped');
+    expect(within(book).getByRole('heading', { name: 'Kindred' })).toBeVisible();
+    expect(within(book).getByRole('img', { name: 'Scanned spine 1, Kindred' })).toHaveAttribute('src', 'captured-strip');
+    const toggle = within(book).getByRole('button', { name: 'Enlarge scanned spine 1, Kindred' });
+    expect(toggle).toHaveAttribute('aria-expanded', 'false');
+    fireEvent.click(toggle);
+    expect(toggle).toHaveAttribute('aria-expanded', 'true');
+    const enlarged = within(book).getByRole('region', { name: 'Enlarged spine 1, Kindred' });
+    expect(within(enlarged).getByRole('img')).toHaveAttribute('src', 'captured-strip');
+    expect(within(book).getByText(/K1ndred/)).toBeVisible();
+    expect(enlarged).toHaveFocus();
+    fireEvent.keyDown(enlarged, { key: 'Escape' });
+    expect(toggle).toHaveFocus();
+    expect(toggle).toHaveAttribute('aria-expanded', 'false');
+    expect(within(book).queryByText(/K1ndred/)).not.toBeInTheDocument();
+    expect(screen.getAllByRole('button', { name: /Enlarge scanned/ })).toHaveLength(1);
+    fireEvent.click(screen.getByRole('button', { name: 'Back to live scan' }));
+    expect(onCancel).toHaveBeenCalledOnce();
+    expect(onChange).not.toHaveBeenCalled();
+    expect(onConfirm).not.toHaveBeenCalled();
+  });
+
+  it('distinguishes a duplicate from a kept live detection and preserves one-tap access to organization', () => {
+    const duplicate = { ...items[0], id: 'repeat', title: 'Kindred, second detection' };
+    render(<ShelfScanReview live items={[items[0], duplicate]} onChange={vi.fn()} onConfirm={vi.fn()} onCancel={vi.fn()} />);
+    expect(screen.getByRole('listitem', { name: duplicate.title })).toHaveAccessibleDescription('Octavia Butler Duplicate');
+    expect(screen.getByRole('button', { name: 'Add 1 new book' })).toBeEnabled();
+    expect(screen.queryByLabelText('Set reading status')).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Set shelf and reading status' }));
+    expect(screen.getByLabelText('Set reading status')).toBeVisible();
+  });
+
   it('keeps, edits, and skips books, then adds only the kept rows', () => {
     const onChange = vi.fn();
     const onConfirm = vi.fn();

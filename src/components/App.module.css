@@ -885,3 +885,29 @@
     margin-bottom: calc(var(--bottom-nav-bar-height) + env(safe-area-inset-bottom, 0px));
   }
 }
+
+.scanShortcuts {
+  display: flex;
+  flex: none;
+  gap: .5rem;
+}
+.scanShortcuts > button {
+  display: inline-flex;
+  justify-content: center;
+  align-items: center;
+  flex: 1 0 auto;
+  width: auto;
+  min-height: 44px;
+  padding: .6rem .8rem;
+  font-size: .86rem;
+  font-weight: 700;
+  gap: .4rem;
+  white-space: nowrap;
+  border-radius: .85rem;
+  cursor: pointer;
+}
+.liveShortcut { background: #ffdc74; color: #141922; border: 1px solid #d4af4c; }
+.scanView:has(:global(#shelf-review-heading)) :is(.scanCapture, .scanBelow, .scanAnother) { display: none; }
+@media (max-width: 360px) {
+  .scanShortcuts > button { padding-inline: .4rem; font-size: .78rem; }
+}

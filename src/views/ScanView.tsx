@@ -1,4 +1,4 @@
-import { lazy, Suspense, useEffect, useMemo } from 'react';
+import { lazy, Suspense, useEffect, useMemo, useState } from 'react';
 import type { RefObject } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { AlertCircle, BookMarked, ChevronRight, Cloud, Layers, Library, Scan, Sparkles } from 'lucide-react';
@@ -63,6 +63,7 @@ export default function ScanView({
   const pendingChanges = useSyncQueue((s) => s.pendingChanges);
   const lastSyncedAt = useSyncQueue((s) => s.lastSyncedAt);
   const insights = useMemo(() => getLibraryInsights(books), [books]);
+  const [shelfRequest, setShelfRequest] = useState(0);
   const batchMode = preferences.batchModeDefault;
   const showScanGuide = location.pathname === '/scan' && !isMvpMode() && books.length === 0;
 
@@ -85,16 +86,22 @@ export default function ScanView({
             onActiveChange={onIsbnActiveChange}
             onSubmit={(isbn, options) => { void onScan(isbn, options); }}
           />
-          <button
-            type="button"
-            onClick={() => updatePreferences({ batchModeDefault: !batchMode })}
-            className={`glass ${styles.batchToggle} ${batchMode ? styles.batchToggleActive : ''}`}
-            aria-pressed={batchMode}
-            title={batchMode ? 'Exit batch mode' : 'Batch add keeps you on the scanner after each add'}
-          >
-            <Layers size={18} />
-            {batchMode ? 'Batch mode on' : 'Batch add'}
-          </button>
+          <div className={styles.scanShortcuts}>
+            <button type="button" className={styles.liveShortcut} disabled={loading}
+              onClick={() => setShelfRequest(request => request + 1)}>
+              <Scan size={18} /> Live shelf
+            </button>
+            <button
+              type="button"
+              onClick={() => updatePreferences({ batchModeDefault: !batchMode })}
+              className={`glass ${styles.batchToggle} ${batchMode ? styles.batchToggleActive : ''}`}
+              aria-pressed={batchMode}
+              title={batchMode ? 'Exit batch mode' : 'Batch add keeps you on the scanner after each add'}
+            >
+              <Layers size={18} />
+              {batchMode ? 'Batch mode on' : 'Batch add'}
+            </button>
+          </div>
         </div>
 
         {recentAdd && (
@@ -120,6 +127,8 @@ export default function ScanView({
 
         <Suspense fallback={<RouteFallback />}>
           <Scanner
+            initialShelf={new URLSearchParams(location.search).get('mode') === 'shelf'}
+            shelfRequest={shelfRequest}
             onScan={onScan}
             onPhotoCapture={onPhotoCapture}
             isScanning={loading}

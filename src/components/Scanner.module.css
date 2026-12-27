@@ -1345,47 +1345,142 @@
 .coverageStrip .rowCoverage { min-width: 0; flex: 1 1 9rem; }
 .coverageStrip .rowCoverage[open] { flex-basis: 100%; }
 .coverageStrip .coverageSummary { min-height: 44px; }
-.coverageHint { display: block; color: #c3d0e2; font-size: .76rem; margin-top: .15rem; }
 .coverageStrip .retryAction { color: #fff; padding: .3rem .5rem; font-size: .78rem; }
 .coverageStrip .coverageBody select { min-height: 44px; font-size: 1rem; min-width: 0; }
 
-/* One status line and one action row. Disclose secondary tools on demand
-   and give open details a scrollable area without overlaying the actions. */
+/* Live shelf. The image occupies the remaining viewport. Keep the real
+   camera crop and the controls in a separate strip outside the video. */
+.compactShelf { --ink: #0b1016; --gold: #ffdc74; --paper: #fffbef; background: var(--ink); color: var(--paper); }
+.compactShelf .cameraPanel { background: #080c11; }
 .compactShelf .controlsPanel {
   display: grid;
-  grid-template-columns: minmax(0, 1.08fr) minmax(0, 1fr);
-  gap: .4rem;
-  max-height: 33dvh;
-  padding: .35rem .5rem .5rem;
+  grid-template-columns: minmax(0, 1.6fr) repeat(3, minmax(0, 1fr));
+  gap: 8px;
+  padding: 8px 12px 10px;
+  background: var(--ink);
+  border-color: #2c333c;
+  overflow: visible;
+  max-height: none;
 }
-.compactShelf .controlsPanel > :not(.captureActions) { grid-column: 1 / -1; }
-.compactShelf .liveReviewPanel { display: contents; }
-.compactShelf .coverageStrip { grid-column: 1 / -1; grid-row: 1; padding: 0 .15rem; }
-.compactShelf .liveReviewSummary { flex-wrap: nowrap; gap: .35rem; }
-.compactShelf .liveReviewSummary p {
-  position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); margin: 0;
+.compactShelf .liveReviewPanel, .compactShelf .liveReviewSummary, .compactShelf .captureActions { display: contents; }
+.compactShelf .liveReviewSummary p { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); margin: 0; }
+.compactShelf :is(.statusLine, .scanHealthCard, .suggestionSection) { display: none; }
+.compactShelf .ocrFallbackBanner { grid-column: 1 / -1; }
+.readout {
+  grid-column: 1 / -1;
+  display: flex;
+  align-items: center;
+  gap: .75rem;
+  min-width: 0;
+  min-height: 60px;
+  padding-inline: 2px;
 }
-.compactShelf .statusLine { display: none; }
-.compactShelf .pauseAction, .compactShelf .reviewAction,
-.compactShelf .toolsAction, .compactShelf .primaryBtn {
-  padding: .35rem .45rem; min-height: 46px; font-size: .8rem;
+.readoutIcon, .clearSelection {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  border-radius: .85rem;
+  background: #212832;
+  color: var(--gold);
 }
-.compactShelf .reviewAction { flex: 1; }
-.compactShelf .toolsAction svg { display: none; }
-.compactShelf .captureActions { gap: .35rem; }
-.compactShelf .captureActions .primaryBtn { flex: 1; }
-.compactShelf .controlsPanel:has(.rowCoverage[open]) { max-height: 50dvh; }
-@media (max-width: 350px) {
-  .compactShelf .ctaIcon { display: none; }
-  .compactShelf .controlsPanel { padding-inline: .35rem; }
+.clearSelection { cursor: pointer; color: var(--paper); border: 1px solid #37414c; border-radius: 50%; }
+.readoutCrop {
+  flex: none;
+  object-fit: contain;
+  width: clamp(80px, 30%, 176px);
+  height: 48px;
+  border-radius: .45rem;
+  background: #1c222b;
+}
+.readoutText { display: grid; gap: 2px; min-width: 0; flex: 1; text-align: left; }
+.readoutText > * { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.readoutLabel { color: var(--gold); font-size: .67rem; font-weight: 750; letter-spacing: .1em; text-transform: uppercase; }
+.readoutText strong { font-size: 1.04rem; letter-spacing: -.02em; line-height: 1.25; }
+.readoutIcon + .readoutText strong { white-space: normal; font-size: .96rem; }
+.readoutDetail { color: #c5ced8; font-size: .81rem; }
+.liveHint {
+  position: absolute; z-index: 15; bottom: .6rem; left: 50%; transform: translateX(-50%);
+  width: max-content; max-width: 95%; padding: .35rem .75rem; border-radius: 2rem;
+  color: var(--paper); background: #0b1016e6; text-align: center;
+  font-size: .78rem; font-weight: 600; pointer-events: none;
+}
+.compactShelf .liveReviewSummary .pauseAction, .compactShelf .toolsAction, .compactShelf .primaryBtn,
+.compactShelf .reviewAction {
+  display: flex; flex-direction: column; align-items: center; justify-content: center;
+  min-width: 0; min-height: 52px; padding: .33rem .2rem; gap: .15rem;
+  border: 1px solid #333d49; border-radius: .9rem;
+  font-size: .71rem; font-weight: 650; line-height: 1.2; color: var(--paper);
+  background: #1b222b !important;
+}
+.compactShelf .primaryBtn::before { display: none; }
+.compactShelf .ctaIcon { background: none; width: 18px; height: 18px; flex-basis: 18px; }
+.compactShelf .ctaIcon svg { width: 18px; height: 18px; }
+.compactShelf .reviewAction {
+  order: -1; grid-row: 2; grid-column: 1; gap: .35rem; flex-direction: row;
+  font-size: .91rem; color: var(--ink); background: var(--gold) !important; border-color: transparent;
+}
+.compactShelf .reviewAction:disabled { background: #333b45 !important; color: #d1d7df; opacity: 1; }
+.reviewCount {
+  display: grid; place-items: center; padding-inline: .25rem;
+  min-width: 1.35rem; min-height: 1.35rem; background: #111821; color: var(--paper);
+  border-radius: 2rem; font-size: .76rem; font-variant-numeric: tabular-nums;
+}
+.compactShelf .pauseAction[aria-pressed="true"], .compactShelf .cameraControlBtn[aria-pressed="true"].cameraControlBtnActive {
+  color: var(--gold); border-color: var(--gold); background: #24241f !important;
+}
+.compactShelf .coverageStrip {
+  position: absolute; z-index: 24; display: flex; gap: .3rem;
+  top: calc(env(safe-area-inset-top, 0px) + 8px); left: calc(env(safe-area-inset-left, 0px) + 8px);
+  width: min(420px, calc(100% - 118px - env(safe-area-inset-left, 0px) - env(safe-area-inset-right, 0px)));
+}
+.compactShelf .coverageStrip .rowCoverage { flex: 0 0 auto; max-width: 100%; gap: 0; }
+.compactShelf .coverageStrip .rowCoverage[open] { flex-basis: 100%; border-radius: 1.25rem; background: #0d141efe; box-shadow: 0 8px 22px #0005; }
+.compactShelf .coverageSummary, .compactShelf .coverageStrip button, .compactShelf .cameraControlBtn {
+  display: flex; align-items: center; gap: .45rem; min-height: 44px;
+  background: #0b1016e8; border: 1px solid #ffffff38; border-radius: 2rem; color: var(--paper);
+}
+.compactShelf .coverageStrip button { padding-inline: .75rem; font-weight: 650; }
+.compactShelf .coverageSummary { padding-inline: .8rem; font-size: .8rem; font-variant-numeric: tabular-nums; }
+.compactShelf .coverageSummary svg:first-child { color: var(--gold); }
+.compactShelf .rowCoverage[open] .coverageSummary svg:last-child { transform: rotate(180deg); }
+.compactShelf .coverageBody {
+  min-width: 0; max-height: 45dvh; overflow-y: auto; padding: .55rem .85rem .85rem;
+  overscroll-behavior: contain;
+}
+.compactShelf .rowCoverageList progress { accent-color: var(--gold); }
+.compactShelf .cameraControls { gap: .4rem; }
+.compactShelf .cameraControlBtn { flex: none; justify-content: center; }
+.compactShelf :is(button, summary, select):focus-visible { outline: 3px solid white; outline-offset: 2px; }
+@media (max-width: 360px) {
+  .compactShelf .controlsPanel { padding: 5px 7px 7px; gap: 6px; }
+  .compactShelf .reviewAction { font-size: .8rem; gap: .2rem; }
+  .readout { gap: .45rem; }
+  .readoutLabel { letter-spacing: .055em; font-size: .64rem; }
 }
 @media (orientation: landscape) and (max-height: 600px) {
-  .compactShelf .controlsPanel, .compactShelf .controlsPanel:has(.rowCoverage[open]) {
-    grid-template-columns: minmax(0, 1fr); align-content: center;
-    align-content: safe center; max-height: none; gap: .6rem; padding: .65rem;
-    flex-basis: clamp(185px, 25vw, 245px);
+  .compactShelf .controlsPanel {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    align-content: center; flex-basis: min(25vw, 245px); gap: 7px; padding: 9px;
   }
-  .compactShelf .captureActions { flex-direction: row; }
+  .compactShelf .reviewAction { grid-column: 1 / -1; min-height: 46px; }
+  .compactShelf .liveReviewSummary .pauseAction { grid-column: 1 / -1; flex-direction: row; gap: .45rem; min-height: 44px; font-size: .85rem; }
+  .compactShelf .coverageStrip { max-width: calc(72vw - 115px); }
+  .readout { flex-direction: column; align-items: stretch; position: relative; gap: 8px; padding: 0; }
+  .readoutText { flex: none; }
+  .readoutCrop { width: 100%; height: 44px; }
+  .readout:has(.clearSelection) .readoutCrop { width: calc(100% - 49px); }
+  .clearSelection { position: absolute; right: 0; top: 0; }
+  .readoutLabel { font-size: .64rem; }
+  .readoutText strong { font-size: .95rem; }
+}
+@media (orientation: landscape) and (max-height: 360px) {
+  .compactShelf .controlsPanel { gap: 5px; padding: 6px; }
+  .readout { gap: 4px; }
+  .readoutIcon { display: none; }
+  .readoutCrop { height: 36px; }
+  .readoutLabel { font-size: .59rem; letter-spacing: .04em; }
 }
 
 .rowTarget {
@@ -1407,4 +1502,119 @@
   outline: 3px double white;
   outline-offset: -4px;
   box-shadow: inset 0 0 0 6px #101737;
+}
+
+/* Numbering follows visible rows, then left to right. The controls are
+   transparent so a reader can check every letter in the camera feed. */
+.shelfCameraPanel .liveSpineBox {
+  border-radius: .25rem; border: 1px dashed #ffffffa8;
+  box-shadow: 0 0 0 1px #0005;
+}
+.shelfCameraPanel .liveSpineBoxRead { border-style: solid; border-color: #fff9; }
+.shelfCameraPanel .liveSpineBox[data-highlight] {
+  z-index: 2; outline: 3px solid #ffdc74; outline-offset: -2px; border-color: transparent !important;
+  box-shadow: 0 0 0 2px #080c11e0, inset 0 0 0 2px #080c11ad;
+}
+.shelfCameraPanel .liveSpineBox[data-highlight="reading"] {
+  z-index: 3; outline-style: dashed;
+}
+.shelfCameraPanel .liveSpineBox[data-selected] { outline: 3px solid white; outline-offset: -2px; }
+.spineNumber {
+  position: absolute; z-index: 1; left: 50%; top: 2px; transform: translateX(-50%);
+  display: inline-flex; justify-content: center; align-items: center; gap: 1px;
+  min-width: 18px; height: 19px; padding: 0 3px;
+  font-size: 11px; font-weight: 750; line-height: 1; font-variant-numeric: tabular-nums;
+  background: #0b1016ee; color: white; border-radius: 5px; box-shadow: 0 1px 3px #0004;
+}
+[data-highlight] > .spineNumber { background: #ffdc74; color: #0b1016; }
+[data-selected] > .spineNumber { background: #fff; color: #0b1016; }
+.shelfCameraPanel .liveSpineTitle {
+  top: auto; bottom: 3px; right: auto; max-width: 100%; height: max-content; max-height: calc(100% - 27px);
+  writing-mode: vertical-rl; transform: rotate(180deg); font-size: .76rem;
+  background: #0b1016e6; border-radius: .3rem; padding: .35rem .15rem;
+}
+.inspectSpine {
+  appearance: none; background: transparent; outline: 0; border: 0; border-radius: .25rem; padding: 0;
+  position: absolute; inset: 0; width: 100%; height: 100%; min-height: 0; min-width: 0;
+  z-index: 1; cursor: pointer; pointer-events: auto; touch-action: manipulation;
+}
+
+/* Keep camera pixels and their hit targets in the exact same rectangle.
+   The top bar becomes a narrow side strip on a rotated phone. */
+.compactShelf .cameraPanel video, .compactShelf .liveSpineOverlay {
+  top: 56px; height: calc(100% - 56px) !important;
+}
+.compactShelf .coverageStrip:not(:has(.rowCoverage[open])):has(button) {
+  flex-wrap: nowrap;
+}
+.compactShelf .coverageStrip:has(button) .rowCoverage { flex-shrink: 1; }
+.compactShelf .coverageStrip:has(button) .coverageSummary { padding-inline: .55rem; gap: .2rem; }
+.compactShelf .coverageStrip:has(button) .coverageSummary svg:first-child { display: none; }
+.compactShelf .coverageStrip button { white-space: nowrap; }
+.compactShelf .rowCoverage[open] + button { background: #161f2b; }
+@media (orientation: portrait) {
+  .readout[data-inspecting] { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 6px; }
+  .readout[data-inspecting] .readoutCrop { grid-column: 1 / -1; width: 100%; height: clamp(56px, 9dvh, 92px); }
+  .readout[data-inspecting] .readoutText strong { white-space: normal; overflow-wrap: anywhere; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
+  .readout[data-inspecting] .readoutIcon { display: none; }
+}
+@media (orientation: landscape) and (max-height: 600px) {
+  .compactShelf .cameraPanel video, .compactShelf .liveSpineOverlay {
+    top: 0; left: 56px; height: 100% !important; width: calc(100% - 56px) !important;
+  }
+  .compactShelf .cameraControls { flex-direction: column-reverse; left: 6px; right: auto; }
+  .compactShelf .coverageStrip, .compactShelf .coverageStrip:not(:has(.rowCoverage[open])):has(button) {
+    left: auto;
+    right: calc(env(safe-area-inset-right, 0px) + 8px);
+    width: calc(min(25vw, 245px) - 16px);
+    max-width: none;
+    justify-content: center;
+  }
+  .compactShelf .coverageStrip .rowCoverage { width: 100%; }
+  .compactShelf .coverageStrip .rowCoverage[open] { position: absolute; right: 0; top: 0; width: min(330px, 75vw); max-width: none; }
+  .compactShelf .coverageStrip button { position: fixed; bottom: calc(8px + env(safe-area-inset-bottom, 0px)); left: calc(4px + env(safe-area-inset-left, 0px)); padding: 2px; width: 48px; white-space: normal; border-radius: .75rem; }
+  .compactShelf .coverageStrip button + button { bottom: calc(58px + env(safe-area-inset-bottom, 0px)); }
+  .compactShelf .coverageSummary { padding-inline: .55rem; gap: .25rem; }
+  .compactShelf .controlsPanel { padding-top: 56px; }
+  .compactShelf .liveHint { left: calc(50% + 28px); bottom: 2px; font-size: .71rem; padding-block: .18rem; }
+}
+@media (orientation: landscape) and (max-height: 600px) and (max-width: 760px) {
+  .compactShelf .coverageSummary { font-size: .72rem; padding-inline: .4rem; }
+  .compactShelf .coverageSummary svg:first-child { display: none; }
+}
+@media (max-width: 360px) {
+  .compactShelf .coverageStrip button { padding-inline: .38rem; font-size: .73rem; }
+  .compactShelf .coverageStrip:has(button) .coverageSummary { font-size: .7rem; }
+}
+
+/* Mode changes and photo fallback remain accessible on short screens. */
+.shelfTools .controlsPanel, .unavailableShelf .controlsPanel {
+  background: #0b1016; border-color: #333d49; gap: 8px; padding: 10px;
+}
+.shelfTools .controlsPanel { display: grid; grid-template-columns: repeat(4, minmax(0,1fr)); }
+.shelfTools .scanModeSelector { grid-column: 1 / -1; }
+.shelfTools :is(.captureActions, .secondaryRow, .liveReviewPanel, .liveReviewSummary) { display: contents; }
+.shelfTools :is(.reviewAction, .liveReviewSummary p, .primaryBtn, .statusLine, .scanHealthCard, .suggestionSection),
+.unavailableShelf :is(.statusLine, .scanHealthCard, .suggestionSection) { display: none; }
+.shelfTools .liveReviewSummary .pauseAction, .shelfTools .secondaryRow button, .shelfTools .toolsAction {
+  display: flex; flex-direction: column; justify-content: center; align-items: center; gap: .22rem;
+  min-height: 54px; border-radius: .8rem; padding: .3rem .1rem; font-size: .74rem; font-weight: 650;
+}
+.shelfTools .liveReviewSummary .pauseAction, .shelfTools .secondaryRow button {
+  background: #1b222b !important; border-color: #333d49; color: #fffbef;
+}
+.shelfTools .secondaryBtnIcon { background: transparent; }
+.shelfTools .toolsAction, .unavailableShelf .primaryBtn, .shelfLayout .scanModeBtn[aria-checked="true"] {
+  color: #0b1016; background: #ffdc74 !important; border-color: transparent; box-shadow: none;
+}
+.shelfLayout .scanModeBtn[aria-checked="true"] .scanModeDesc { color: #202731; }
+.shelfLayout .guideHint { color: #fffbef; }
+.unavailableShelf .cameraUnavailable { display: grid; justify-items: center; gap: 1rem; color: #fffbef; }
+.unavailableShelf .cameraUnavailable svg { color: #ffdc74; }
+.unavailableShelf .fallbackActions { display: grid; grid-template-columns: repeat(2, minmax(0,1fr)); gap: 8px; }
+.unavailableShelf .primaryBtn { grid-column: 1 / -1; }
+.unavailableShelf .fallbackActions .secondaryBtn { min-height: 48px; flex-direction: row; gap: .4rem; }
+@media (orientation: landscape) and (max-height: 600px) {
+  .shelfTools .controlsPanel { grid-template-columns: repeat(2, minmax(0,1fr)); align-content: safe center; }
+  .unavailableShelf .controlsPanel { justify-content: safe center; }
 }

@@ -1,3 +1,4 @@
+import { Check, ScanLine } from 'lucide-react';
 import React, { useEffect, useState } from 'react';
 import { hasExhaustedLiveRead, isReviewableLiveRead, liveTitleLabel } from '../shelf/liveAutoAdd.ts';
 import { mapCoverBox, type LiveSpineTrack } from '../shelf/liveSpineLook.ts';
@@ -10,10 +11,15 @@ interface LiveSpineOverlayProps {
   focusedRow?: number | null;
   fit?: 'cover' | 'contain';
   showLabels?: boolean;
+  numbered?: LiveSpineTrack[];
+  activeId?: string | null;
+  latestId?: string | null;
+  selectedId?: string | null;
+  onInspect?: (track: LiveSpineTrack) => void;
   onFocusRow?: (row: number | null) => void;
 }
 
-const LiveSpineOverlay: React.FC<LiveSpineOverlayProps> = ({ tracks, sourceSize, panelRef, focusedRow = null, fit = 'cover', showLabels = true, onFocusRow }) => {
+const LiveSpineOverlay: React.FC<LiveSpineOverlayProps> = ({ tracks, sourceSize, panelRef, focusedRow = null, fit = 'cover', showLabels = true, numbered, activeId, latestId, selectedId, onInspect, onFocusRow }) => {
   const [display, setDisplay] = useState({ width: 0, height: 0 });
 
   useEffect(() => {
@@ -59,15 +65,25 @@ const LiveSpineOverlay: React.FC<LiveSpineOverlayProps> = ({ tracks, sourceSize,
   return (
     <div className={s.liveSpineOverlay} data-testid="live-spine-overlay">
       {visible.map(({ track, box }) => {
+        const number = numbered ? numbered.indexOf(track) + 1 : 0;
+        const reading = activeId === track.trackId;
+        const selected = selectedId === track.trackId;
+        const latest = latestId === track.trackId;
         const readable = isReviewableLiveRead(track);
         const title = readable ? liveTitleLabel(track) : '';
         const confident = !track.clipped && readable && (track.added || track.stableReads >= 2);
         const exhausted = !readable && hasExhaustedLiveRead(track);
         const dimmed = focusedRow !== null && (track.rowIndex ?? 1) !== focusedRow;
+        const state = reading ? 'reading' : selected ? 'selected' : latest ? 'latest' : undefined;
+        const inspect = onInspect && number && !dimmed && (rows.length <= 1 || focusedRow !== null);
+        const tagWidth = box.width >= 37;
         return (
           <div
             key={track.trackId}
-            aria-hidden="true"
+            data-highlight={state}
+            data-number={number || undefined}
+            data-selected={selected || undefined}
+            aria-hidden={inspect ? undefined : true}
             data-testid={`live-spine-${track.trackId}`}
             className={`${s.liveSpineBox} ${track.clipped ? s.liveSpineBoxClipped : ''} ${exhausted ? s.liveSpineBoxUnreadable : ''} ${track.added ? s.liveSpineBoxAdded : ''} ${confident ? s.liveSpineBoxRead : s.liveSpineBoxPending} ${dimmed ? s.liveSpineBoxDim : ''}`}
             style={{
@@ -77,6 +93,15 @@ const LiveSpineOverlay: React.FC<LiveSpineOverlayProps> = ({ tracks, sourceSize,
               height: `${box.height}px`,
             }}
           >
+            {number > 0 && !dimmed && (box.width >= 19 || state) && (
+              <span className={s.spineNumber} aria-hidden="true">
+                {reading ? <ScanLine size={13} /> : tagWidth && confident ? <Check size={12} strokeWidth={3} /> : null}
+                {number}{tagWidth && (exhausted || track.clipped) ? '?' : ''}
+              </span>
+            )}
+            {inspect ? <button type="button" className={s.inspectSpine}
+              aria-label={`Inspect spine ${number}, ${title || (track.clipped ? 'partial' : exhausted ? 'unreadable' : reading ? 'reading' : 'pending')}`}
+              aria-pressed={selected} onClick={() => onInspect(track)} /> : null}
             {showLabels && (title || exhausted || track.clipped) ? <span className={s.liveSpineTitle}>{title || (exhausted ? 'Unreadable' : 'Partial')}{track.clipped ? ' · edge' : ''}</span> : null}
           </div>
         );
