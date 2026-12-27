@@ -1,649 +1,165 @@
-.wrap {
+.empty, .reviewBanner, .discoverTop,
+.sectionHead, .syncStrip, .streakMain,
+.shortcuts, .yearActions, .goalMeta {
   display: flex;
-  flex-direction: column;
-  gap: 1.25rem;
-  margin-top: 0.5rem;
-  padding-bottom: 0.5rem;
-}
-
-.hero {
-  padding: 1.35rem 1.25rem;
-  background:
-    radial-gradient(circle at 20% 20%, rgba(56, 189, 248, 0.16), transparent 42%),
-    radial-gradient(circle at 80% 60%, rgba(168, 85, 247, 0.2), transparent 40%),
-    var(--glass-bg);
-}
-
-.eyebrow {
-  display: inline-flex;
+  gap: .8rem;
   align-items: center;
-  gap: 0.4rem;
-  font-size: 0.72rem;
-  font-weight: 700;
-  text-transform: uppercase;
-  letter-spacing: 0.14em;
-  color: var(--accent-blue);
-  margin-bottom: 0.5rem;
 }
 
-.title {
-  font-size: clamp(1.75rem, 4vw, 2.35rem);
-  font-weight: 800;
-  letter-spacing: -0.03em;
-  line-height: 1.05;
-  margin: 0 0 0.5rem;
-}
+.empty { gap: clamp(1rem, 4vw, 2.5rem); padding-block: 1rem; }
+.empty p { margin-top: .35rem; }
+.shortcuts { flex-wrap: wrap; gap: 0 .8rem; }
+.shortcuts button { font-size: .86rem; padding-inline: 0; }
 
-.lede {
-  margin: 0 0 1rem;
+.syncStrip, .streakBest, .yearShareHint, .yearShareNote,
+.feedAuthor, .feedMeta, .statLabel, .yearStatLabel,
+.reviewBannerBody span, .discoverBody span, .suggestionAuthor {
+  margin: 0;
   color: var(--text-muted);
-  line-height: 1.5;
-  max-width: 52ch;
+  line-height: 1.4;
+  font-size: .85rem;
 }
 
-.heroActions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.65rem;
-}
-
-.primary,
-.secondary {
-  min-height: 44px;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: 0.5rem;
-  padding: 0.8rem 1.1rem;
-  font-size: 0.92rem;
-  font-weight: 700;
-  border-radius: var(--radius-md);
-  touch-action: manipulation;
-}
-
-.primary {
-  color: white;
-  background: linear-gradient(135deg, var(--accent-blue), var(--primary));
-  border: 1px solid transparent;
-}
-
-.secondary {
-  color: var(--text-main);
-  background: rgba(255, 255, 255, 0.06);
-  border: 1px solid var(--glass-border);
-}
-
-.discover {
+.syncIcon, .sectionHead svg, .streak svg, .reviewBanner svg { color: var(--accent-blue); }
+.streakInfo, .reviewBannerBody, .discoverBody, .feedBody {
   display: flex;
   flex-direction: column;
-  gap: 0.85rem;
-  padding: 0.9rem 1rem;
-  border: 1px solid rgba(168, 85, 247, 0.35);
+  min-width: 0;
+  gap: .18rem;
 }
 
-.discoverTop {
-  display: flex;
+.streakValue { font-weight: 650; }
+.reviewBanner, .discoverTop, .goalMeta { justify-content: space-between; }
+.reviewBannerBody { flex: 1 1 10rem; }
+.reviewBanner {
+  padding: .65rem .8rem;
+  border-inline-start: 3px solid var(--accent-blue);
+  background: var(--surface-solid);
   flex-wrap: wrap;
-  align-items: center;
-  gap: 0.75rem;
 }
 
-.discoverBody {
-  flex: 1 1 180px;
-  display: flex;
-  flex-direction: column;
-  gap: 0.2rem;
-  font-size: 0.85rem;
-  color: var(--text-muted);
-}
+.discoverTop, .yearActions { flex-wrap: wrap; }
+.discoverBody { flex: 1 1 18rem; }
+.sectionHead { gap: .55rem; margin-bottom: .85rem; }
 
-.discoverBody strong {
-  color: var(--text-main);
-  font-size: 0.95rem;
-}
-
-.discoverBtn {
-  min-height: 44px;
-  padding: 0.55rem 1rem;
-  border-radius: var(--radius-md);
-  border: none;
-  font-weight: 700;
-  font-size: 0.85rem;
-  color: white;
-  background: linear-gradient(135deg, var(--accent-blue), var(--primary));
-  cursor: pointer;
-  touch-action: manipulation;
-}
-
-.stats {
+.stats, .yearStatsGrid {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 0.75rem;
-  padding: 1rem;
+  gap: 1rem;
 }
 
-.stat {
+.yearStatsGrid { grid-template-columns: repeat(auto-fit, minmax(min(8rem, 100%), 1fr)); }
+.yearActions { margin-top: .8rem; }
+.yearShareNote { color: var(--accent-blue); }
+.stat, .yearStatTile {
   display: flex;
   flex-direction: column;
-  align-items: center;
-  gap: 0.2rem;
-  text-align: center;
+  border-left: 2px solid var(--glass-border);
+  padding-inline-start: .75rem;
 }
 
-.statValue {
-  font-size: 1.35rem;
-  font-weight: 800;
-  letter-spacing: -0.02em;
+.statValue, .yearStatValue {
+  font: 500 clamp(1.35rem, 5vw, 1.8rem)/1.2 var(--font-display);
+  font-variant-numeric: tabular-nums;
 }
 
-.statLabel {
-  font-size: 0.75rem;
-  font-weight: 600;
-  text-transform: uppercase;
-  letter-spacing: 0.08em;
-  color: var(--text-muted);
-}
-
-.syncStrip {
-  display: flex;
-  align-items: center;
-  gap: 0.5rem;
-  padding: 0.65rem 1rem;
-  font-size: 0.85rem;
-  color: var(--text-muted);
-}
-
-.syncIcon {
-  flex-shrink: 0;
-  color: var(--accent-blue);
-}
-
-.goals {
-  display: flex;
-  flex-direction: column;
-  gap: 0.75rem;
-  padding: 1rem 1.1rem;
-}
-
-.goalRow {
-  display: flex;
-  flex-direction: column;
-  gap: 0.35rem;
-}
-
-.goalMeta {
-  display: flex;
-  justify-content: space-between;
-  font-size: 0.82rem;
-  color: var(--text-muted);
-}
-
-.goalTrack {
-  height: 8px;
-  border-radius: 9999px;
-  background: rgba(148, 163, 184, 0.2);
-  overflow: hidden;
-}
-
-.goalFill {
-  display: block;
-  height: 100%;
-  border-radius: inherit;
-  background: linear-gradient(90deg, var(--accent-blue), var(--accent-purple));
-  transition: width 0.35s ease;
-}
-
-.goalLink {
-  align-self: flex-start;
-  margin: 0;
-  padding: 0.35rem 0;
-  min-height: 44px;
-  display: inline-flex;
-  align-items: center;
-  border: none;
-  background: none;
-  font-size: 0.8rem;
-  font-weight: 600;
-  color: var(--accent-blue);
-  cursor: pointer;
-  text-decoration: underline;
-  touch-action: manipulation;
-}
-
-.yearStats {
-  display: flex;
-  flex-direction: column;
-  gap: 0.85rem;
-  padding: 1rem 1.1rem;
-}
-
-.yearStatsGrid {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 0.6rem;
-}
-
-.yearStatTile {
-  display: flex;
-  flex-direction: column;
-  gap: 0.2rem;
-  padding: 0.65rem 0.75rem;
-  border-radius: var(--radius-md);
-  background: rgba(148, 163, 184, 0.08);
-  border: 1px solid var(--glass-border);
-  min-width: 0;
-}
-
-.yearStatValue {
-  font-size: 1.15rem;
-  font-weight: 800;
-  letter-spacing: -0.02em;
-  line-height: 1.2;
-  overflow-wrap: anywhere;
-}
-
-.yearStatLabel {
-  font-size: 0.72rem;
-  font-weight: 600;
-  text-transform: uppercase;
-  letter-spacing: 0.08em;
-  color: var(--text-muted);
-}
-
-.yearActions {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: 0.35rem;
-}
-
-.yearShare {
-  min-height: 44px;
-  min-width: 44px;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: 0.45rem;
-  padding: 0.55rem 1rem;
-  border-radius: 9999px;
-  border: 1px solid var(--glass-border);
-  background: rgba(56, 189, 248, 0.14);
-  color: var(--text-main);
-  font-size: 0.9rem;
-  font-weight: 700;
-  touch-action: manipulation;
-}
-
-.yearShare:disabled {
-  opacity: 0.65;
-  cursor: progress;
-}
-
-.yearShareHint,
-.yearShareNote {
-  margin: 0;
-  font-size: 0.78rem;
-  line-height: 1.4;
-  color: var(--text-muted);
-}
-
-@media (max-width: 640px) {
-  .yearShare {
-    width: 100%;
-  }
-}
-
-.reviewBanner {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 0.75rem;
-  padding: 0.85rem 1rem;
-  border: 1px solid rgba(56, 189, 248, 0.35);
-}
-
-.reviewBannerBody {
-  flex: 1 1 160px;
-  display: flex;
-  flex-direction: column;
-  gap: 0.2rem;
-  font-size: 0.85rem;
-  color: var(--text-muted);
-}
-
-.reviewBannerBody strong {
-  color: var(--text-main);
-  font-size: 0.92rem;
-}
-
-.reviewBannerBtn {
-  min-height: 40px;
-  padding: 0.5rem 1rem;
-  border-radius: var(--radius-md);
-  border: none;
-  font-weight: 700;
-  font-size: 0.85rem;
-  color: white;
-  background: linear-gradient(135deg, var(--accent-blue), var(--primary));
-  cursor: pointer;
-  touch-action: manipulation;
-}
-
-.suggestionsSection {
-  display: flex;
-  flex-direction: column;
-  gap: 0.85rem;
-}
-
-.suggestionList {
+.feedList, .suggestionList, .storiesRow {
   list-style: none;
-  margin: 0;
   padding: 0;
-  display: flex;
-  flex-direction: column;
-  gap: 0.6rem;
+  margin: 0;
+  gap: .85rem 1.25rem;
 }
 
-.suggestionCard {
+.feedList, .suggestionList { display: grid; }
+.suggestionList { margin-top: .9rem; }
+.feedCard, .suggestionCard, .storyBook {
   width: 100%;
   display: flex;
-  gap: 0.75rem;
-  padding: 0.65rem 0.85rem;
-  text-align: left;
   align-items: center;
-  border-radius: var(--radius-md);
-  cursor: pointer;
-  touch-action: manipulation;
-}
-
-.suggestionCover {
-  width: 2.75rem;
-  height: 4rem;
-  border-radius: 0.4rem;
-  object-fit: cover;
-  flex-shrink: 0;
-}
-
-.suggestionReason {
-  display: block;
-  font-size: 0.68rem;
-  font-weight: 700;
-  text-transform: uppercase;
-  letter-spacing: 0.06em;
-  color: var(--accent-purple);
-  margin-bottom: 0.15rem;
-}
-
-.suggestionTitle {
-  display: block;
-  font-weight: 700;
-  font-size: 0.92rem;
-  line-height: 1.25;
-}
-
-.suggestionAuthor {
-  display: block;
-  font-size: 0.8rem;
-  color: var(--text-muted);
-}
-
-.storiesSection,
-.feedSection {
-  display: flex;
-  flex-direction: column;
-  gap: 0.85rem;
-}
-
-.sectionHead {
-  display: flex;
-  align-items: center;
-  gap: 0.5rem;
-  color: var(--text-muted);
-}
-
-.sectionTitle {
-  margin: 0;
-  font-size: 1rem;
-  font-weight: 700;
+  gap: .9rem;
+  padding: 0;
+  background: transparent;
   color: var(--text-main);
+  text-align: left;
 }
 
+.feedCard, .suggestionCard { min-height: 100%; }
+.feedCover, .suggestionCover, .storyImg {
+  flex: 0 0 auto;
+  width: 4rem;
+  height: 6rem;
+  border-radius: .12rem .35rem .35rem .12rem;
+  object-fit: cover;
+  box-shadow: 0 3px 7px #0002;
+}
+
+.badge, .suggestionReason {
+  display: block;
+  color: var(--accent-blue);
+  font-weight: 650;
+  font-size: .8rem;
+}
+
+.feedTitle, .suggestionTitle, .seriesName {
+  display: block;
+  margin: 0;
+  font: 500 1.25rem/1.2 var(--font-display);
+}
+
+.feedMeta { font-size: .78rem; }
 .storiesRow {
   display: flex;
-  gap: 0.85rem;
+  gap: 1rem;
   overflow-x: auto;
-  padding: 0.25rem 0 0.5rem;
-  margin: 0;
-  list-style: none;
   scroll-snap-type: x proximity;
-  -webkit-overflow-scrolling: touch;
+  padding: .3rem .3rem .6rem;
+  margin-inline: -.3rem;
 }
 
-.storiesRow li {
-  flex: 0 0 auto;
-  scroll-snap-align: start;
-}
-
-.storyRing {
-  flex: 0 0 auto;
-  display: flex;
+.storyBook {
   flex-direction: column;
-  align-items: center;
-  gap: 0.45rem;
-  width: 4.75rem;
-  background: none;
-  border: none;
-  padding: 0;
-  cursor: pointer;
-  color: inherit;
+  align-items: flex-start;
+  width: 5.25rem;
+  gap: .45rem;
   scroll-snap-align: start;
-  touch-action: manipulation;
+  scroll-margin-inline: .3rem;
 }
 
-.storyImgWrap {
-  width: 4.25rem;
-  height: 4.25rem;
-  border-radius: 50%;
-  padding: 3px;
-  background: linear-gradient(135deg, var(--accent-blue), var(--accent-purple));
-  box-shadow: 0 6px 20px rgba(99, 102, 241, 0.35);
-}
-
-.storyImg {
-  width: 100%;
-  height: 100%;
-  border-radius: 50%;
-  object-fit: cover;
-  display: block;
-  border: 2px solid var(--body-bg-color, #0f172a);
-}
-
+.storyImg { width: 100%; height: 7.875rem; }
 .storyCaption {
-  font-size: 0.68rem;
-  font-weight: 600;
-  text-align: center;
-  line-height: 1.2;
-  max-width: 4.75rem;
-  overflow: hidden;
-  text-overflow: ellipsis;
+  font-weight: 550;
+  font-size: .85rem;
+  line-height: 1.35;
   display: -webkit-box;
   -webkit-line-clamp: 2;
   -webkit-box-orient: vertical;
-  color: var(--text-muted);
+  overflow: hidden;
 }
 
-.feedList {
-  list-style: none;
-  margin: 0;
-  padding: 0;
-  display: flex;
-  flex-direction: column;
-  gap: 0.75rem;
+.goalRow { margin-top: .8rem; }
+.goalMeta { font-size: .9rem; }
+.goalTrack {
+  margin-top: .4rem;
+  background: var(--glass-border);
+  border-radius: 1rem;
+  height: .5rem;
+  overflow: hidden;
 }
 
-.feedCard {
-  width: 100%;
-  display: flex;
-  gap: 1rem;
-  padding: 0.85rem 1rem;
-  text-align: left;
-  align-items: stretch;
-  border-radius: var(--radius-lg);
-  cursor: pointer;
-  touch-action: manipulation;
+.goalFill { display: block; height: 100%; background: var(--accent-blue); }
+
+@media (min-width: 660px) {
+  .feedList, .suggestionList { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 
-.feedCover {
-  width: 4.5rem;
-  min-height: 6.5rem;
-  border-radius: 0.6rem;
-  object-fit: cover;
-  flex-shrink: 0;
-  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.35);
+@media (max-width: 420px) {
+  .empty svg { width: 4.5rem; }
+  .shortcuts { justify-content: space-between; gap: 0 .4rem; }
+  .shortcuts button { font-size: .82rem; }
 }
 
-.feedBody {
-  flex: 1;
-  min-width: 0;
-  display: flex;
-  flex-direction: column;
-  gap: 0.25rem;
-}
-
-.badge {
-  align-self: flex-start;
-  font-size: 0.65rem;
-  font-weight: 700;
-  text-transform: uppercase;
-  letter-spacing: 0.06em;
-  padding: 0.2rem 0.5rem;
-  border-radius: 9999px;
-}
-
-.badge_to_read {
-  background: rgba(56, 189, 248, 0.15);
-  color: var(--accent-blue);
-}
-
-.badge_reading {
-  background: rgba(168, 85, 247, 0.18);
-  color: var(--accent-purple);
-}
-
-.badge_read {
-  background: rgba(34, 197, 94, 0.15);
-  color: #22c55e;
-}
-
-.badge_dnf {
-  background: rgba(239, 68, 68, 0.12);
-  color: #ef4444;
-}
-
-.feedTitle {
-  margin: 0;
-  font-size: 1.05rem;
-  font-weight: 700;
-  line-height: 1.25;
-}
-
-.feedAuthor {
-  margin: 0;
-  font-size: 0.88rem;
-  color: var(--text-muted);
-}
-
-.feedMeta {
-  margin: 0.15rem 0 0;
-  font-size: 0.78rem;
-  color: var(--text-muted);
-}
-
-.empty {
-  padding: 1.35rem 1.15rem 1.2rem;
-  text-align: center;
-  display: flex;
-  flex-direction: column;
-  gap: 0.85rem;
-  align-items: center;
-}
-
-.empty .lede {
-  margin-bottom: 0.15rem;
-}
-
-.emptyActions {
-  display: flex;
-  flex-direction: column;
-  gap: 0.6rem;
-  width: min(100%, 22rem);
-}
-
-.emptyActions .primary,
-.emptyActions .secondary {
-  width: 100%;
-}
-
-/* ── Reading streak card ─────────────────────────────────────────── */
-.streak {
-  padding: 0.9rem 1.1rem;
-}
-
-.streakMain {
-  display: flex;
-  align-items: center;
-  gap: 0.75rem;
-}
-
-.streakEmoji {
-  font-size: 1.75rem;
-  line-height: 1;
-  flex-shrink: 0;
-}
-
-.streakInfo {
-  display: flex;
-  flex-direction: column;
-  gap: 0.15rem;
-}
-
-.streakValue {
-  font-size: 1.05rem;
-  font-weight: 800;
-  letter-spacing: -0.01em;
-  color: var(--text-main);
-}
-
-.streakBest {
-  font-size: 0.78rem;
-  color: var(--text-muted);
-}
-
-/* ── Series completion card ──────────────────────────────────────── */
-.seriesCard {
-  display: flex;
-  flex-direction: column;
-  gap: 0.65rem;
-  padding: 1rem 1.1rem;
-}
-
-.seriesHeading {
-  font-size: 0.72rem;
-  font-weight: 700;
-  text-transform: uppercase;
-  letter-spacing: 0.12em;
-  color: var(--text-muted);
-}
-
-.seriesName {
-  font-size: 1rem;
-  font-weight: 700;
-  color: var(--text-main);
-  line-height: 1.25;
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .storyImgWrap {
-    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.2);
-  }
+@media (hover: hover) {
+  .feedCard:hover .feedTitle,
+  .suggestionCard:hover .suggestionTitle,
+  .storyBook:hover .storyCaption { text-decoration: underline; text-underline-offset: .16em; }
 }

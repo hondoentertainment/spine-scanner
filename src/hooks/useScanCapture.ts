@@ -231,7 +231,8 @@ export function useScanCapture(online: boolean) {
   useEffect(() => {
     const prevPath = prevPathRef.current;
     prevPathRef.current = location.pathname;
-    if (prevPath === '/scan' && location.pathname !== '/scan' && batchBooksAddedRef.current > 0) {
+    const scanning = (path: string) => path === '/' || path === '/scan';
+    if (scanning(prevPath) && !scanning(location.pathname) && batchBooksAddedRef.current > 0) {
       toast(batchSummaryMessage(batchBooksAddedRef.current), 'success', 5000);
       batchBooksAddedRef.current = 0;
     }

@@ -1,6 +1,6 @@
 import { useEffect, useState, type KeyboardEvent } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { BookmarkPlus, RefreshCw, ScanLine, Sparkles } from 'lucide-react';
+import { BookmarkPlus, RefreshCw, ScanLine, Library } from 'lucide-react';
 import { useBookStore } from '../store/useBookStore.ts';
 import { useOnlineStatus } from '../hooks/useOnlineStatus.ts';
 import BookCover from './BookCover.tsx';
@@ -9,6 +9,7 @@ import { countsTowardShelf, isAlreadyInLibrary, matchesReaderLanguage } from '..
 import { useWantStore } from '../store/useWantStore.ts';
 import type { BookRecommendation, RecommendationResult } from '../recommendations/types.ts';
 import { useToast } from './Toast.tsx';
+import layout from './ReadingLayout.module.css';
 import s from './RecommendationsView.module.css';
 
 const sourceLabel: Record<BookRecommendation['source'], string> = {
@@ -133,26 +134,22 @@ export default function RecommendationsView() {
   };
 
   return (
-    <div className={s.wrap}>
-      <header className={`glass ${s.hero}`}>
-        <span className={s.eyebrow}>
-          <Sparkles size={14} aria-hidden />
-          For your shelves
-        </span>
-        <h1 className={s.title}>Recommended for your shelves</h1>
-        <p className={s.lede}>
-          Books you don&apos;t own yet. Each one explains itself from the authors, shelves, and loans already in your library.
+    <div className={layout.page}>
+      <header className={layout.header}>
+        <h1 className={layout.title}>Recommended for your shelves</h1>
+        <p className={layout.lede}>
+          Books to explore based on your favorite authors, shelves and loans.
         </p>
-        <div className={s.heroActions}>
-          <button type="button" className={`glass ${s.secondary}`} onClick={() => navigate('/library')}>
+        <div className={layout.actions}>
+          <button type="button" className={layout.secondary} onClick={() => navigate('/library')}>
             Back to library
           </button>
-          <button type="button" className={`glass ${s.secondary}`} onClick={() => navigate('/want')}>
+          <button type="button" className={layout.secondary} onClick={() => navigate('/want')}>
             Want to read list
           </button>
           <button
             type="button"
-            className={`glass ${s.secondary}`}
+            className={layout.secondary}
             onClick={() => setRefreshToken((value) => value + 1)}
             disabled={loading || shelfBooks.length === 0}
           >
@@ -165,7 +162,7 @@ export default function RecommendationsView() {
       <p className={s.live} role="status" aria-live="polite">{announcement}</p>
 
       {result?.notice && !suggestionState && (
-        <p className={`glass ${s.notice}`} role="status">{result.notice}</p>
+        <p className={s.notice} role="status">{result.notice}</p>
       )}
 
       {loading && visible.length === 0 && (
@@ -177,21 +174,26 @@ export default function RecommendationsView() {
       )}
 
       {suggestionState === 'empty' && (
-        <div className={`glass ${s.empty}`} data-testid="recommendations-state" data-state="empty">
-          <h2 className={s.emptyTitle}>Nothing to suggest yet</h2>
+        <div className={s.empty} data-testid="recommendations-state" data-state="empty">
+          <h2 className={layout.heading}>Nothing to suggest yet</h2>
           <p>Add a few books first. Recommendations come from the titles, shelves, and loans you already have.</p>
-          <button type="button" className={s.primary} onClick={() => navigate('/scan')}>
-            <ScanLine size={18} aria-hidden />
-            Add books
-          </button>
+          <div className={layout.actions}>
+            <button type="button" className={layout.primary} onClick={() => navigate('/scan?mode=shelf', { state: { returnOnShelfExit: true } })}>
+              <Library size={18} aria-hidden /> Live shelf
+            </button>
+            <button type="button" className={layout.secondary} onClick={() => navigate('/scan')}>
+              <ScanLine size={18} aria-hidden />
+              Add books
+            </button>
+          </div>
         </div>
       )}
 
       {suggestionState === 'offline' && (
-        <div className={`glass ${s.empty}`} data-testid="recommendations-state" data-state="offline">
-          <h2 className={s.emptyTitle}>You&apos;re offline</h2>
+        <div className={s.empty} data-testid="recommendations-state" data-state="offline">
+          <h2 className={layout.heading}>You&apos;re offline</h2>
           <p>Recommendations need a connection. Your library stays on this device.</p>
-          <button type="button" className={s.primary} onClick={retry} disabled={loading}>
+          <button type="button" className={layout.primary} onClick={retry} disabled={loading}>
             <RefreshCw size={18} aria-hidden />
             Try again
           </button>
@@ -199,10 +201,10 @@ export default function RecommendationsView() {
       )}
 
       {suggestionState === 'error' && (
-        <div className={`glass ${s.empty}`} data-testid="recommendations-state" data-state="error">
-          <h2 className={s.emptyTitle}>Couldn&apos;t load suggestions</h2>
+        <div className={s.empty} data-testid="recommendations-state" data-state="error">
+          <h2 className={layout.heading}>Couldn&apos;t load suggestions</h2>
           <p>Something went wrong. Your library is unchanged.</p>
-          <button type="button" className={s.primary} onClick={retry} disabled={loading}>
+          <button type="button" className={layout.primary} onClick={retry} disabled={loading}>
             <RefreshCw size={18} aria-hidden />
             Try again
           </button>
@@ -210,28 +212,33 @@ export default function RecommendationsView() {
       )}
 
       {suggestionState === 'nothing-new' && (
-        <div className={`glass ${s.empty}`} data-testid="recommendations-state" data-state="nothing-new">
-          <h2 className={s.emptyTitle}>Nothing new yet</h2>
+        <div className={s.empty} data-testid="recommendations-state" data-state="nothing-new">
+          <h2 className={layout.heading}>Nothing new yet</h2>
           <p>Nothing new to suggest from this shelf yet. Add a few more books or name a shelf, then try again.</p>
-          <button type="button" className={s.primary} onClick={() => navigate('/scan')}>
-            <ScanLine size={18} aria-hidden />
-            Add a book
-          </button>
+          <div className={layout.actions}>
+            <button type="button" className={layout.primary} onClick={() => navigate('/scan?mode=shelf', { state: { returnOnShelfExit: true } })}>
+              <Library size={18} aria-hidden /> Live shelf
+            </button>
+            <button type="button" className={layout.secondary} onClick={() => navigate('/scan')}>
+              <ScanLine size={18} aria-hidden />
+              Add a book
+            </button>
+          </div>
         </div>
       )}
 
       {suggestionState === 'already-owned' && (
-        <div className={`glass ${s.empty}`} data-testid="recommendations-state" data-state="already-owned">
-          <h2 className={s.emptyTitle}>Already on your shelf</h2>
+        <div className={s.empty} data-testid="recommendations-state" data-state="already-owned">
+          <h2 className={layout.heading}>Already on your shelf</h2>
           <p>Saved suggestions are hidden once they are already on your shelf.</p>
-          <button type="button" className={s.primary} onClick={() => navigate('/library')}>
+          <button type="button" className={layout.primary} onClick={() => navigate('/library')}>
             Back to library
           </button>
         </div>
       )}
 
       {visible.length > 0 && shelfBooks.length < 3 && (
-        <p className={`glass ${s.notice}`} data-testid="recommendations-small-shelf">
+        <p className={s.notice} data-testid="recommendations-small-shelf">
           Your shelf is still small. Add a few more books, or group them on a shelf, and these picks get more specific.
         </p>
       )}
@@ -247,7 +254,7 @@ export default function RecommendationsView() {
             const reasonId = `rec-reason-${index}`;
             const titleId = `rec-title-${index}`;
             return (
-              <li key={recommendation.id} className={`glass ${s.card}`}>
+              <li key={recommendation.id} className={s.card}>
                 <article className={s.book} aria-labelledby={titleId} aria-describedby={reasonId}>
                   <BookCover
                     coverImg={recommendation.coverImg}
@@ -267,7 +274,7 @@ export default function RecommendationsView() {
                   <div className={s.actions}>
                     <button
                       type="button"
-                      className={s.primary}
+                      className={layout.primary}
                       data-rec-action=""
                       onClick={() => addToWishlist(recommendation)}
                       aria-describedby={reasonId}

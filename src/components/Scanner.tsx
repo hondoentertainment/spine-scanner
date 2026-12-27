@@ -1,4 +1,4 @@
-import React, { useRef, useState, useCallback, useEffect } from 'react';
+import React, { useRef, useState, useCallback, useEffect, useEffectEvent } from 'react';
 import { Camera, CameraOff, ChevronDown, Pause, Play, SlidersHorizontal, Loader2, Check, ImagePlus, Zap, X, Flashlight, Maximize2, Minimize2, HelpCircle, Settings, SwitchCamera, ZoomIn, ZoomOut, Layers } from 'lucide-react';
 import { isValidIsbn, formatIsbnForDisplay } from '../utils/isbnValidation.ts';
 import { extractIsbnCandidates } from '../utils/ocr.ts';
@@ -78,8 +78,12 @@ const getScanResultSummary = (meta: ScanResultMeta): { title: string; detail: st
 };
 
 interface ScannerProps {
+    initialMode?: ScanMode;
     initialShelf?: boolean;
     shelfRequest?: number;
+    shelfFile?: File | null;
+    onShelfFileHandled?: () => void;
+    onExitShelf?: () => void;
     onScan: (isbn: string, options?: { allowReview?: boolean; source?: 'scan' | 'manual' | 'ocr' | 'barcode' | 'suggestion' | 'photo'; imageDataUrl?: string }) => Promise<'queued' | 'full' | void> | 'queued' | 'full' | void;
     onPhotoCapture?: (imageDataUrl: string) => void;
     isScanning: boolean;
@@ -146,8 +150,12 @@ const SCAN_GUIDANCE: Record<ScanMode, { title: string; pointAt: string; next: st
 
 const Scanner: React.FC<ScannerProps> = ({
     onScan,
+    initialMode,
     initialShelf = false,
     shelfRequest = 0,
+    shelfFile = null,
+    onShelfFileHandled,
+    onExitShelf,
     onPhotoCapture,
     isScanning,
     batchMode: batchModeProp = false,
@@ -162,9 +170,10 @@ const Scanner: React.FC<ScannerProps> = ({
 }) => {
     const videoRef = useRef<HTMLVideoElement>(null);
     const canvasRef = useRef<HTMLCanvasElement>(null);
+    const requestedMode = initialMode ?? (initialShelf ? 'shelf' : 'auto');
 
     const [processing, setProcessing] = useState(false);
-    const [status, setStatus] = useState(SCAN_GUIDANCE[initialShelf ? 'shelf' : 'auto'].ready);
+    const [status, setStatus] = useState(SCAN_GUIDANCE[requestedMode].ready);
     const [isbnSuggestions, setIsbnSuggestions] = useState<string[]>([]);
     const [repairedMap, setRepairedMap] = useState<Record<string, string>>({});
     const [debugLogs, setDebugLogs] = useState<string[]>([]);
@@ -187,7 +196,7 @@ const Scanner: React.FC<ScannerProps> = ({
     const [facingMode, setFacingMode] = useState<'environment' | 'user'>('environment');
     const [zoomLevel, setZoomLevel] = useState(1);
     const [zoomRange, setZoomRange] = useState<{ min: number; max: number; step: number } | null>(null);
-    const [scanMode, setScanMode] = useState<ScanMode>(initialShelf ? 'shelf' : 'auto');
+    const [scanMode, setScanMode] = useState<ScanMode>(requestedMode);
     const [submitting, setSubmitting] = useState(false);
     const [lastScanMeta, setLastScanMeta] = useState<ScanResultMeta | null>(null);
     const [ocrElapsedSec, setOcrElapsedSec] = useState(0);
@@ -198,13 +207,21 @@ const Scanner: React.FC<ScannerProps> = ({
     const [focusedRow, setFocusedRow] = useState<number | null>(null);
     const [focusedTrackIds, setFocusedTrackIds] = useState<string[]>([]);
     const [liveHeld, setLiveHeld] = useState(false);
-    const [expandedScanner, setExpandedScanner] = useState(initialShelf);
+    const [expandedScanner, setExpandedScanner] = useState(requestedMode === 'shelf');
     const [selection, setSelection] = useState<{ id: string; crop: string } | null>(null);
     const [showScanningTools, setShowScanningTools] = useState(false);
     const [showSpineLabels, setShowSpineLabels] = useState(false);
     const reviewingLive = useRef(false);
     const liveRejections = useRef(new LiveReviewRejections());
     const [liveAdds, setLiveAdds] = useState<Array<{ id: string; title: string }>>([]);
+    const [handledFile, setHandledFile] = useState<File | null>(null);
+    const pendingFile = shelfFile && shelfFile !== handledFile ? shelfFile : null;
+    const [uploadingFile, setUploadingFile] = useState(false);
+    const readingPhoto = Boolean(pendingFile || uploadingFile);
+    // A launcher-provided gallery photo is a camera-free flow all the way
+    // back to the launcher, including a failed read or dismissed review.
+    const photoOnly = Boolean(shelfFile && onExitShelf);
+    const photoReview = useRef(false);
     const previewActive = shelfItems === null;
     const immersive = expandedScanner && previewActive;
     const {
@@ -213,7 +230,7 @@ const Scanner: React.FC<ScannerProps> = ({
         rawError: cameraErrorDetail,
         stream: cameraStream,
         retry: retryCamera,
-    } = useCameraStream(videoRef, facingMode, previewActive);
+    } = useCameraStream(videoRef, facingMode, previewActive && !readingPhoto && !photoOnly);
 
     const abortControllerRef = useRef<AbortController | null>(null);
     useEffect(() => {
@@ -248,6 +265,8 @@ const Scanner: React.FC<ScannerProps> = ({
     const unavailableShelf = immersive && shelfMode && Boolean(cameraError) && !processing;
     const liveLookEnabled = (autoScan || shelfMode) && previewActive;
     const liveBarcodeEnabled = scanMode !== 'ocr' && scanMode !== 'shelf';
+    const batchFull = liveReviewRows.length >= MAX_LIVE_REVIEW_ROWS;
+    const holdShelfFrame = shelfMode && (liveHeld || batchFull);
 
     const chooseMode = useCallback((mode: ScanMode) => {
         setScanMode(mode);
@@ -260,6 +279,7 @@ const Scanner: React.FC<ScannerProps> = ({
         setStatus(SCAN_GUIDANCE[mode].ready);
     }, []);
 
+    useEffect(() => { chooseMode(requestedMode); }, [chooseMode, requestedMode]);
     useEffect(() => {
         if (shelfRequest) chooseMode('shelf');
     }, [chooseMode, shelfRequest]);
@@ -268,12 +288,22 @@ const Scanner: React.FC<ScannerProps> = ({
     // while the reader inspects a book. The stream stays connected.
     useEffect(() => {
         const video = videoRef.current;
-        if (!shelfMode || !liveHeld || !previewActive || !cameraReady || !video || video.paused) return;
-        video.pause();
+        if (!holdShelfFrame || !previewActive || !cameraReady || !video) return;
+        const stream = video.srcObject;
+        const freeze = () => { if (!video.paused) video.pause(); };
+        freeze();
+        video.addEventListener('play', freeze);
         return () => {
-            if (video.isConnected && video.srcObject) void video.play().catch(() => retryCamera());
+            video.removeEventListener('play', freeze);
+            // iOS may have paused the preview before the reader tapped Pause.
+            // Resume that same attached stream even if we didn't pause it.
+            if (!stream || !video.isConnected || video.srcObject !== stream) return;
+            const recover = () => {
+                if (video.isConnected && video.srcObject === stream) retryCamera();
+            };
+            try { void video.play()?.catch(recover); } catch { recover(); }
         };
-    }, [liveHeld, previewActive, shelfMode, cameraReady, retryCamera]);
+    }, [holdShelfFrame, previewActive, cameraReady, cameraStream, retryCamera]);
 
     const submitScan = useCallback(async (
         isbn: string,
@@ -388,7 +418,7 @@ const Scanner: React.FC<ScannerProps> = ({
         cameraReady,
         cameraError,
         videoRef,
-        paused: processing || isScanning || liveScanPaused || liveHeld || submitting || liveReviewRows.length >= MAX_LIVE_REVIEW_ROWS,
+        paused: processing || isScanning || liveScanPaused || liveHeld || submitting || batchFull,
         focusedRow: shelfMode ? focusedRow : null,
         focusedTrackIds: shelfMode ? focusedTrackIds : undefined,
         runOcr,
@@ -410,11 +440,14 @@ const Scanner: React.FC<ScannerProps> = ({
         && (track.stableReads < 2 || track.readConfidence < 0.72));
     const numbered = shelfMode ? liveTracks.filter(track => !track.misses && track.hits >= 2)
         .sort((a, b) => (a.rowIndex ?? 1) - (b.rowIndex ?? 1) || a.box.x - b.box.x) : [];
-    const selected = selection && numbered.some(track => track.trackId === selection.id
-        && (activeRowFocus === null || (track.rowIndex ?? 1) === activeRowFocus)) ? selection : null;
+    // Keep a pinned crop for the tracker's brief missed-frame window. Never
+    // reuse its old number, which may now identify a different visible book.
+    const pinned = selection && liveTracks.find(track => track.trackId === selection.id
+        && (track.misses || activeRowFocus === null || (track.rowIndex ?? 1) === activeRowFocus));
+    const selected = selection && pinned ? { ...selection, retained: pinned } : null;
     useEffect(() => {
-        if (selection && (!selected || !compactShelf)) setSelection(null);
-    }, [selection, selected, compactShelf]);
+        if (selection && (!pinned || !compactShelf)) setSelection(null);
+    }, [selection, pinned, compactShelf]);
     const inspectSpine = (track: LiveSpineTrack) => {
         if (selected?.id === track.trackId) { setSelection(null); return; }
         const crop = videoRef.current ? cropVideoSpineToDataUrl(videoRef.current, track.observedBox ?? track.box, track.preferredOrientation) : '';
@@ -428,7 +461,6 @@ const Scanner: React.FC<ScannerProps> = ({
         setFocusedRow(row);
         setFocusedTrackIds(ids);
     };
-    const batchFull = liveReviewRows.length >= MAX_LIVE_REVIEW_ROWS;
     const inspectable = numbered.filter(track => activeRowFocus === null || activeRowFocus === (track.rowIndex ?? 1));
     const rowLabel = focusMissing ? 'Row out of view' : focusedRow !== null ? `Row ${activeRowFocus}`
         : visibleRows.length ? `${visibleRows.length} ${visibleRows.length === 1 ? 'row' : 'rows'}` : 'Looking for rows';
@@ -547,6 +579,7 @@ const Scanner: React.FC<ScannerProps> = ({
             setShelfPhotoUrl(imageSrc);
             setShelfItems(items);
             setStatus(`Found ${items.length === 1 ? '1 book' : `${items.length} books`}. Keep, edit, or skip each one.`);
+            return true;
         } catch (err: unknown) {
             if (signal?.aborted) {
                 setStatus('Cancelled. Point at the shelf again.');
@@ -690,11 +723,8 @@ const Scanner: React.FC<ScannerProps> = ({
         }
     }, [submitScan, isScanning, runPipeline, addLog, toastDetail, captureAveragedFrame, autoScan, scanMode, processShelf, onNeedManualIsbn]);
 
-    const handleFileUpload = useCallback(async (e: React.ChangeEvent<HTMLInputElement>) => {
-        const file = e.target.files?.[0];
-        if (!file || processingRef.current || isScanning) return;
-        e.target.value = '';
-
+    const processFile = useCallback(async (file: File, mode: ScanMode) => {
+        const signal = abortControllerRef.current?.signal;
         addLog(`Photo upload: ${file.name} (${(file.size / 1024).toFixed(0)} KB)`);
 
         let imageSrc: string;
@@ -706,13 +736,14 @@ const Scanner: React.FC<ScannerProps> = ({
                 reader.readAsDataURL(file);
             });
         } catch {
-            toast('Could not read that photo.', 'error');
+            if (!signal?.aborted) toast('Could not read that photo.', 'error');
             return;
         }
 
-        if (scanMode === 'shelf') {
-            await processShelf(imageSrc);
-            return;
+        if (signal?.aborted) return;
+        if (mode === 'shelf') {
+            if (photoOnly) setShelfPhotoUrl(imageSrc);
+            return processShelf(imageSrc);
         }
 
         processingRef.current = true;
@@ -754,7 +785,7 @@ const Scanner: React.FC<ScannerProps> = ({
                 setScanSuccessFlash(true);
                 setTimeout(() => setScanSuccessFlash(false), 800);
                 const outcome = await submitScan(result.isbn, {
-                    source: scanMode === 'ocr' ? 'ocr' : scanMode === 'barcode' ? 'barcode' : 'scan',
+                    source: mode === 'ocr' ? 'ocr' : mode === 'barcode' ? 'barcode' : 'scan',
                     imageDataUrl: imageSrc,
                 });
                 const described = describeScanOutcome(result.isbn, outcome);
@@ -775,7 +806,7 @@ const Scanner: React.FC<ScannerProps> = ({
                 hapticFailure();
                 setStatus('Could not read that photo. Try a clearer one, or type the ISBN.');
                 setExpandedScanner(false); onNeedManualIsbn?.();
-                if (onPhotoCapture && !shelfMode) {
+                if (onPhotoCapture) {
                     toast('No ISBN in that photo. You can still save it.', 'info', 7000, undefined, {
                         label: 'Save photo',
                         onClick: () => onPhotoCapture(imageSrc),
@@ -812,7 +843,41 @@ const Scanner: React.FC<ScannerProps> = ({
             processingRef.current = false;
             setProcessing(false);
         }
-    }, [submitScan, isScanning, runPipeline, addLog, toastDetail, toast, scanMode, processShelf, onNeedManualIsbn, onPhotoCapture, shelfMode]);
+    }, [submitScan, runPipeline, addLog, toastDetail, toast, processShelf, onNeedManualIsbn, onPhotoCapture, photoOnly]);
+
+    const handleFileUpload = (event: React.ChangeEvent<HTMLInputElement>) => {
+        const file = event.target.files?.[0];
+        if (!file || processingRef.current || isScanning) return;
+        event.target.value = '';
+        void processFile(file, scanMode);
+    };
+
+    const finishFile = useEffectEvent((file: File, openedReview: boolean) => {
+        setUploadingFile(false);
+        // An older completion must not clear a new file from the launcher.
+        if (file !== shelfFile) return;
+        setHandledFile(file);
+        photoReview.current = photoOnly && openedReview;
+        onShelfFileHandled?.();
+        if (photoOnly && !openedReview) onExitShelf?.();
+    });
+
+    useEffect(() => {
+        if (!shelfFile) { setHandledFile(null); return; }
+        if (!pendingFile || uploadingFile || !previewActive || processing || isScanning) return;
+        // The launch screen already obtained this File from a user gesture.
+        // Start after the StrictMode setup/cleanup probe so its abort signal
+        // cannot cancel or duplicate the first read.
+        let disposed = false;
+        queueMicrotask(() => {
+            if (disposed || processingRef.current) return;
+            setUploadingFile(true);
+            void processFile(pendingFile, 'shelf').then(openedReview => {
+                if (!abortControllerRef.current?.signal.aborted) finishFile(pendingFile, Boolean(openedReview));
+            });
+        });
+        return () => { disposed = true; };
+    }, [shelfFile, pendingFile, previewActive, processing, isScanning, processFile, uploadingFile]);
 
     useEffect(() => {
         if (!autoScan || cameraError) return;
@@ -868,8 +933,10 @@ const Scanner: React.FC<ScannerProps> = ({
     }, [torchOn, addLog]);
 
     const toggleFullscreen = useCallback(() => {
-        setExpandedScanner(value => !value);
-    }, []);
+        setExpandedScanner(!immersive);
+        if (immersive && shelfMode) onExitShelf?.();
+    }, [immersive, shelfMode, onExitShelf]);
+    const exitFromKeyboard = useEffectEvent(toggleFullscreen);
 
     // A CSS viewport-sized workspace works in iOS Safari/PWAs without the
     // Fullscreen API, while keeping the same video mounted and controls usable.
@@ -884,7 +951,7 @@ const Scanner: React.FC<ScannerProps> = ({
         const onKey = (event: KeyboardEvent) => {
             if (event.key === 'Escape') {
                 event.preventDefault();
-                setExpandedScanner(false);
+                exitFromKeyboard();
                 return;
             }
             if (event.key !== 'Tab') return;
@@ -968,14 +1035,14 @@ const Scanner: React.FC<ScannerProps> = ({
     /* Render */
 
     const guidance = SCAN_GUIDANCE[scanMode];
-    const systemStatusLabel = cameraError ? 'No camera' : !cameraReady ? 'Starting camera' : 'Camera ready';
+    const systemStatusLabel = readingPhoto ? 'Reading photo' : cameraError ? 'No camera' : !cameraReady ? 'Starting camera' : 'Camera ready';
     const systemDotClass = cameraError ? s.systemDotError : !cameraReady ? s.systemDotWarning : '';
     const qualityBlocked = !shelfMode && (liveQualityHint === 'blurry' || liveQualityHint === 'blurry-dark');
     const photoCaptureLabel = shelfMode ? 'Take shelf photo' : 'Take photo of ISBN';
     const galleryLabel = shelfMode ? 'Upload shelf photo' : 'Add from photo';
     const layout = [
-        s.scannerLayout, shelfMode && s.shelfLayout, immersive && s.immersiveScanner,
-        compactShelf && s.compactShelf, shelfTools && s.shelfTools, unavailableShelf && s.unavailableShelf,
+        s.scannerLayout, shelfMode && s.shelfLayout, immersive ? s.immersiveScanner : s.standardScanner,
+        photoOnly && s.photoWorkspace, compactShelf && s.compactShelf, shelfTools && s.shelfTools, unavailableShelf && s.unavailableShelf,
     ].filter(Boolean).join(' ');
 
     if (shelfItems) {
@@ -995,6 +1062,8 @@ const Scanner: React.FC<ScannerProps> = ({
                     setShelfItems(null);
                     setShelfPhotoUrl(null);
                     setStatus(SCAN_GUIDANCE.shelf.ready);
+                    if (photoReview.current) onExitShelf?.();
+                    photoReview.current = false;
                 }}
                 onConfirm={(items) => {
                     const accepted = onShelfImport?.(items);
@@ -1012,6 +1081,8 @@ const Scanner: React.FC<ScannerProps> = ({
                         reviewingLive.current = false;
                         setShelfItems(null);
                         setShelfPhotoUrl(null);
+                        if (photoReview.current) onExitShelf?.();
+                        photoReview.current = false;
                     }
                 }}
             />
@@ -1100,6 +1171,8 @@ const Scanner: React.FC<ScannerProps> = ({
                                             event.target.closest('details')?.removeAttribute('open');
                                         }}>
                                         <option value="">Follow live reads</option>
+                                        {selected && !numbered.includes(selected.retained) &&
+                                            <option value={selected.id} disabled>Selected spine · looking…</option>}
                                         {inspectable.map(track => <option key={track.trackId} value={track.trackId}>
                                           Spine {numbered.indexOf(track) + 1} · Row {track.rowIndex ?? 1}
                                         </option>)}
@@ -1146,7 +1219,7 @@ const Scanner: React.FC<ScannerProps> = ({
                     <p className={s.statusHeading} id="status-text">
                         {processing ? (inOcrPhase ? `Reading the spine… ${ocrElapsedSec}s` : 'Looking…') : cameraError ? 'No camera' : 'Ready'}
                     </p>
-                    <p className={s.statusText}>{cameraError ?? status}</p>
+                    <p className={s.statusText}>{status}</p>
                 </div>
 
                 {scanResultSummary && !processing && (
@@ -1302,8 +1375,10 @@ const Scanner: React.FC<ScannerProps> = ({
 
                 {!cameraReady && !cameraError && (
                     <div className={s.cameraLoadingOverlay} aria-hidden="true">
-                        <div className={s.cameraLoadingSkeleton} />
-                        <p className={s.cameraLoadingText}>Starting camera...</p>
+                        {photoOnly && shelfPhotoUrl
+                            ? <img className={s.photoPreview} alt="" src={shelfPhotoUrl} />
+                            : <div className={s.cameraLoadingSkeleton} />}
+                        <p className={s.cameraLoadingText}>{readingPhoto ? 'Reading photo…' : 'Starting camera...'}</p>
                     </div>
                 )}
 
@@ -1384,7 +1459,7 @@ const Scanner: React.FC<ScannerProps> = ({
                     </div>
                 )}
 
-                {liveLookEnabled && cameraReady && !cameraError && (
+                {liveLookEnabled && cameraReady && !cameraError && (!batchFull || shelfMode) && (
                     <LiveSpineOverlay
                         tracks={liveTracks}
                         numbered={shelfMode ? numbered : undefined}
@@ -1423,10 +1498,10 @@ const Scanner: React.FC<ScannerProps> = ({
                 )}
 
                 {/* Viewfinder overlay */}
-                <div className={`${s.viewfinderOverlay} ${(shelfMode || (autoScan && liveTracks.length > 0)) && !cameraError ? s.shelfViewfinder : ''}`} role="img" aria-label={cameraError ? 'Camera unavailable' : 'Camera viewfinder'}>
+                <div className={`${s.viewfinderOverlay} ${(shelfMode || (autoScan && liveTracks.length > 0)) && !cameraError ? s.shelfViewfinder : ''}`} role="img" aria-label={readingPhoto ? 'Shelf photo' : cameraError ? 'Camera unavailable' : 'Camera viewfinder'}>
                     {cameraError ? (
                         <p className={s.cameraUnavailable} role="status">
-                            {unavailableShelf && <CameraOff size={34} aria-hidden="true" />}
+                            <CameraOff size={30} aria-hidden="true" />
                             {cameraError}
                         </p>
                     ) : (
@@ -1441,7 +1516,7 @@ const Scanner: React.FC<ScannerProps> = ({
                                 </div>
                             )}
                             {!compactShelf && <p className={`${s.guideHint} ${liveQualityHint === 'ready' ? s.guideHintReady : (liveQualityHint === 'blurry' || liveQualityHint === 'dark' || liveQualityHint === 'blurry-dark') ? s.guideHintBlurry : ''}`} id="viewfinder-hint" aria-live="polite" aria-atomic="true">
-                                {cameraReady ? getSimpleHint() : 'Starting camera…'}
+                                {readingPhoto ? 'Reading photo…' : cameraReady ? getSimpleHint() : 'Starting camera…'}
                             </p>}
                         </>
                     )}

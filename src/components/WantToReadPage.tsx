@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { BookmarkPlus, Library, Search, Trash2 } from 'lucide-react';
+import { Library, Search, Trash2 } from 'lucide-react';
 import { useBookStore } from '../store/useBookStore.ts';
 import { useWantStore } from '../store/useWantStore.ts';
 import { useBookLookup } from '../hooks/useBookLookup.ts';
@@ -13,7 +13,8 @@ import type { CatalogCandidate } from '../recommendations/types.ts';
 import ShareLinkPanel from './ShareLinkPanel.tsx';
 import HideFromShareSwitch from './HideFromShareSwitch.tsx';
 import { applyShareHideChange } from '../sharing/shareHide.ts';
-import s from './share.module.css';
+import layout from './ReadingLayout.module.css';
+import s from './WantToReadPage.module.css';
 
 export default function WantToReadPage() {
   const navigate = useNavigate();
@@ -101,27 +102,23 @@ export default function WantToReadPage() {
   };
 
   return (
-    <div className={s.wrap}>
-      <header className={`glass ${s.hero}`}>
-        <span className={s.eyebrow}>
-          <BookmarkPlus size={14} aria-hidden />
-          Not on your shelves yet
-        </span>
-        <h1 className={s.title}>Want to read</h1>
-        <p className={s.lede}>
-          Books you don&apos;t own yet. Search, type an ISBN, or add one from shelf recommendations. When you get a copy, move it into your library.
+    <div className={layout.page}>
+      <header className={layout.header}>
+        <h1 className={layout.title}>Want to read</h1>
+        <p className={layout.lede}>
+          Save books you want to find. Move a title into your library when you get a copy.
         </p>
       </header>
 
       <div className={s.forms}>
         <form
-          className={`glass ${s.panel} ${s.form}`}
+          className={s.form}
           onSubmit={(event) => {
             event.preventDefault();
             void search();
           }}
         >
-          <label className={s.live} htmlFor="want-search">Search by title</label>
+          <label className="sr-only" htmlFor="want-search">Search by title</label>
           <input
             id="want-search"
             value={query}
@@ -129,19 +126,19 @@ export default function WantToReadPage() {
             placeholder="Search by title"
             aria-label="Search by title"
           />
-          <button type="submit" className={s.primary} disabled={searching}>
+          <button type="submit" className={layout.primary} disabled={searching}>
             <Search size={18} aria-hidden />
             {searching ? 'Searching…' : 'Search books'}
           </button>
         </form>
         <form
-          className={`glass ${s.panel} ${s.form}`}
+          className={s.form}
           onSubmit={(event) => {
             event.preventDefault();
             void addIsbn();
           }}
         >
-          <label className={s.live} htmlFor="want-isbn">ISBN</label>
+          <label className="sr-only" htmlFor="want-isbn">ISBN</label>
           <input
             id="want-isbn"
             value={isbn}
@@ -151,7 +148,7 @@ export default function WantToReadPage() {
             inputMode="numeric"
             autoComplete="off"
           />
-          <button type="submit" className={s.secondary} disabled={lookup.loading}>
+          <button type="submit" className={layout.secondary} disabled={lookup.loading}>
             {lookup.loading ? 'Looking up…' : 'Add ISBN'}
           </button>
         </form>
@@ -162,14 +159,14 @@ export default function WantToReadPage() {
       {hits.length > 0 && (
         <ul className={s.results} aria-label="Search results">
           {hits.map((hit) => (
-            <li key={`${hit.source}-${hit.isbn || hit.title}`} className={`glass ${s.result}`}>
+            <li key={`${hit.source}-${hit.isbn || hit.title}`} className={s.result}>
               <BookCover coverImg={hit.coverImg} title={hit.title} author={hit.author} alt="" className={s.cover} />
               <div className={s.body}>
                 <h2 className={s.bookTitle}>{hit.title}</h2>
                 <p className={s.author}>{hit.author}</p>
               </div>
-              <button type="button" className={s.primary} onClick={() => addHit(hit)}>
-                Add {hit.title}
+              <button type="button" className={layout.primary} aria-label={`Add ${hit.title}`} onClick={() => addHit(hit)}>
+                Add
               </button>
             </li>
           ))}
@@ -177,11 +174,11 @@ export default function WantToReadPage() {
       )}
 
       {items.length === 0 ? (
-        <p className={`glass ${s.panel} ${s.empty}`}>Your want-to-read list is empty.</p>
+        <p className={layout.lede}>Your want-to-read list is empty.</p>
       ) : (
         <ul className={s.list} aria-label="Want to read">
           {items.map((item) => (
-            <li key={item.id} className={`glass ${s.card}`}>
+            <li key={item.id} className={s.card}>
               <BookCover coverImg={item.coverImg} title={item.title} author={item.author} alt="" className={s.cover} />
               <div className={s.body}>
                 <h2 className={s.bookTitle}>{item.title}</h2>
@@ -197,11 +194,11 @@ export default function WantToReadPage() {
                     });
                   }}
                 />
-                <button type="button" className={s.primary} onClick={() => move(item.id)}>
+                <button type="button" className={layout.primary} aria-label={`Move ${item.title} into your library`} onClick={() => move(item.id)}>
                   <Library size={18} aria-hidden />
-                  Move {item.title} into your library
+                  Move to library
                 </button>
-                <button type="button" className={s.secondary} onClick={() => removeWanted(item.id)} aria-label={`Remove ${item.title} from your want-to-read list`}>
+                <button type="button" className={layout.secondary} onClick={() => removeWanted(item.id)} aria-label={`Remove ${item.title} from your want-to-read list`}>
                   <Trash2 size={18} aria-hidden />
                   Remove
                 </button>
@@ -211,14 +208,17 @@ export default function WantToReadPage() {
         </ul>
       )}
 
-      <ShareLinkPanel
-        target="want_to_read"
-        title="Want to read"
-        books={toPublicBooks(items)}
-        wanted={items}
-      />
+      <details className={s.sharing}>
+        <summary>Sharing settings</summary>
+        <ShareLinkPanel
+          target="want_to_read"
+          title="Want to read"
+          books={toPublicBooks(items)}
+          wanted={items}
+        />
+      </details>
 
-      <button type="button" className={s.linkButton} onClick={() => navigate('/recommendations')}>
+      <button type="button" className={layout.link} onClick={() => navigate('/recommendations')}>
         See shelf recommendations
       </button>
     </div>

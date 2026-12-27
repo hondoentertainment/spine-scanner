@@ -18,6 +18,7 @@ import { findBooksMissingCovers, extractCoverUpdate } from '../utils/missingCove
 import { pluralize } from '../utils/plural.ts';
 import { Download, Upload, Trash2, Globe, CheckCircle, Loader2, X, GitMerge, RefreshCw, Layers } from 'lucide-react';
 import type { BookEntry } from '../types.ts';
+import layout from './ReadingLayout.module.css';
 import s from './DataManagement.module.css';
 
 interface DataManagementProps {
@@ -26,6 +27,21 @@ interface DataManagementProps {
 
 type ExportFormat = 'json' | 'html' | 'spine' | 'goodreads' | 'librarything' | 'storygraph';
 type DataTab = 'export' | 'import' | 'maintain';
+
+const TABS = [
+    ['export', 'Export'],
+    ['import', 'Import'],
+    ['maintain', 'Maintain'],
+] as const;
+
+const FORMAT_HINTS: Record<ExportFormat, string> = {
+    json: 'Back up your books and shelves. Import this file to restore them in Spine Scanner.',
+    html: 'Save a printable catalog you can open in a browser.',
+    spine: 'Save a spreadsheet of your books, locations, loan status and dates added.',
+    goodreads: 'Use Goodreads columns and shelves to import into Goodreads, StoryGraph or Spine Scanner.',
+    librarything: 'Download a tab-separated catalog for LibraryThing.',
+    storygraph: 'Download a CSV of your books for StoryGraph.',
+};
 
 const IMPORT_HASHES = new Set([
     '#goodreads-import',
@@ -352,18 +368,14 @@ const DataManagement: React.FC<DataManagementProps> = ({ onClose }) => {
     }, [books, removeBook, toast, onClose]);
 
     return (
-        <div className={`glass ${s.container}`} role="region" aria-label="Import and export library">
+        <div className={layout.page} role="region" aria-label="Import and export library">
             <div className={s.header}>
-                <h2 className={s.title}>Import & Export</h2>
+                <h2 className={layout.title}>Import & Export</h2>
                 {onClose && <button onClick={onClose} aria-label="Close import and export" className={s.closeBtn}><X /></button>}
             </div>
 
             <div className={s.tabs} role="tablist" aria-label="Import and export sections">
-                {([
-                    ['export', 'Export'],
-                    ['import', 'Import'],
-                    ['maintain', 'Maintain'],
-                ] as const).map(([id, label]) => (
+                {TABS.map(([id, label], index) => (
                     <button
                         key={id}
                         type="button"
@@ -372,7 +384,23 @@ const DataManagement: React.FC<DataManagementProps> = ({ onClose }) => {
                         aria-selected={tab === id}
                         aria-controls={`data-panel-${id}`}
                         className={`${s.tab} ${tab === id ? s.tabActive : ''}`}
+                        tabIndex={tab === id ? 0 : -1}
                         onClick={() => selectTab(id)}
+                        onKeyDown={(event) => {
+                            const count = TABS.length;
+                            const keys: Record<string, number> = {
+                                ArrowRight: (index + 1) % count,
+                                ArrowLeft: (index + count - 1) % count,
+                                Home: 0,
+                                End: count - 1,
+                            };
+                            const nextIndex = keys[event.key];
+                            if (nextIndex == null) return;
+                            event.preventDefault();
+                            const next = TABS[nextIndex][0];
+                            selectTab(next);
+                            document.getElementById(`data-tab-${next}`)?.focus();
+                        }}
                     >
                         {label}
                     </button>
@@ -387,11 +415,7 @@ const DataManagement: React.FC<DataManagementProps> = ({ onClose }) => {
                 <h3 className={s.sectionTitle}>
                     <Download size={20} style={{ color: 'var(--accent-blue)' }} /> Export Library
                 </h3>
-                <p className={s.sectionDesc}>
-                    Spine Scanner CSV keeps every book, including the room, case, and shelf, loan status, and the date each book was added.
-                    Goodreads CSV uses Goodreads columns and exclusive shelves, so it imports into Goodreads, StoryGraph, or back into Spine Scanner.
-                </p>
-                <div className={s.formatRow}>
+                <div className={s.formatRow} role="group" aria-label="Export format">
                     {([['json', 'JSON (Full Backup)'], ['html', 'HTML (Print-friendly)'], ['spine', 'Spine Scanner CSV'], ['goodreads', 'Goodreads CSV'], ['librarything', 'LibraryThing TSV'], ['storygraph', 'StoryGraph CSV']] as [ExportFormat, string][]).map(([fmt, label]) => (
                         <button
                             key={fmt}
@@ -404,15 +428,16 @@ const DataManagement: React.FC<DataManagementProps> = ({ onClose }) => {
                         </button>
                     ))}
                 </div>
-                <button onClick={handleExport} className={`glass ${s.exportBtn}`}>
+                <p className={s.sectionDesc} aria-live="polite">{FORMAT_HINTS[exportFormat]}</p>
+                <button onClick={handleExport} className={s.exportBtn}>
                     Export ({exportFormat.toUpperCase()})
                 </button>
                 <div className={s.otherExports}>
                     <h4 className={s.otherExportsTitle}>Other exports</h4>
-                    <button onClick={handleICSExport} className={`glass ${s.exportBtn}`}>
+                    <button onClick={handleICSExport} className={s.exportBtn}>
                         Export reading calendar (.ics)
                     </button>
-                    <button onClick={handleNotionExport} className={`glass ${s.exportBtn}`}>
+                    <button onClick={handleNotionExport} className={s.exportBtn}>
                         Export to Notion (CSV)
                     </button>
                 </div>
@@ -425,7 +450,7 @@ const DataManagement: React.FC<DataManagementProps> = ({ onClose }) => {
             {duplicateGroups.length > 0 && (
                 <section className={s.sectionBorder} aria-label="Duplicate ISBN entries">
                     <h3 className={s.sectionTitle}>
-                        <GitMerge size={20} style={{ color: '#f59e0b' }} /> Duplicate ISBNs
+                        <GitMerge size={20} style={{ color: 'var(--accent-blue)' }} /> Duplicate ISBNs
                     </h3>
                     <p className={s.sectionDesc}>
                         These entries share the same ISBN. Pick the row to keep; others are merged into it (shelves, notes, and highlights combine).
@@ -434,7 +459,7 @@ const DataManagement: React.FC<DataManagementProps> = ({ onClose }) => {
                         {duplicateGroups.map((group) => {
                             const keeper = keeperForGroup(group.key, group.books);
                             return (
-                                <div key={group.key} className={`glass ${s.duplicateCard}`}>
+                                <div key={group.key} className={s.duplicateCard}>
                                     <div className={s.duplicateHead}>
                                         <strong>ISBN {group.key}</strong>
                                         <span>{group.books.length} copies</span>
@@ -457,7 +482,7 @@ const DataManagement: React.FC<DataManagementProps> = ({ onClose }) => {
                                     </ul>
                                     <button
                                         type="button"
-                                        className={`glass ${s.exportBtn}`}
+                                        className={s.exportBtn}
                                         onClick={() => {
                                             const remove = group.books.filter((b) => b.id !== keeper).map((b) => b.id);
                                             if (remove.length === 0) return;
@@ -477,7 +502,7 @@ const DataManagement: React.FC<DataManagementProps> = ({ onClose }) => {
             {editionGroups.length > 0 && (
                 <section className={s.sectionBorder} aria-label="Possible duplicate editions">
                     <h3 className={s.sectionTitle}>
-                        <Layers size={20} style={{ color: '#f59e0b' }} /> Possible duplicate editions
+                        <Layers size={20} style={{ color: 'var(--accent-blue)' }} /> Possible duplicate editions
                     </h3>
                     <p className={s.sectionDesc}>
                         Books with matching title and author but different ISBNs (e.g. hardcover vs paperback). Review each pair before merging.
@@ -487,7 +512,7 @@ const DataManagement: React.FC<DataManagementProps> = ({ onClose }) => {
                             const keep = group.books[0];
                             const removeIds = group.books.slice(1).map((b) => b.id);
                             return (
-                                <div key={group.key} className={`glass ${s.editionCard}`}>
+                                <div key={group.key} className={s.editionCard}>
                                     <div className={s.editionHead}>
                                         <span className={s.editionGroupTitle}>{keep.title}</span>
                                         <span className={s.editionMeta}>{group.books.length} editions</span>
@@ -507,7 +532,7 @@ const DataManagement: React.FC<DataManagementProps> = ({ onClose }) => {
                                     </ul>
                                     <button
                                         type="button"
-                                        className={`glass ${s.editionMergeBtn}`}
+                                        className={s.editionMergeBtn}
                                         onClick={() => {
                                             if (removeIds.length === 0) return;
                                             mergeBooks(keep.id, removeIds);
@@ -526,7 +551,7 @@ const DataManagement: React.FC<DataManagementProps> = ({ onClose }) => {
             {/* Bulk metadata refresh */}
             <section className={s.sectionBorder}>
                 <h3 className={s.sectionTitle}>
-                    <RefreshCw size={20} style={{ color: '#f59e0b' }} /> Refresh Metadata
+                    <RefreshCw size={20} style={{ color: 'var(--accent-blue)' }} /> Refresh Metadata
                 </h3>
                 <p className={s.sectionDesc}>
                     Fetch updated details for books that were saved without a source.
@@ -535,14 +560,14 @@ const DataManagement: React.FC<DataManagementProps> = ({ onClose }) => {
                 {refreshRunning ? (
                     <div className={s.refreshProgress}>
                         <span>Refreshing {refreshProgress} / {pluralize(refreshTotal, 'book')}…</span>
-                        <button onClick={handleCancelRefresh} className={`glass ${s.refreshCancelBtn}`}>Cancel</button>
+                        <button onClick={handleCancelRefresh} className={s.refreshCancelBtn}>Cancel</button>
                     </div>
                 ) : (
                     <div className={s.refreshBtnStack}>
-                        <button onClick={handleBulkRefresh} className={`glass ${s.exportBtn}`}>
+                        <button onClick={handleBulkRefresh} className={s.exportBtn}>
                             Refresh all books without metadata source
                         </button>
-                        <button onClick={handleRecoverCovers} className={`glass ${s.exportBtn}`}>
+                        <button onClick={handleRecoverCovers} className={s.exportBtn}>
                             Recover missing covers{missingCoverCount > 0 ? ` (${missingCoverCount})` : ''}
                         </button>
                     </div>
@@ -567,7 +592,7 @@ const DataManagement: React.FC<DataManagementProps> = ({ onClose }) => {
                             value={deleteConfirmInput}
                             onChange={(e) => setDeleteConfirmInput(e.target.value)}
                             placeholder="Type DELETE"
-                            className={`glass ${s.deleteConfirmInput}`}
+                            className={s.deleteConfirmInput}
                             aria-label="Type DELETE to confirm permanent deletion"
                             autoComplete="off"
                         />
@@ -595,15 +620,15 @@ const DataManagement: React.FC<DataManagementProps> = ({ onClose }) => {
             {/* File import */}
             <section className={s.sectionBorder}>
                 <h3 className={s.sectionTitle}>
-                    <Upload size={20} style={{ color: '#a855f7' }} /> Import from File
+                    <Upload size={20} style={{ color: 'var(--accent-blue)' }} /> Import from File
                 </h3>
                 <p className={s.sectionDesc}>
-                    Upload a .json, .csv, or .txt file. JSON import restores full backups. CSV/TXT requires ISBN column.
+                    Restore a JSON backup or add books from a CSV, TSV or text file with ISBNs.
                 </p>
                 <div className={s.fileWrap}>
                     <input type="file" accept=".csv,.txt,.json,.tsv" onChange={handleFileImport}
                         aria-label="Import books from file" className={s.fileInput} disabled={importing} />
-                    <div className={`glass ${s.fileDrop}`}>
+                    <div className={s.fileDrop}>
                         {importing ? <Loader2 className="animate-spin mx-auto" /> : 'Drop file here or click to browse'}
                     </div>
                 </div>
@@ -618,37 +643,37 @@ const DataManagement: React.FC<DataManagementProps> = ({ onClose }) => {
             {/* Web import */}
             <section className={s.sectionBorder}>
                 <h3 className={s.sectionTitle}>
-                    <Globe size={20} style={{ color: '#22c55e' }} /> Import from Web
+                    <Globe size={20} style={{ color: 'var(--accent-blue)' }} /> Import from Web
                 </h3>
                 <p className={s.sectionDesc}>Fetch books from a public webpage (e.g. Amazon Wishlist).</p>
                 <div className={s.urlRow}>
                     <input type="url" placeholder="https://example.com/books" value={url}
-                        onChange={(e) => setUrl(e.target.value)} className={`glass ${s.urlInput}`}
+                        onChange={(e) => setUrl(e.target.value)} className={s.urlInput}
                         aria-label="URL to import books from" />
                     <button onClick={handleWebImport} disabled={webImportStep === 'fetching' || !url}
-                        className={`glass ${s.fetchBtn}`}>
+                        className={s.fetchBtn}>
                         {webImportStep === 'fetching' ? <Loader2 className="animate-spin" /> : 'Fetch'}
                     </button>
                 </div>
                 {webImportStep === 'confirm' && (
-                    <div className={`glass ${s.confirmBox}`}>
+                    <div className={s.confirmBox}>
                         <p style={{ fontSize: '0.9rem', marginBottom: '1rem' }}>
                             Found <strong>{foundIsbns.length}</strong> ISBNs on this page.
                         </p>
                         <button onClick={() => processEntries(foundIsbns.map(isbn => ({ isbn })))}
-                            className={`glass ${s.confirmImportBtn}`}>Confirm Import</button>
+                            className={s.confirmImportBtn}>Confirm Import</button>
                     </div>
                 )}
             </section>
 
             {/* Result */}
             {result && (
-                <div className={`glass ${s.result}`}>
+                <div className={s.result}>
                     <div className={s.resultHeader}><CheckCircle size={18} /> Import Summary</div>
                     <ul className={s.resultList}>
                         <li>Books added: {result.added}</li>
                         <li>Duplicates skipped: {result.duplicates}</li>
-                        {result.errors.length > 0 && <li style={{ color: '#f87171' }}>Errors: {result.errors.length}</li>}
+                        {result.errors.length > 0 && <li style={{ color: 'var(--error)' }}>Errors: {result.errors.length}</li>}
                     </ul>
                 </div>
             )}

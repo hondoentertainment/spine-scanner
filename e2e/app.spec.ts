@@ -36,8 +36,12 @@ test.describe('SpineScanner release smoke', () => {
     await expect(page.getByTestId(uiContracts.navTabTestId('profile'))).toBeVisible();
   });
 
-  test('home feed is the default route', async ({ page }) => {
-    await expect(page.getByRole('heading', { name: /^Home$/ })).toBeVisible();
+  test('scanning opens by default and reading has a dedicated tab', async ({ page }) => {
+    await expect(page.getByRole('heading', { name: 'Scan books' })).toBeVisible();
+    await expect(page.getByRole('link', { name: /Live shelf.*Start scan/ })).toBeVisible();
+    await expect(page.locator('video')).toHaveCount(0);
+    await page.getByTestId(uiContracts.navTabTestId('home')).click();
+    await expect(page.getByRole('heading', { name: /^Reading$/ })).toBeVisible();
   });
 
   test('scan tab stays inside the bar on phone widths', async ({ page, browserName }) => {
@@ -110,7 +114,9 @@ test.describe('SpineScanner release smoke', () => {
   test('scanner view and manual ISBN entry work from the nav', async ({ page }) => {
     await page.getByTestId(uiContracts.navTabTestId('scan')).click();
     await expect(page.getByTestId(uiContracts.scannerManualInputTestId)).toBeVisible();
-    await expect(page.getByRole('heading', { name: /three easy ways to capture a book/i })).toBeVisible();
+    await expect(page.getByRole('button', { name: /Upload shelf photo/ })).toBeVisible();
+    await page.getByRole('link', { name: /Scan barcode/ }).click();
+    await expect(page.getByRole('radio', { name: /Barcode:/ })).toBeChecked();
   });
 
   test('library view shows the empty-state flow', async ({ page }) => {

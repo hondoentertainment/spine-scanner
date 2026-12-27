@@ -196,6 +196,14 @@ describe('ProfileSettings', () => {
     expect(await screen.findByRole('dialog')).toBeInTheDocument();
   });
 
+  it('opens live shelf and single-book scanning directly from scanner preferences', () => {
+    renderProfile();
+    fireEvent.click(screen.getByRole('button', { name: 'Live shelf' }));
+    expect(navigate).toHaveBeenLastCalledWith('/scan?mode=shelf', { state: { returnOnShelfExit: true } });
+    fireEvent.click(screen.getByRole('button', { name: 'Single book' }));
+    expect(navigate).toHaveBeenLastCalledWith('/scan');
+  });
+
   it('updates theme, sort, view, status, and shortcut toggles', () => {
     renderProfile();
     fireEvent.click(screen.getByRole('button', { name: /Light/ }));

@@ -60,6 +60,9 @@ vi.mock('../hooks/useOnlineStatus.ts', () => ({
 
 vi.mock('../components/Scanner.tsx', () => ({
   default: (props: {
+    initialMode?: string;
+    shelfFile?: File | null;
+    onExitShelf?: () => void;
     onScan: (isbn: string, options?: { allowReview?: boolean; source?: string }) => void;
     onPhotoCapture: (dataUrl: string) => void;
     onViewLibrary: (isbn?: string) => void;
@@ -84,7 +87,8 @@ vi.mock('../components/Scanner.tsx', () => ({
       rawText: string;
     }>) => boolean | void;
   }) => (
-    <div data-testid="mock-scanner">
+    <div data-testid="mock-scanner" data-mode={props.initialMode} data-photo={props.shelfFile?.name}>
+      <button type="button" onClick={props.onExitShelf}>Exit shelf</button>
       <button type="button" onClick={() => props.onScan('9780141036144')}>scan-valid</button>
       <button type="button" onClick={() => props.onScan('978-0-141-03614-4')}>scan-hyphenated</button>
       <button type="button" onClick={() => props.onScan('123')}>scan-invalid</button>
@@ -379,7 +383,7 @@ describe('App', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Terms' }));
     expect(await screen.findByRole('heading', { name: /Simple rules for using the site/ })).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: /Back to app/ }));
-    expect(await screen.findByTestId('mock-home')).toBeInTheDocument();
+    expect(await screen.findByTestId(uiContracts.scannerManualInputTestId)).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'About' })).not.toBeInTheDocument();
   });
 
@@ -495,7 +499,7 @@ describe('App', () => {
     renderApp('/scan');
     await screen.findByTestId('mock-scanner');
     fireEvent.click(screen.getByRole('button', { name: 'scan-valid' }));
-    expect(await screen.findByText(/Saved on this device/i)).toBeInTheDocument();
+    expect(await screen.findByText(/^Saved on this device/i)).toBeInTheDocument();
     expect(screen.queryByText('No metadata found')).not.toBeInTheDocument();
     expect(useBookStore.getState().books).toHaveLength(0);
     expect(await screen.findByTestId('scan-queue-indicator')).toHaveAttribute('data-state', 'pending');
@@ -506,7 +510,7 @@ describe('App', () => {
     renderApp('/scan');
     await screen.findByTestId('mock-scanner');
     fireEvent.click(screen.getByRole('button', { name: 'scan-valid' }));
-    expect(await screen.findByText(/Saved on this device/i)).toBeInTheDocument();
+    expect(await screen.findByText(/^Saved on this device/i)).toBeInTheDocument();
     expect(useBookStore.getState().books).toHaveLength(0);
     expect(await screen.findByTestId('scan-queue-indicator')).toHaveAttribute('data-state', 'pending');
   });
@@ -540,7 +544,7 @@ describe('App', () => {
     expect(await screen.findByRole('button', { name: 'Scan another' })).toBeInTheDocument();
     expect(screen.getAllByText('Added The Great Gatsby').length).toBeGreaterThan(0);
     expect(screen.getByTestId('mock-scanner')).toBeInTheDocument();
-    fireEvent.click(screen.getAllByRole('button', { name: 'View' })[0]);
+    fireEvent.click(screen.getByRole('link', { name: 'View' }));
     expect(await screen.findByTestId('mock-library')).toBeInTheDocument();
     expect(screen.getByText('open-isbn:9780141036144')).toBeInTheDocument();
   });
@@ -580,19 +584,36 @@ describe('App', () => {
     expect(await screen.findByText('ISBN service unavailable')).toBeInTheDocument();
   });
 
-  it('renders marketing hero actions and scan tips on /scan', async () => {
-    renderApp('/scan');
-    expect(await screen.findByText(/Add books in seconds/)).toBeInTheDocument();
-    fireEvent.click(screen.getByRole('button', { name: /Start scanning/ }));
-    expect(screen.getByText(/Three easy ways to capture a book/)).toBeInTheDocument();
+  it.each([
+    [/Live shelf.*Start scan/, 'shelf'],
+    [/Scan barcode/, 'barcode'],
+    [/Read a spine/, 'ocr'],
+  ] as const)('waits for the reader to choose %s before mounting the camera', async (name, mode) => {
+    renderApp('/');
+    expect(await screen.findByRole('heading', { name: 'Scan books' })).toBeInTheDocument();
+    expect(screen.queryByTestId('mock-scanner')).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('link', { name }));
+    expect(await screen.findByTestId('mock-scanner')).toHaveAttribute('data-mode', mode);
+    if (mode === 'shelf') {
+      fireEvent.click(screen.getByRole('button', { name: 'Exit shelf' }));
+      expect(await screen.findByRole('heading', { name: 'Scan books' })).toBeInTheDocument();
+    }
   });
 
-  it('hides the scan explainer once the library has books', async () => {
-    useBookStore.setState({ books: [makeBook()], shelves: [] });
-    renderApp('/scan');
-    await screen.findByTestId('mock-scanner');
-    expect(screen.queryByText(/Add books in seconds/)).not.toBeInTheDocument();
-    expect(screen.queryByText(/Three easy ways to capture a book/)).not.toBeInTheDocument();
+  it('passes a selected photo to shelf review and clears it on exit', async () => {
+    renderApp('/');
+    const file = new File(['sample'], 'shelf.jpg', { type: 'image/jpeg' });
+    fireEvent.change(await screen.findByTestId('start-shelf-photo'), { target: { files: [file] } });
+    expect(await screen.findByTestId('mock-scanner')).toHaveAttribute('data-photo', 'shelf.jpg');
+    fireEvent.click(screen.getByRole('button', { name: 'Exit shelf' }));
+    expect(await screen.findByTestId('start-shelf-photo')).toHaveValue('');
+    expect(screen.queryByTestId('mock-scanner')).not.toBeInTheDocument();
+  });
+
+  it('links recently added books to their library details', async () => {
+    useBookStore.setState({ books: [makeBook({ title: 'A recent title', id: 'id/one' })], shelves: [] });
+    renderApp('/');
+    expect(await screen.findByRole('link', { name: /A recent title/ })).toHaveAttribute('href', '/library?id=id%2Fone');
   });
 
   it('opens support and privacy from the scanner stubs', async () => {
@@ -628,14 +649,14 @@ describe('App', () => {
     expect(screen.getByTestId('mock-profile')).toBeInTheDocument();
   });
 
-  it('redirects unknown routes to home', async () => {
+  it('redirects unknown routes to the scan screen', async () => {
     renderApp('/not-a-real-route');
-    expect(await screen.findByTestId('mock-home')).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { name: 'Scan books' })).toBeInTheDocument();
   });
 
-  it('redirects / to home in full mode', async () => {
+  it('offers manual entry from the default screen', async () => {
     renderApp('/');
-    expect(await screen.findByTestId('mock-home')).toBeInTheDocument();
+    expect(await screen.findByTestId(uiContracts.scannerManualInputTestId)).toBeInTheDocument();
   });
 
   it('offers to merge local books on first sign-in and keeps them if declined', async () => {
@@ -741,9 +762,12 @@ describe('App', () => {
     });
   });
 
-  it('shows onboarding for an empty library and completes it', async () => {
+  it('lets new readers open the guide on demand and complete it', async () => {
     useProfileStore.setState({ preferences: { ...DEFAULT_PREFERENCES, onboardingCompleted: false } });
-    renderApp('/home');
+    renderApp('/');
+    await screen.findByRole('heading', { name: 'Scan books' });
+    expect(screen.queryByRole('dialog', { name: /welcome tour/i })).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'How to scan' }));
     expect(await screen.findByRole('dialog', { name: /welcome tour/i })).toBeInTheDocument();
     fireEvent.click(screen.getAllByRole('button', { name: /skip tour/i })[0]);
     await waitFor(() => {
@@ -787,7 +811,8 @@ describe('App', () => {
     fireEvent.focus(library);
     fireEvent.focus(profile);
     fireEvent.click(scan);
-    expect(await screen.findByTestId('mock-scanner')).toBeInTheDocument();
+    fireEvent.click(await screen.findByRole('link', { name: /Scan barcode/ }));
+    expect(await screen.findByTestId('mock-scanner')).toHaveAttribute('data-mode', 'barcode');
   });
 
   it('loads preferences from the cloud and marks dirty after a local change', async () => {
@@ -815,33 +840,33 @@ describe('App', () => {
     });
   });
 
-  it('shows marketing hero stats for an empty library and offline sync copy', async () => {
+  it('shows scan options for an empty library and offline sync copy', async () => {
     onlineState.online = false;
     useAuthStore.setState({ user: fakeUser as never });
     useSyncQueue.setState({ pendingChanges: 1, lastSyncedAt: null });
-    renderApp('/scan');
+    renderApp('/');
     expect(await screen.findByText('Offline')).toBeInTheDocument();
     expect(screen.getByText('1 change to sync')).toBeInTheDocument();
-    expect(screen.getByText('Nothing pinned yet')).toBeInTheDocument();
+    expect(screen.getByText('Books you add will appear here.')).toBeInTheDocument();
   });
 
-  it('shows plural pending-change copy on the marketing hero', async () => {
+  it('shows plural pending-change copy on the scan screen', async () => {
     useAuthStore.setState({ user: fakeUser as never });
     useSyncQueue.setState({ pendingChanges: 4, lastSyncedAt: null });
-    renderApp('/scan');
+    renderApp('/');
     expect(await screen.findByText('4 changes to sync')).toBeInTheDocument();
   });
 
-  it('shows last-synced copy on the marketing hero when everything is clean', async () => {
+  it('shows last-synced copy on the scan screen when everything is clean', async () => {
     useAuthStore.setState({ user: fakeUser as never });
     useSyncQueue.setState({ pendingChanges: 0, lastSyncedAt: new Date().toISOString() });
-    renderApp('/scan');
+    renderApp('/');
     expect(await screen.findByText(/Synced /)).toBeInTheDocument();
   });
 
   it('tells a guest the library is saved on this device', async () => {
     useSyncQueue.setState({ pendingChanges: 0, lastSyncedAt: null });
-    renderApp('/scan');
+    renderApp('/');
     expect(await screen.findByText('Saved on this device')).toBeInTheDocument();
     expect(screen.queryByText('Everything is up to date.')).not.toBeInTheDocument();
     expect(screen.queryByText('Sync status')).not.toBeInTheDocument();

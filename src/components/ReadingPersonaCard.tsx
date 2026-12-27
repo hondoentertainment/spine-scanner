@@ -1,10 +1,11 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Download, Share2, Sparkles } from 'lucide-react';
+import { Download, Share2, BookOpen } from 'lucide-react';
 import { loadLibrarySubjects, peekLibrarySubjects } from '../recommendations/engine.ts';
 import { deriveReadingPersona, personaShareDetails, type ReadingPersona } from '../sharing/readingPersona.ts';
 import { renderReadingPersonaPng } from '../sharing/readingPersonaImage.ts';
 import { canShareImageFiles, shareOrDownloadYearCard } from '../sharing/yearInBooksImage.ts';
 import type { BookEntry } from '../types.ts';
+import layout from './ReadingLayout.module.css';
 import s from './ReadingPersonaCard.module.css';
 
 interface ReadingPersonaCardProps {
@@ -120,10 +121,10 @@ export default function ReadingPersonaCard({ books, shelves = [] }: ReadingPerso
   }
 
   return (
-    <section className={`glass ${s.card}`} aria-label="Your reading persona">
+    <section className={layout.section} aria-label="Your reading persona">
       <div className={s.head}>
-        <Sparkles size={16} aria-hidden />
-        <h2 className={s.title}>Your reading persona</h2>
+        <BookOpen size={16} aria-hidden />
+        <h2 className={layout.heading}>Your reading persona</h2>
       </div>
       <p className={s.label}>{persona.label}</p>
       <p className={s.portrait}>{persona.portrait}</p>
@@ -151,7 +152,7 @@ export default function ReadingPersonaCard({ books, shelves = [] }: ReadingPerso
         <div className={s.actions}>
           <button
             type="button"
-            className={s.share}
+            className={layout.secondary}
             onClick={() => { void sharePersona(); }}
             disabled={sharing}
             aria-busy={sharing}

@@ -15,8 +15,8 @@ test.describe('MVP build shell', () => {
   });
 
   test('root route shows scanner, not Home feed', async ({ page }) => {
-    await expect(page.getByRole('heading', { name: /three easy ways/i })).toBeVisible();
-    await expect(page.getByRole('heading', { name: /^Home$/ })).toHaveCount(0);
+    await expect(page.getByRole('heading', { name: /^Scan books$/ })).toBeVisible();
+    await expect(page.getByRole('heading', { name: /^Reading$/ })).toHaveCount(0);
   });
 
   test('bottom nav has no Home tab', async ({ page }) => {

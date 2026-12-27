@@ -17,6 +17,7 @@ async function boxOf(locator: Locator): Promise<Box> {
 }
 
 async function expectMinTarget(locator: Locator, min = 44) {
+  await expect(locator).toBeVisible();
   const box = await boxOf(locator);
   expect(box.width, 'target width').toBeGreaterThanOrEqual(min);
   expect(box.height, 'target height').toBeGreaterThanOrEqual(min);
@@ -55,6 +56,14 @@ async function seedCloudSignIn(page: Page) {
 
 async function hooksEnabled(page: Page): Promise<boolean> {
   return page.evaluate(() => document.documentElement.dataset.e2eHooks === 'true');
+}
+
+async function openTour(page: Page) {
+  await page.goto('./');
+  const help = page.getByRole('button', { name: 'How to scan' });
+  await expectMinTarget(help);
+  await expect(page.getByRole('dialog', { name: /welcome tour/i })).toHaveCount(0);
+  await help.click();
 }
 
 async function assertTourClearsTabBar(page: Page) {
@@ -102,7 +111,7 @@ test.describe('Mobile QA', () => {
       { width: 393, height: 852 },
     ]) {
       await page.setViewportSize(viewport);
-      await page.goto('./');
+      await openTour(page);
       await assertTourClearsTabBar(page);
 
       await page.getByRole('button', { name: /^next$/i }).click();
@@ -114,7 +123,7 @@ test.describe('Mobile QA', () => {
 
   test('welcome tour stays readable on a desktop width', async ({ page }) => {
     await page.setViewportSize({ width: 1280, height: 800 });
-    await page.goto('./');
+    await openTour(page);
     const dialog = page.getByRole('dialog', { name: /welcome tour/i });
     const panel = dialog.locator(':scope > *').first();
     await expect(dialog).toBeVisible();
@@ -133,22 +142,39 @@ test.describe('Mobile QA', () => {
       return;
     }
 
-    await expectMinTarget(page.getByRole('button', { name: 'Profile and settings' }));
-    await expectMinTarget(page.getByRole('button', { name: 'Continue with Google' }).first());
-    await expectMinTarget(page.getByRole('button', { name: 'Use email instead' }).first());
+    const header = page.getByRole('banner');
+    const account = header.locator('summary[aria-label="Account and sync"]');
+    const profile = page.getByTestId(uiContracts.navTabTestId('profile'));
+    const google = header.getByRole('button', { name: 'Continue with Google' });
+    const gear = header.getByRole('button', { name: 'Profile and settings' });
+    const email = header.getByRole('button', { name: 'Use email instead' });
+    await expectMinTarget(profile);
+    await expectMinTarget(account);
+    await expect(google).toBeHidden();
+    await account.click();
+    await expectMinTarget(gear);
+    await expectMinTarget(google);
+    await expectMinTarget(email);
 
     await page.setViewportSize({ width: 1280, height: 800 });
-    const google = page.getByRole('button', { name: 'Continue with Google' }).first();
-    const gear = page.getByRole('button', { name: 'Profile and settings' });
-    const title = page.getByRole('heading', { level: 1, name: /spinescanner/i });
+    const title = header.getByRole('heading', { level: 1, name: /spine\s*scanner/i });
+    await expectMinTarget(profile);
+    await expectMinTarget(account);
     await expectMinTarget(google);
     await expectMinTarget(gear);
-    await expectMinTarget(page.getByRole('button', { name: 'Use email instead' }).first());
+    await expectMinTarget(email);
     const googleBox = await boxOf(google);
     expect(googleBox.width).toBeLessThan(420);
-    expect(overlaps(await boxOf(title), await boxOf(gear))).toBe(false);
+    expect(overlaps(await boxOf(title), await boxOf(account))).toBe(false);
+    expect(overlaps(await boxOf(profile), await boxOf(account))).toBe(false);
     const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
     expect(overflow).toBeLessThanOrEqual(1);
+    await gear.click();
+    const main = page.getByRole('main');
+    await expect(main.getByRole('heading', { name: 'Profile & Settings' })).toBeVisible();
+    await expect(google).toBeHidden();
+    await expect(main.getByRole('button', { name: 'Continue with Google' })).toBeEnabled();
+    await expect(main.getByRole('button', { name: 'Use email instead' })).toBeEnabled();
   });
 
   test('profile inputs and delete actions meet the 44px target', async ({ page }) => {
@@ -172,7 +198,7 @@ test.describe('Mobile QA', () => {
   test('ISBN submit name includes the visible Add label', async ({ page }) => {
     await seedCompleted(page);
     await page.setViewportSize({ width: 375, height: 667 });
-    await page.goto('./scan');
+    await page.goto('./');
     const add = page.getByTestId(uiContracts.scannerManualSubmitTestId);
     await expect(add).toBeVisible();
     await expect(add).toContainText('Add');

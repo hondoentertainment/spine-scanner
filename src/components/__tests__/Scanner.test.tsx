@@ -3,6 +3,8 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { render, screen, fireEvent, waitFor, act, within } from '@testing-library/react';
 import Scanner from '../Scanner';
 import { ToastProvider } from '../Toast';
+import type { LiveSpineTrack } from '../../shelf/liveSpineLook.ts';
+import { MAX_LIVE_REVIEW_ROWS } from '../../shelf/liveAutoAdd.ts';
 
 const { runBrowserShelfScan } = vi.hoisted(() => ({
   runBrowserShelfScan: vi.fn(async () => [] as unknown[]),
@@ -13,13 +15,15 @@ vi.mock('../../shelf/runBrowserShelfScan.ts', () => ({
 }));
 
 const observeLiveOptions = vi.hoisted(() => vi.fn());
+const frames = vi.hoisted(() => ({ current: null as LiveSpineTrack[] | null }));
 vi.mock('../../hooks/useLiveSpineLook.ts', async (importOriginal) => {
   const actual = await importOriginal<typeof import('../../hooks/useLiveSpineLook.ts')>();
   return {
     ...actual,
     useLiveSpineLook: (options: Parameters<typeof actual.useLiveSpineLook>[0]) => {
       observeLiveOptions(options);
-      return actual.useLiveSpineLook(options);
+      const live = actual.useLiveSpineLook(options);
+      return frames.current ? { ...live, tracks: frames.current, sourceSize: { width: 640, height: 480 } } : live;
     },
   };
 });
@@ -234,6 +238,7 @@ const renderWithToast = (ui: React.ReactElement) =>
 
 describe('Scanner', () => {
   beforeEach(async () => {
+    frames.current = null;
     ocrText = '';
     barcodeResult = null;
     ocrConfidence = undefined;
@@ -253,6 +258,7 @@ describe('Scanner', () => {
     vi.spyOn(HTMLVideoElement.prototype, 'videoWidth', 'get').mockImplementation(() => cameraControl.videoWidth);
     vi.spyOn(HTMLVideoElement.prototype, 'videoHeight', 'get').mockImplementation(() => cameraControl.videoHeight);
     vi.spyOn(HTMLVideoElement.prototype, 'play').mockImplementation(() => Promise.resolve());
+    vi.spyOn(HTMLVideoElement.prototype, 'pause').mockImplementation(() => {});
   });
 
   afterEach(() => {
@@ -828,6 +834,182 @@ describe('Scanner', () => {
   });
 
   describe('shelf photo mode', () => {
+    it('applies shelf query changes to an already-mounted scanner without replacing the camera', async () => {
+      const onScan = vi.fn();
+      const scanner = (initialShelf: boolean) => (
+        <ToastProvider><Scanner initialShelf={initialShelf} onScan={onScan} isScanning={false} /></ToastProvider>
+      );
+      const view = render(scanner(false));
+      await screen.findByText('Camera ready');
+      const video = view.container.querySelector('video');
+      view.rerender(scanner(true));
+      expect(screen.getByRole('dialog', { name: 'Expanded book scanner' })).toBeInTheDocument();
+      expect(screen.getByRole('radio', { name: /^Shelf:/ })).toHaveAttribute('aria-checked', 'true');
+      view.rerender(scanner(false));
+      expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+      expect(screen.getByRole('radio', { name: /^Auto:/ })).toHaveAttribute('aria-checked', 'true');
+      expect(view.container.querySelector('video')).toBe(video);
+      expect(cameraControl.getUserMedia).toHaveBeenCalledOnce();
+    });
+
+    it('switches launch modes and only notifies the launcher on an explicit shelf exit', async () => {
+      const onExitShelf = vi.fn();
+      const scanner = (initialMode: 'barcode' | 'ocr' | 'shelf', shelfRequest = 0) => (
+        <ToastProvider><Scanner initialMode={initialMode} shelfRequest={shelfRequest} onExitShelf={onExitShelf}
+          onScan={vi.fn()} isScanning={false} /></ToastProvider>
+      );
+      const view = render(scanner('barcode'));
+      await screen.findByText('Camera ready');
+      expect(screen.getByRole('radio', { name: /^Barcode:/ })).toHaveAttribute('aria-checked', 'true');
+      expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+      view.rerender(scanner('shelf'));
+      expect(screen.getByRole('dialog')).toBeInTheDocument();
+      view.rerender(scanner('ocr'));
+      expect(screen.getByRole('radio', { name: /^Spine:/ })).toHaveAttribute('aria-checked', 'true');
+      expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+      expect(onExitShelf).not.toHaveBeenCalled();
+      view.rerender(scanner('ocr', 1));
+      fireEvent.keyDown(document, { key: 'Escape' });
+      expect(onExitShelf).toHaveBeenCalledOnce();
+      expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+      view.rerender(scanner('ocr', 2));
+      fireEvent.click(screen.getByRole('button', { name: 'Exit expanded scanner' }));
+      expect(onExitShelf).toHaveBeenCalledTimes(2);
+      expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    });
+
+    it('resumes a preview that the browser had already paused before the reader pressed Pause', async () => {
+      vi.spyOn(HTMLVideoElement.prototype, 'paused', 'get').mockReturnValue(true);
+      renderWithToast(<Scanner onScan={vi.fn()} isScanning={false} initialShelf />);
+      await screen.findByText('Camera ready');
+      const play = vi.mocked(HTMLVideoElement.prototype.play).mockClear();
+      const pause = vi.mocked(HTMLVideoElement.prototype.pause).mockClear();
+      fireEvent.click(screen.getByRole('button', { name: 'Pause' }));
+      expect(pause).not.toHaveBeenCalled();
+      fireEvent.click(screen.getByRole('button', { name: 'Resume' }));
+      expect(play).toHaveBeenCalledOnce();
+      expect(cameraControl.getUserMedia).toHaveBeenCalledOnce();
+    });
+
+    it('freezes a full review batch and prevents automatic playback from moving the retained outlines', async () => {
+      vi.spyOn(HTMLVideoElement.prototype, 'paused', 'get').mockReturnValue(false);
+      const view = renderWithToast(<Scanner onScan={vi.fn()} isScanning={false} initialMode="shelf" />);
+      await screen.findByText('Camera ready');
+      const pause = vi.mocked(HTMLVideoElement.prototype.pause).mockClear();
+      const options = observeLiveOptions.mock.calls.at(-1)?.[0];
+      act(() => {
+        for (let i = 1; i <= MAX_LIVE_REVIEW_ROWS; i++) {
+          options.onReviewCandidate({ trackId: 'live-' + i, title: 'Book ' + i, author: 'Test Author', isbn: '',
+            confidence: 0.85, stableReads: 2, previewUrl: '', rawText: '' });
+        }
+      });
+      expect(observeLiveOptions.mock.calls.at(-1)?.[0].paused).toBe(true);
+      expect(screen.getByRole('button', { name: 'Pause' })).toBeDisabled();
+      expect(screen.getByTestId('shelf-readout')).toHaveTextContent('Batch full');
+      expect(pause).toHaveBeenCalledOnce();
+      fireEvent.play(view.container.querySelector('video')!);
+      expect(pause).toHaveBeenCalledTimes(2);
+    });
+
+    it('keeps a pinned crop through brief misses and reacquisition without assigning its number to another spine', async () => {
+      const book: LiveSpineTrack = {
+        trackId: 'live-4', box: { x: 14, y: 8, width: 48, height: 140 }, detectConfidence: 0.9,
+        hits: 3, misses: 0, stableReads: 2, lastOcrAt: 0, added: false, skippedDuplicate: false,
+        title: 'Kindred', author: 'Octavia Butler', isbn: '', recognitionKey: 'title:kindred|octavia butler', readConfidence: 0.91,
+      };
+      const neighbor = { ...book, trackId: 'live-5', title: 'Dune', box: { ...book.box, x: 120 } };
+      frames.current = [book, neighbor];
+      const scanner = () => <ToastProvider><Scanner onScan={vi.fn()} isScanning={false} initialShelf /></ToastProvider>;
+      const view = render(scanner());
+      await screen.findByText('Camera ready');
+      fireEvent.change(screen.getByLabelText('Inspect a spine'), { target: { value: book.trackId } });
+      const readout = screen.getByTestId('shelf-readout');
+      expect(readout).toHaveTextContent('Selected · Spine 1');
+      const src = within(readout).getByRole('img').getAttribute('src');
+      for (const transient of [{ ...book, misses: 1 }, { ...book, hits: 1 }]) {
+        frames.current = [transient, neighbor];
+        view.rerender(scanner());
+        expect(readout).toHaveTextContent('Kindred');
+        expect(readout).not.toHaveTextContent(/Spine 1|Dune/);
+        expect(within(readout).getByRole('img', { name: 'Camera crop of selected spine' })).toHaveAttribute('src', src);
+      }
+      frames.current = [book, neighbor];
+      view.rerender(scanner());
+      expect(readout).toHaveTextContent('Selected · Spine 1');
+      frames.current = [neighbor];
+      view.rerender(scanner());
+      expect(readout).not.toHaveTextContent('Kindred');
+      expect(within(readout).queryByRole('button', { name: 'Close spine inspection' })).not.toBeInTheDocument();
+    });
+
+    it('processes each launched shelf photo once in StrictMode, without requiring camera permission', async () => {
+      const onShelfFileHandled = vi.fn();
+      const shelfFile = new File(['photo'], 'books.png', { type: 'image/png' });
+      runBrowserShelfScan.mockResolvedValue([{ id: 's1', title: 'Kindred', author: 'Octavia Butler', isbn: '',
+        confidence: 0.86, reviewReason: '', decision: 'accept', metadataSource: 'manual', previewUrl: '', coverImg: '',
+        pageCount: 0, detectionMethod: 'ocr', needsReview: true, rawText: '' }]);
+      const scanner = (isScanning: boolean) => (
+        <React.StrictMode><ToastProvider><Scanner onScan={vi.fn()} isScanning={isScanning} initialMode="shelf"
+          shelfFile={shelfFile} onShelfFileHandled={onShelfFileHandled} /></ToastProvider></React.StrictMode>
+      );
+      const view = render(scanner(false));
+      await screen.findByRole('heading', { name: 'Check these books' });
+      view.rerender(scanner(false));
+      expect(runBrowserShelfScan).toHaveBeenCalledExactlyOnceWith(expect.stringMatching(/^data:image\/png/), expect.any(Object));
+      expect(onShelfFileHandled).toHaveBeenCalledOnce();
+      expect(cameraControl.getUserMedia).not.toHaveBeenCalled();
+    });
+
+    it('does not let completion of a previous upload clear a replacement selected while scanning', async () => {
+      const first = new File(['first'], 'first.png', { type: 'image/png' });
+      const second = new File(['second'], 'second.png', { type: 'image/png' });
+      const handled = vi.fn();
+      let finishFirst!: (books: unknown[]) => void;
+      runBrowserShelfScan.mockImplementationOnce(() => new Promise(resolve => { finishFirst = resolve; }));
+      const scanner = (file: File) => (
+        <ToastProvider><Scanner onScan={vi.fn()} isScanning={false} initialMode="shelf"
+          shelfFile={file} onShelfFileHandled={() => handled(file)} /></ToastProvider>
+      );
+      const view = render(scanner(first));
+      await waitFor(() => expect(runBrowserShelfScan).toHaveBeenCalledOnce());
+      view.rerender(scanner(second));
+      expect(handled).not.toHaveBeenCalled();
+      await act(async () => { finishFirst([]); });
+      await waitFor(() => expect(handled).toHaveBeenCalledExactlyOnceWith(second));
+      expect(runBrowserShelfScan).toHaveBeenCalledTimes(2);
+      expect(runBrowserShelfScan.mock.calls[0][0]).not.toBe(runBrowserShelfScan.mock.calls[1][0]);
+    });
+
+    it.each(['failed read', 'cancel review', 'confirm import'])('returns to the photo launcher without camera access on %s', async outcome => {
+      const onExitShelf = vi.fn();
+      const onShelfImport = vi.fn().mockReturnValueOnce(false).mockReturnValue(true);
+      const shelfFile = new File(['photo'], 'books.png', { type: 'image/png' });
+      if (outcome !== 'failed read') {
+        runBrowserShelfScan.mockResolvedValue([{ id: 's1', title: 'Kindred', author: 'Octavia Butler', isbn: '',
+          confidence: 0.86, reviewReason: '', decision: 'accept', metadataSource: 'manual', previewUrl: '', coverImg: '',
+          pageCount: 0, detectionMethod: 'ocr', needsReview: true, rawText: '' }]);
+      }
+      renderWithToast(<Scanner onScan={vi.fn()} isScanning={false} initialMode="shelf" shelfFile={shelfFile}
+        onExitShelf={onExitShelf} onShelfImport={onShelfImport} />);
+      if (outcome !== 'failed read') {
+        await screen.findByRole('heading', { name: 'Check these books' });
+        expect(onExitShelf).not.toHaveBeenCalled();
+        if (outcome === 'cancel review') {
+          fireEvent.click(screen.getByRole('button', { name: 'Scan another photo' }));
+          expect(onShelfImport).not.toHaveBeenCalled();
+        } else {
+          fireEvent.click(screen.getByTestId('shelf-import-btn'));
+          expect(onExitShelf).not.toHaveBeenCalled();
+          expect(screen.getByRole('heading', { name: 'Check these books' })).toBeInTheDocument();
+          fireEvent.click(screen.getByTestId('shelf-import-btn'));
+          expect(onShelfImport).toHaveBeenCalledTimes(2);
+        }
+      }
+      await waitFor(() => expect(onExitShelf).toHaveBeenCalledOnce());
+      expect(runBrowserShelfScan).toHaveBeenCalledOnce();
+      expect(cameraControl.getUserMedia).not.toHaveBeenCalled();
+    });
+
     it('collects live reads across the shelf without importing until the user confirms', async () => {
       const onShelfImport = vi.fn();
       const onLiveAutoAdd = vi.fn();

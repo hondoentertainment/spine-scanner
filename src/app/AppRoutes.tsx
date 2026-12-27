@@ -6,7 +6,6 @@ import PublicInfoPage from '../components/PublicInfoPage.tsx';
 import type { PublicPage } from '../components/PublicInfoPage.tsx';
 import type { ManualIsbnFormHandle } from '../components/ManualIsbnForm.tsx';
 import type { LiveAutoAddRequest, LiveAutoAddResult, ScanHandlerResult, ScanRequestOptions } from '../hooks/useScanCapture.ts';
-import { isMvpMode } from '../lib/appMode.ts';
 import type { ShelfReviewItem } from '../shelf/types.ts';
 import type { SupportDiagnosticsSnapshot } from '../utils/supportDiagnostics.ts';
 import LibraryRoute from '../views/LibraryRoute.tsx';
@@ -54,9 +53,32 @@ export default function AppRoutes({
   goToMain,
   openPublicPage,
 }: AppRoutesProps) {
+  const capture = (
+    <ErrorBoundary>
+      <Suspense fallback={<RouteFallback />}>
+        <ScanView
+          online={online}
+          isbnFormRef={isbnFormRef}
+          loading={loading}
+          error={scanError}
+          isbnEntryActive={isbnEntryActive}
+          onIsbnActiveChange={onIsbnActiveChange}
+          recentAdd={recentAdd}
+          onDismissRecentAdd={onDismissRecentAdd}
+          onScan={onScan}
+          onPhotoCapture={onPhotoCapture}
+          onShelfImport={onShelfImport}
+          onLiveAutoAdd={onLiveAutoAdd}
+          onUndoLiveAdd={onUndoLiveAdd}
+          openPublicPage={openPublicPage}
+        />
+      </Suspense>
+    </ErrorBoundary>
+  );
   return (
     <Routes>
-      <Route path="/" element={<Navigate to={isMvpMode() ? '/scan' : '/home'} replace />} />
+      <Route path="/" element={capture} />
+      <Route path="/scan" element={capture} />
       <Route
         path="/about"
         element={(
@@ -107,32 +129,6 @@ export default function AppRoutes({
           <ErrorBoundary>
             <Suspense fallback={<RouteFallback />}>
               <HomeFeed />
-            </Suspense>
-          </ErrorBoundary>
-        )}
-      />
-      <Route
-        path="/scan"
-        element={(
-          <ErrorBoundary>
-            <Suspense fallback={<RouteFallback />}>
-            <ScanView
-              online={online}
-              isbnFormRef={isbnFormRef}
-              loading={loading}
-              error={scanError}
-              isbnEntryActive={isbnEntryActive}
-              onIsbnActiveChange={onIsbnActiveChange}
-              recentAdd={recentAdd}
-              onDismissRecentAdd={onDismissRecentAdd}
-              onScan={onScan}
-              onPhotoCapture={onPhotoCapture}
-              onShelfImport={onShelfImport}
-              onLiveAutoAdd={onLiveAutoAdd}
-              onUndoLiveAdd={onUndoLiveAdd}
-              goToMain={goToMain}
-              openPublicPage={openPublicPage}
-            />
             </Suspense>
           </ErrorBoundary>
         )}
@@ -225,7 +221,7 @@ export default function AppRoutes({
           </ErrorBoundary>
         )}
       />
-      <Route path="*" element={<Navigate to="/home" replace />} />
+      <Route path="*" element={<Navigate to="/" replace />} />
     </Routes>
   );
 }

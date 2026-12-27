@@ -14,7 +14,7 @@ export function useAppNavigation() {
   }, [navigate]);
 
   const closePublicPage = useCallback(() => {
-    navigate('/home');
+    navigate('/');
     setSrAnnouncement('Returned to app');
   }, [navigate]);
 

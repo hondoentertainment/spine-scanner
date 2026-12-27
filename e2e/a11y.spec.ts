@@ -4,7 +4,9 @@ import { expect, test, type Page } from '@playwright/test';
 const PROFILE_STORAGE_KEY = 'spine-scanner-preferences';
 
 const ROUTES: Array<{ name: string; path: string }> = [
-  { name: 'home', path: './' },
+  { name: 'scan start', path: './' },
+  { name: 'reading', path: './home' },
+  { name: 'wishlist', path: './want' },
   { name: 'library', path: './library' },
   { name: 'data', path: './data' },
   { name: 'profile', path: './profile' },

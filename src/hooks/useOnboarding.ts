@@ -1,6 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
 import type { PublicPage } from '../components/PublicInfoPage.tsx';
-import { isMvpMode } from '../lib/appMode.ts';
 import { useBookStore } from '../store/useBookStore.ts';
 import { useProfileStore } from '../store/useProfileStore.ts';
 
@@ -15,25 +14,18 @@ export function useOnboarding(publicPage: PublicPage | null, suppressed = false)
     }
   }, [preferences.onboardingCompleted, books.length, updatePreferences]);
 
+  // Keep scanning available on the first visit. The guide can be replayed
+  // from the header at any time, even after a reader has added books.
   useEffect(() => {
-    if (isMvpMode()) {
-      setShowOnboarding(false);
-      return;
-    }
-    if (publicPage || suppressed) {
-      setShowOnboarding(false);
-      return;
-    }
+    if (publicPage || suppressed) setShowOnboarding(false);
+  }, [publicPage, suppressed]);
 
-    if (!preferences.onboardingCompleted && books.length === 0) {
-      setShowOnboarding(true);
-    }
-  }, [preferences.onboardingCompleted, books.length, publicPage, suppressed]);
+  const openGuide = useCallback(() => setShowOnboarding(true), []);
 
   const completeOnboarding = useCallback(() => {
     setShowOnboarding(false);
     updatePreferences({ onboardingCompleted: true });
   }, [updatePreferences]);
 
-  return { showOnboarding, completeOnboarding };
+  return { showOnboarding, openGuide, completeOnboarding };
 }
