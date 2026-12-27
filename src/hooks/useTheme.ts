@@ -27,9 +27,9 @@ export const useTheme = () => {
   useEffect(() => {
     if (typeof document === 'undefined') return;
     const themeColor =
-      theme === 'light' ? '#f1f5f9'
+      theme === 'light' ? '#f8f7f2'
       : theme === 'high-contrast' ? '#000000'
-      : '#0f172a';
+      : '#0b1016';
     document.getElementById('app-theme-color')?.setAttribute('content', themeColor);
     const apple = document.getElementById('apple-status-bar-style');
     if (apple) {

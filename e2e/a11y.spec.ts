@@ -4,7 +4,9 @@ import { expect, test, type Page } from '@playwright/test';
 const PROFILE_STORAGE_KEY = 'spine-scanner-preferences';
 
 const ROUTES: Array<{ name: string; path: string }> = [
-  { name: 'home', path: './' },
+  { name: 'scan start', path: './' },
+  { name: 'reading', path: './home' },
+  { name: 'wishlist', path: './want' },
   { name: 'library', path: './library' },
   { name: 'data', path: './data' },
   { name: 'profile', path: './profile' },
@@ -49,11 +51,25 @@ test.describe('Accessibility (axe-core)', () => {
                 .join('\n')}`
             : undefined,
         ).toBe(0);
+        // A fast transition can finish before axe samples it. Check both
+        // entering and leaving tabs for a foreground/background crossfade.
+        const tabs = page.getByRole('tab');
+        await tabs.evaluateAll(elements => {
+          for (const tab of elements) {
+            tab.addEventListener('transitionrun', event => {
+              const property = (event as TransitionEvent).propertyName;
+              if (event.target === tab && ['color', 'background-color'].includes(property)) {
+                tab.setAttribute('data-contrast-transition', property);
+              }
+            });
+          }
+        });
         for (const tabName of ['Import', 'Maintain']) {
           await page.getByRole('tab', { name: tabName }).click();
           const tabResults = await new AxeBuilder({ page })
             .withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa'])
             .analyze();
+          expect(await page.locator('[data-contrast-transition]').count()).toBe(0);
           const tabContrast = tabResults.violations.filter((v) => v.id === 'color-contrast' && v.impact === 'serious');
           expect(
             tabContrast.flatMap((v) => v.nodes).length,

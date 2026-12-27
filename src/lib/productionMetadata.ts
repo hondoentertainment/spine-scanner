@@ -1,5 +1,5 @@
 export const APP_TITLE = 'SpineScanner';
-export const APP_DESCRIPTION = 'Digitize and manage your personal book library with barcode scanning, OCR fallback, optional cloud sync, and export-friendly ownership.';
+export const APP_DESCRIPTION = 'Scan a whole shelf or one book at a time. Review titles, organize your library, and track your reading with optional cloud sync.';
 
 const PLACEHOLDER_EMAILS = new Set(['noreply@example.com', 'support@example.com']);
 

@@ -1618,3 +1618,71 @@
   .shelfTools .controlsPanel { grid-template-columns: repeat(2, minmax(0,1fr)); align-content: safe center; }
   .unavailableShelf .controlsPanel { justify-content: safe center; }
 }
+
+/* Keep the scan action and the mode controls within reach on a short phone. */
+.standardScanner { gap: clamp(1rem, 2.6vw, 2.5rem); min-height: 0; }
+.standardScanner .controlsPanel { padding: .35rem 0; background: transparent; border: 0; gap: .85rem; }
+.standardScanner .cameraPanel { order: -1; min-width: 0; }
+.standardScanner .cameraPanel video { position: absolute; inset: 0; }
+.standardScanner .panelTitle { font: 500 2.1rem/1.08 var(--font-display); color: var(--text-main); margin: 0; }
+.standardScanner :is(.statusText, .panelDescription, .footerLink, .scanHealthText, .scanModeDesc) { color: var(--text-muted); margin: 0; }
+.standardScanner :is(.statusHeading, .scanHealthTitle) { color: var(--text-main); }
+.standardScanner .panelDescription { font-size: .93rem; }
+.standardScanner .systemStatus { color: var(--accent-blue); margin: 0; }
+.standardScanner .systemStatusError { color: var(--error); }
+.standardScanner .secondaryRow, .standardScanner .fallbackActions { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .5rem; margin: 0; }
+.standardScanner .captureActions { display: grid; gap: .5rem; }
+.standardScanner .primaryBtn {
+  flex-direction: row; gap: .55rem; margin: 0; grid-column: 1 / -1; border-radius: .9rem;
+  background: var(--gold) !important; color: var(--on-gold); padding: .7rem;
+  min-height: 54px; font-size: 1rem; box-shadow: none;
+}
+.standardScanner .primaryBtn::before, .standardScanner .ctaSubtext { display: none; }
+.standardScanner :is(.ctaIcon, .secondaryBtnIcon) { background: transparent; width: auto; height: auto; }
+.standardScanner .secondaryBtn, .standardScanner .scanModeBtn, .standardScanner .scanHealthCard {
+  color: var(--text-main); background: var(--surface-solid) !important; border: 1px solid var(--glass-border);
+}
+.standardScanner .secondaryBtn { min-height: 48px; flex-direction: row; padding: .4rem; gap: .32rem; }
+.standardScanner .scanModeBtn[aria-checked="true"] {
+  background: var(--gold) !important; color: var(--on-gold); border-color: transparent; box-shadow: none;
+}
+.standardScanner .scanModeBtn[aria-checked="true"] .scanModeDesc { color: var(--on-gold); }
+.standardScanner :is(.scanModeBtn, .secondaryBtn):hover { border-color: var(--accent-blue); }
+.standardScanner .scanModeSelector, .standardScanner .statusLine { margin: 0; }
+.standardScanner .scanModeBtn { align-items: center; text-align: center; }
+.standardScanner .guideCorner { border-color: var(--gold); }
+.standardScanner .scanLine { background: var(--gold); box-shadow: 0 0 12px #ffdc74b0; }
+.standardScanner .cameraControlBtn { min-width: 44px; min-height: 44px; }
+.standardScanner .cameraUnavailable { display: grid; justify-items: center; gap: .65rem; color: #fffaf1; font-size: .98rem; font-weight: 550; max-width: min(75%, 28ch); }
+.standardScanner .cameraUnavailable svg { color: var(--gold); }
+.standardScanner:has(.cameraUnavailable) :is(.systemStatus, .statusLine, .panelDescription) { display: none; }
+.standardScanner:has(.cameraUnavailable) .cameraPanel { min-height: 320px; }
+@media (max-width: 768px) {
+  .standardScanner { flex-direction: column; gap: .6rem; }
+  .standardScanner .controlsPanel { padding: 0; gap: .6rem; }
+  .standardScanner .cameraPanel { height: clamp(205px, calc(100dvh - 26rem), 56dvh); max-height: none; }
+  .standardScanner:has(.cameraUnavailable) .cameraPanel { height: clamp(165px, 28dvh, 235px); min-height: 0; }
+  .standardScanner .scanModeSelector { order: -2; grid-template-columns: repeat(4, minmax(0,1fr)); gap: .35rem; }
+  .standardScanner .scanModeBtn { min-height: 44px; font-size: .81rem; padding: .4rem .1rem; }
+  .standardScanner .captureActions { order: -1; }
+  .standardScanner :is(.scanModeDesc, .systemStatus, .panelDescription) { display: none; }
+  .standardScanner .panelTitle { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .standardScanner .statusLine { align-items: center; text-align: center; }
+  .standardScanner .statusHeading { font-size: .9rem; }
+}
+@media (max-width: 360px) {
+  .standardScanner .secondaryBtn { font-size: .73rem; }
+  .standardScanner .cameraUnavailable { font-size: .89rem; }
+}
+
+/* The file already chosen is the preview. Keep the progress and exit actions available. */
+.photoWorkspace :is(.scanModeSelector, .captureActions, .viewfinderOverlay, .liveReviewPanel, .statusHeading) { display: none; }
+.photoWorkspace .controlsPanel { gap: .85rem; padding: 1rem; background: #0b1016; }
+.photoWorkspace .statusText { color: #f8f7f2; font-size: .96rem; }
+.photoWorkspace .cancelScanBtn { margin: 0; min-height: 46px; background: #212934; color: white; }
+.photoWorkspace .cameraControls { z-index: 18; }
+.photoPreview { width: 100%; height: 100%; position: absolute; inset: 0; object-fit: contain; }
+.cameraLoadingText { color: #f8f7f2; }
+.photoWorkspace .cameraLoadingText { position: absolute; bottom: 1rem; padding: .6rem 1rem; border-radius: 2rem; background: #0b1016e6; color: var(--gold); }
+.immersiveScanner .scanModeBtnActive { background: var(--gold) !important; border-color: var(--gold); color: var(--on-gold); box-shadow: none; }
+.immersiveScanner:not(.compactShelf) .primaryBtn { background: var(--gold) !important; color: var(--on-gold); }

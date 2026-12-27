@@ -1,5 +1,5 @@
 import { Suspense, useRef } from 'react';
-import { useLocation } from 'react-router-dom';
+import { useLocation, useNavigate } from 'react-router-dom';
 import CloudMergePrompt from './components/CloudMergePrompt.tsx';
 import OnboardingModal from './components/OnboardingModal.tsx';
 import { DEFAULT_ONBOARDING_STEPS } from './components/onboardingContent.tsx';
@@ -24,6 +24,7 @@ import styles from './components/App.module.css';
 
 function App() {
   const location = useLocation();
+  const navigate = useNavigate();
   const publicPage = getPublicPageFromPath(location.pathname);
   const sharePage = location.pathname.startsWith('/s/');
   const showLegalFooter = !sharePage && (publicPage != null || location.pathname === '/profile');
@@ -69,6 +70,7 @@ function App() {
         lastSyncedAt={sync.lastSyncedAt}
         syncFailedRecently={sync.syncFailedRecently}
         onSyncNow={() => { void sync.handleSyncNow(); }}
+        onGuide={onboarding.openGuide}
         onOpenProfile={() => nav.goToMain('/profile', 'Profile view')}
         onAnnounce={nav.setSrAnnouncement}
       />}
@@ -79,7 +81,6 @@ function App() {
         className={`${styles.mainContent} ${sharePage || showLegalFooter ? '' : styles.mainClearsTabBar}`.trim()}
         tabIndex={-1}
       >
-        {!sharePage && <PwaInstallPrompt />}
         {!sharePage && <ScanQueueIndicator
           items={offlineScans.items}
           onRetry={(id) => { void offlineScans.retry(id); }}
@@ -88,6 +89,7 @@ function App() {
         <AppRoutes
           diagnostics={diagnostics}
           onClosePublic={nav.closePublicPage}
+          onGuide={onboarding.openGuide}
           online={sync.online}
           isbnFormRef={scan.isbnFormRef}
           loading={scan.loading}
@@ -104,6 +106,7 @@ function App() {
           goToMain={nav.goToMain}
           openPublicPage={nav.openPublicPage}
         />
+        {!sharePage && <PwaInstallPrompt />}
       </main>
 
       {!sharePage && <OnboardingModal
@@ -111,7 +114,7 @@ function App() {
         steps={DEFAULT_ONBOARDING_STEPS.map((step) => ({
           ...step,
           onCta: step.id === 'scan'
-            ? () => nav.goToMain('/scan', 'Scanner view')
+            ? () => navigate('/scan?mode=shelf', { state: { returnOnShelfExit: true } })
             : step.id === 'organize'
               ? () => nav.goToMain('/library', 'Library view')
               : step.onCta,
@@ -138,12 +141,9 @@ function App() {
       )}
 
       <style>{`
-        .app-container { opacity: 0; animation: fadeIn 0.8s ease-out forwards; }
         .animate-spin { animation: spin 1s linear infinite; }
-        @keyframes fadeIn { from { opacity: 0; } to { opacity: 1; } }
         @keyframes spin { from { transform: rotate(0deg); } to { transform: rotate(360deg); } }
         @media (prefers-reduced-motion: reduce) {
-          .app-container { opacity: 1; animation: none !important; }
           .animate-spin { animation: none !important; }
         }
       `}</style>

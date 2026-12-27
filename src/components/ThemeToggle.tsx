@@ -16,10 +16,10 @@ interface ThemeMeta {
 }
 
 const THEME_META: Record<ThemePreference, ThemeMeta> = {
-  light:           { label: 'Light',         next: 'dark',          icon: <Sun size={14} /> },
-  dark:            { label: 'Dark',          next: 'system',        icon: <Moon size={14} /> },
-  system:          { label: 'System',        next: 'high-contrast', icon: <Monitor size={14} /> },
-  'high-contrast': { label: 'High contrast', next: 'light',         icon: <Contrast size={14} /> },
+  light:           { label: 'Light',         next: 'dark',          icon: <Sun size={19} /> },
+  dark:            { label: 'Dark',          next: 'system',        icon: <Moon size={19} /> },
+  system:          { label: 'System',        next: 'high-contrast', icon: <Monitor size={19} /> },
+  'high-contrast': { label: 'High contrast', next: 'light',         icon: <Contrast size={19} /> },
 };
 
 const ThemeToggle: React.FC<ThemeToggleProps> = ({ themePreference, onToggle }) => {

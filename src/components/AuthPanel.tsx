@@ -430,12 +430,7 @@ const AuthPanel: React.FC<AuthPanelProps> = ({ onSyncNow, syncing, lastSyncedAt,
           {emailError && <p id={emailErrorId} className={s.fieldError} role="alert">{emailError}</p>}
           <button type="submit" disabled={loading || !online}
             className={s.submitBtn}
-            aria-busy={loading || undefined}
-            style={{
-              background: !online ? 'rgba(255,255,255,0.1)' : 'linear-gradient(135deg, var(--primary), var(--accent-purple))',
-              opacity: loading || !online ? 0.7 : 1,
-              cursor: loading || !online ? 'not-allowed' : 'pointer',
-            }}>
+            aria-busy={loading || undefined}>
             {loading ? <Loader size={16} className="animate-spin" aria-hidden /> : <><KeyRound size={16} aria-hidden /> Send Reset Link</>}
           </button>
         </form>
@@ -514,12 +509,7 @@ const AuthPanel: React.FC<AuthPanelProps> = ({ onSyncNow, syncing, lastSyncedAt,
         )}
         <button type="submit" disabled={loading || !online}
           className={s.submitBtn}
-          aria-busy={loading || undefined}
-          style={{
-            background: !online ? 'rgba(255,255,255,0.1)' : 'linear-gradient(135deg, var(--primary), var(--accent-purple))',
-            opacity: loading || !online ? 0.7 : 1,
-            cursor: loading || !online ? 'not-allowed' : 'pointer',
-          }}>
+          aria-busy={loading || undefined}>
           {loading ? <Loader size={16} className="animate-spin" aria-hidden /> :
             mode === 'signup' ? <><UserPlus size={16} aria-hidden /> Create Account</> :
             passwordMode ? <><LogIn size={16} aria-hidden /> Sign In</> :

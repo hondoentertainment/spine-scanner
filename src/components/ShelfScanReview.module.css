@@ -872,7 +872,7 @@
   font-size: .85rem;
 }
 
-@media (max-width: 640px) {
+@media (max-width: 930px) {
   .panel .actions { bottom: var(--main-bottom-pad-mobile); }
   .livePanel { padding: .6rem; }
 }
