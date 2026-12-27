@@ -50,11 +50,11 @@ const makeBook = (overrides: Partial<BookEntry> = {}): BookEntry => ({
   ...overrides,
 });
 
-function renderProfile(props: { onClose?: () => void; inline?: boolean } = { inline: true }) {
+function renderProfile(props: { onClose?: () => void; onGuide?: () => void; inline?: boolean } = { inline: true }) {
   return render(
     <MemoryRouter>
       <ToastProvider>
-        <ProfileSettings {...props} />
+        <ProfileSettings onGuide={vi.fn()} {...props} />
       </ToastProvider>
     </MemoryRouter>,
   );
@@ -204,6 +204,15 @@ describe('ProfileSettings', () => {
     expect(navigate).toHaveBeenLastCalledWith('/scan');
   });
 
+  it('replays the guide on demand without resetting onboarding progress', () => {
+    const onGuide = vi.fn();
+    renderProfile({ inline: true, onGuide });
+    expect(onGuide).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole('button', { name: /Replay first-run tour/ }));
+    expect(onGuide).toHaveBeenCalledOnce();
+    expect(useProfileStore.getState().preferences.onboardingCompleted).toBe(true);
+  });
+
   it('updates theme, sort, view, status, and shortcut toggles', () => {
     renderProfile();
     fireEvent.click(screen.getByRole('button', { name: /Light/ }));
@@ -224,8 +233,6 @@ describe('ProfileSettings', () => {
     expect(useProfileStore.getState().preferences.showStatsDefault).toBe(true);
     fireEvent.click(screen.getByRole('button', { name: /Show shelves by default/ }));
     expect(useProfileStore.getState().preferences.showShelvesDefault).toBe(true);
-    fireEvent.click(screen.getByRole('button', { name: /Replay first-run tour/ }));
-    expect(useProfileStore.getState().preferences.onboardingCompleted).toBe(false);
     fireEvent.click(screen.getByRole('button', { name: /Anonymous usage analytics/ }));
     expect(useProfileStore.getState().preferences.analyticsOptIn).toBe(true);
   });

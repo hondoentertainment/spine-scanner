@@ -17,6 +17,7 @@ import { ReadingCalendarPage } from './lazyViews.ts';
 type AppRoutesProps = {
   diagnostics: SupportDiagnosticsSnapshot;
   onClosePublic: () => void;
+  onGuide: () => void;
   online: boolean;
   isbnFormRef: RefObject<ManualIsbnFormHandle | null>;
   loading: boolean;
@@ -37,6 +38,7 @@ type AppRoutesProps = {
 export default function AppRoutes({
   diagnostics,
   onClosePublic,
+  onGuide,
   online,
   isbnFormRef,
   loading,
@@ -206,7 +208,7 @@ export default function AppRoutes({
         element={(
           <ErrorBoundary>
             <Suspense fallback={<RouteFallback />}>
-              <ProfileSettings inline />
+              <ProfileSettings inline onGuide={onGuide} />
             </Suspense>
           </ErrorBoundary>
         )}

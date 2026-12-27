@@ -59,7 +59,10 @@ export default function ScanView({
   const batchMode = preferences.batchModeDefault;
 
   useEffect(() => {
-    if (!start) setPhoto(null);
+    // A shortcut press belongs to the current camera session. A later
+    // launch must start in the mode selected on the start screen.
+    if (start) setShelfRequest(0);
+    else setPhoto(null);
   }, [start]);
 
   useEffect(() => {

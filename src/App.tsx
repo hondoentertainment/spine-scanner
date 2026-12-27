@@ -89,6 +89,7 @@ function App() {
         <AppRoutes
           diagnostics={diagnostics}
           onClosePublic={nav.closePublicPage}
+          onGuide={onboarding.openGuide}
           online={sync.online}
           isbnFormRef={scan.isbnFormRef}
           loading={scan.loading}

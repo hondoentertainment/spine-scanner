@@ -35,6 +35,7 @@ import s from './ProfileSettings.module.css';
 const { release: appRelease, environment: appEnvironment } = readClientAppMeta();
 
 interface ProfileSettingsProps {
+  onGuide: () => void;
   onClose?: () => void;
   inline?: boolean;
 }
@@ -85,7 +86,7 @@ function activityTime(book: BookEntry): number {
   return Number.isFinite(time) ? time : 0;
 }
 
-const ProfileSettings: React.FC<ProfileSettingsProps> = ({ onClose, inline = false }) => {
+const ProfileSettings: React.FC<ProfileSettingsProps> = ({ onClose, onGuide, inline = false }) => {
   const [changelogOpen, setChangelogOpen] = useState(false);
   const [activityPages, setActivityPages] = useState(1);
   const navigate = useNavigate();
@@ -494,13 +495,13 @@ const ProfileSettings: React.FC<ProfileSettingsProps> = ({ onClose, inline = fal
             </button>
             <button
               type="button"
-              onClick={() => updatePreferences({ onboardingCompleted: false })}
+              onClick={onGuide}
               className={s.toggleRow}
             >
               <Bookmark size={18} />
               <div className={s.toggleLabel}>
                 <span>Replay first-run tour</span>
-                <span className={s.toggleHint}>Show the onboarding checklist again on next visit</span>
+                <span className={s.toggleHint}>Open the guide to scanning and organizing your books</span>
               </div>
             </button>
           </div>

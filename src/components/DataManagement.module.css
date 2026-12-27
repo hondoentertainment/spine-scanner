@@ -80,6 +80,9 @@
 }
 
 .tab {
+  /* Change the foreground and background together. Fading the two colors
+     crosses a low-contrast midpoint in dark and high-contrast themes. */
+  transition: transform .16s;
   flex: 1 1 0;
   border-radius: .65rem;
   background: transparent;

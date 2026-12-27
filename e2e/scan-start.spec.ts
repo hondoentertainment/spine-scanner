@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test';
+import { expect, test, type Page } from '@playwright/test';
 
 test('first visit offers every method without opening a camera or forcing a tour', async ({ page }) => {
   await page.addInitScript(() => {
@@ -43,8 +43,7 @@ test('first visit offers every method without opening a camera or forcing a tour
   expect(await page.evaluate(() => document.documentElement.dataset.cameraRequested)).toBeUndefined();
 });
 
-test('live shelf starts in one tap and releases the camera on exit', async ({ page, browserName }) => {
-  test.skip(browserName !== 'chromium', 'Synthetic camera uses canvas capture');
+async function installCamera(page: Page) {
   await page.setViewportSize({ width: 375, height: 667 });
   await page.addInitScript(() => {
     Object.defineProperty(navigator.mediaDevices, 'getUserMedia', {
@@ -58,6 +57,32 @@ test('live shelf starts in one tap and releases the camera on exit', async ({ pa
       },
     });
   });
+}
+
+test('the in-camera shelf shortcut does not override the next single-spine launch', async ({ page, browserName }) => {
+  test.skip(browserName !== 'chromium', 'Synthetic camera uses canvas capture');
+  await installCamera(page);
+  await page.goto('./');
+  await page.getByRole('link', { name: /Scan barcode/ }).click();
+  const video = page.locator('video');
+  await expect.poll(() => video.evaluate(el => (el as HTMLVideoElement).readyState)).toBeGreaterThanOrEqual(2);
+  await expect(page.getByRole('radio', { name: /^Barcode:/ })).toHaveAttribute('aria-checked', 'true');
+  const stream = await video.evaluateHandle(el => (el as HTMLVideoElement).srcObject);
+  await page.getByRole('button', { name: 'Live shelf', exact: true }).click();
+  const dialog = page.getByRole('dialog', { name: 'Expanded book scanner' });
+  await expect(dialog).toBeVisible();
+  expect(await video.evaluate((el, previous) => (el as HTMLVideoElement).srcObject === previous, stream)).toBe(true);
+  await stream.dispose();
+  await dialog.getByRole('button', { name: 'Exit expanded scanner' }).click();
+  await page.getByRole('link', { name: /Read a spine/ }).click();
+  await expect.poll(() => video.evaluate(el => (el as HTMLVideoElement).readyState)).toBeGreaterThanOrEqual(2);
+  await expect(page.getByRole('radio', { name: /^Spine:/ })).toHaveAttribute('aria-checked', 'true');
+  await expect(dialog).toHaveCount(0);
+});
+
+test('live shelf starts in one tap and releases the camera on exit', async ({ page, browserName }) => {
+  test.skip(browserName !== 'chromium', 'Synthetic camera uses canvas capture');
+  await installCamera(page);
   await page.goto('./');
   await page.getByRole('link', { name: /Live shelf.*Start scan/ }).click();
   const dialog = page.getByRole('dialog', { name: 'Expanded book scanner' });
