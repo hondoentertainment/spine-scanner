@@ -1341,11 +1341,70 @@
   color: #f8fafc; background: #202b3d; border: 1px solid #53637b; border-radius: .65rem; font-size: .8rem; font-weight: 650; cursor: pointer;
 }
 .compactShelf .scanModeSelector, .compactShelf .secondaryRow { display: none; }
-.compactShelf .statusHeading { display: none; }
-.compactShelf .controlsPanel { max-height: 33dvh; }
-.compactShelf .captureActions { position: sticky; bottom: 0; background: #111823; z-index: 1; }
+.coverageStrip { display: flex; align-items: center; gap: .45rem; flex-wrap: wrap; }
+.coverageStrip .rowCoverage { min-width: 0; flex: 1 1 9rem; }
+.coverageStrip .rowCoverage[open] { flex-basis: 100%; }
+.coverageStrip .coverageSummary { min-height: 44px; }
+.coverageHint { display: block; color: #c3d0e2; font-size: .76rem; margin-top: .15rem; }
+.coverageStrip .retryAction { color: #fff; padding: .3rem .5rem; font-size: .78rem; }
+.coverageStrip .coverageBody select { min-height: 44px; font-size: 1rem; min-width: 0; }
+
+/* One status line and one action row. Disclose secondary tools on demand
+   and give open details a scrollable area without overlaying the actions. */
+.compactShelf .controlsPanel {
+  display: grid;
+  grid-template-columns: minmax(0, 1.08fr) minmax(0, 1fr);
+  gap: .4rem;
+  max-height: 33dvh;
+  padding: .35rem .5rem .5rem;
+}
+.compactShelf .controlsPanel > :not(.captureActions) { grid-column: 1 / -1; }
+.compactShelf .liveReviewPanel { display: contents; }
+.compactShelf .coverageStrip { grid-column: 1 / -1; grid-row: 1; padding: 0 .15rem; }
+.compactShelf .liveReviewSummary { flex-wrap: nowrap; gap: .35rem; }
+.compactShelf .liveReviewSummary p {
+  position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); margin: 0;
+}
+.compactShelf .statusLine { display: none; }
+.compactShelf .pauseAction, .compactShelf .reviewAction,
+.compactShelf .toolsAction, .compactShelf .primaryBtn {
+  padding: .35rem .45rem; min-height: 46px; font-size: .8rem;
+}
+.compactShelf .reviewAction { flex: 1; }
+.compactShelf .toolsAction svg { display: none; }
+.compactShelf .captureActions { gap: .35rem; }
 .compactShelf .captureActions .primaryBtn { flex: 1; }
+.compactShelf .controlsPanel:has(.rowCoverage[open]) { max-height: 50dvh; }
+@media (max-width: 350px) {
+  .compactShelf .ctaIcon { display: none; }
+  .compactShelf .controlsPanel { padding-inline: .35rem; }
+}
 @media (orientation: landscape) and (max-height: 600px) {
-  .compactShelf .controlsPanel { max-height: none; }
+  .compactShelf .controlsPanel, .compactShelf .controlsPanel:has(.rowCoverage[open]) {
+    grid-template-columns: minmax(0, 1fr); align-content: center;
+    align-content: safe center; max-height: none; gap: .6rem; padding: .65rem;
+    flex-basis: clamp(185px, 25vw, 245px);
+  }
   .compactShelf .captureActions { flex-direction: row; }
+}
+
+.rowTarget {
+  position: absolute;
+  pointer-events: auto;
+  touch-action: manipulation;
+  cursor: pointer;
+  padding: 0;
+  border: 0;
+  border-radius: .3rem;
+  background: transparent;
+}
+.rowTarget[aria-pressed="true"] {
+  outline: 2px solid white;
+  outline-offset: 2px;
+  box-shadow: 0 0 0 5px #05080caa;
+}
+.rowTarget:focus-visible {
+  outline: 3px double white;
+  outline-offset: -4px;
+  box-shadow: inset 0 0 0 6px #101737;
 }

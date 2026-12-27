@@ -39,12 +39,27 @@ test('shelf scanner uses a camera-first viewport, keeps actions accessible, and 
   await expect(video).toHaveCSS('object-fit', 'contain');
   await expect(dialog.locator('details')).not.toHaveAttribute('open', '');
   await expect(dialog.getByRole('button', { name: 'Show scanning tools' })).toBeVisible();
-  for (const size of [{ width: 375, height: 667 }, { width: 393, height: 852 }, { width: 852, height: 393 }]) {
+  const secondRow = dialog.getByRole('button', { name: 'Focus row 2' });
+  await secondRow.click();
+  await expect(secondRow).toHaveAttribute('aria-pressed', 'true');
+  await expect(dialog.locator('summary')).toContainText('Row 2');
+  await dialog.getByRole('button', { name: 'Pause' }).click();
+  await dialog.getByRole('button', { name: 'Resume' }).click();
+  await expect(secondRow).toHaveAttribute('aria-pressed', 'true');
+  await dialog.getByRole('button', { name: 'All rows' }).click();
+  await expect(secondRow).toHaveAttribute('aria-pressed', 'false');
+  for (const size of [{ width: 320, height: 568 }, { width: 375, height: 667 }, { width: 393, height: 852 }, { width: 852, height: 393 }]) {
     await page.setViewportSize(size);
     await expect.poll(async () => {
       const box = await camera.boundingBox();
       return size.width < size.height ? box!.height / size.height : box!.width / size.width;
-    }).toBeGreaterThanOrEqual(0.65);
+    }).toBeGreaterThanOrEqual(0.74);
+    for (const name of [/Review live results/, /Scan shelf/, /Show scanning tools/, /^Pause$/]) {
+      await expect(dialog.getByRole('button', { name })).toBeInViewport({ ratio: 0.99 });
+    }
+    const summary = await dialog.locator('summary').boundingBox();
+    const action = await dialog.getByRole('button', { name: 'Scan shelf' }).boundingBox();
+    expect(summary!.y + summary!.height).toBeLessThanOrEqual(action!.y);
     const box = await dialog.boundingBox();
     expect(box!.width).toBeCloseTo(size.width, 0);
     expect(box!.height).toBeCloseTo(size.height, 0);
@@ -58,4 +73,64 @@ test('shelf scanner uses a camera-first viewport, keeps actions accessible, and 
   await expect(dialog).toHaveCount(0);
   expect(await handle!.evaluate(el => el.isConnected)).toBe(true);
   await expect(page.getByRole('button', { name: 'Expand scanner' })).toBeVisible();
+});
+
+test('reads five printed spines in a cold browser without an external language download', async ({ page, browserName }) => {
+  test.skip(browserName !== 'chromium', 'Synthetic camera fixture uses Chromium canvas capture');
+  test.setTimeout(45000);
+  await page.setViewportSize({ width: 375, height: 667 });
+  await page.route('https://cdn.jsdelivr.net/**', route => route.abort());
+  await page.addInitScript(() => {
+    localStorage.setItem('spine-scanner-preferences', JSON.stringify({ state: { preferences: { onboardingCompleted: true } }, version: 0 }));
+    Object.defineProperty(navigator.mediaDevices, 'getUserMedia', {
+      configurable: true,
+      value: async () => {
+        const canvas = document.createElement('canvas');
+        canvas.width = 800;
+        canvas.height = 640;
+        const c = canvas.getContext('2d')!;
+        const paint = () => {
+          c.fillStyle = '#202020';
+          c.fillRect(0, 0, canvas.width, canvas.height);
+          ['Kindred', 'Dune', 'Beloved', '1984', 'Emma'].forEach((title, i) => {
+            c.save();
+            c.translate(28 + i * 152, 600);
+            c.rotate(-Math.PI / 2);
+            c.fillStyle = ['#ffffea', '#eeeeee', '#ffd0c0', '#bce0ee', '#b0ffdd'][i];
+            c.fillRect(0, 0, 560, 126);
+            c.fillStyle = '#131313';
+            c.textAlign = 'center';
+            c.font = 'bold 54px Arial';
+            c.fillText(title, 280, 60);
+            c.font = '30px Arial';
+            c.fillText('by ' + ['Octavia Butler', 'Frank Herbert', 'Toni Morrison', 'George Orwell', 'Jane Austen'][i], 280, 100);
+            c.restore();
+          });
+        };
+        paint();
+        setInterval(paint, 100);
+        return canvas.captureStream(10);
+      },
+    });
+  });
+  const language = page.waitForResponse(response => response.url().endsWith('/tesseract/eng.traineddata.gz'));
+  await page.goto('./scan');
+  await page.getByRole('radio', { name: 'Shelf: A row of books' }).click();
+  const response = await language;
+  expect(response.ok()).toBe(true);
+  expect(new URL(response.url()).origin).toBe(new URL(page.url()).origin);
+  await expect(page.getByTestId('live-spine-overlay').locator('[data-testid^="live-spine-live-"]')).toHaveCount(5);
+  const review = page.getByRole('button', { name: 'Review live results (5)' });
+  await expect(review).toBeEnabled({ timeout: 25000 });
+  await review.click();
+  const list = page.getByTestId('shelf-review-list');
+  await expect(list.locator('h3')).toHaveCount(5);
+  for (const [title, author] of [['Kindred', 'Octavia Butler'], ['Dune', 'Frank Herbert'], ['Beloved', 'Toni Morrison'], ['1984', 'George Orwell'], ['Emma', 'Jane Austen']]) {
+    const item = list.getByRole('listitem').filter({ has: page.getByText(title, { exact: true }) });
+    await expect(item.getByText(author, { exact: true })).toBeVisible();
+  }
+  const back = page.getByRole('button', { name: 'Back to live scan' });
+  await expect(back).toBeInViewport({ ratio: 0.99 });
+  await back.click();
+  await expect(review).toBeEnabled();
 });

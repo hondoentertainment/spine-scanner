@@ -578,3 +578,27 @@
 .assignment {
   color: var(--text-muted);
 }
+
+.organizeToggle {
+  min-height: 44px;
+  text-align: left;
+  color: var(--text-main);
+  background: transparent;
+  border: 0;
+  text-decoration: underline;
+  font-size: .9rem;
+}
+.livePanel { gap: .45rem; }
+.livePanel .photoColumn { order: 1; }
+.livePanel .reviewBody { display: flex; flex-direction: column; align-items: stretch; }
+.livePanel .list { max-height: none; overflow: visible; }
+.livePanel .actions { flex-direction: row; background: var(--surface-solid); padding-block: .45rem; z-index: 2; }
+.livePanel .actions button { flex: 1; padding: .45rem; min-height: 48px; font-size: .88rem; }
+@media (max-width: 640px) {
+  .actions { bottom: calc(var(--bottom-nav-bar-height, 4.5rem) + env(safe-area-inset-bottom, 0px)); }
+  .livePanel { padding: .75rem; }
+  .livePanel .card { padding: .65rem; gap: .5rem; }
+}
+.livePanel .card { scroll-margin-block: 1rem 9rem; }
+.livePanel .copy { overflow-wrap: anywhere; }
+.livePanel .cover { object-fit: contain; }

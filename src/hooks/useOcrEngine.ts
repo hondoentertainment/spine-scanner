@@ -140,7 +140,6 @@ export function useOcrEngine({ addLog, setStatus, onOcrReady }: UseOcrEngineOpti
     const getWorkerRef = useRef<(() => Promise<ReturnType<TessModule['createWorker']> | null>) | null>(null);
     const recognitionTail = useRef<Promise<void>>(Promise.resolve());
     const progressCallbackRef = useRef<((pct: number) => void) | null>(null);
-    const prefetchControllerRef = useRef<AbortController | null>(null);
     const [ocrState, setOcrState] = useState<OcrEngineState>('idle');
 
     const loadTessModule = useCallback(async (): Promise<ResolvedTesseract> => {
@@ -183,6 +182,7 @@ export function useOcrEngine({ addLog, setStatus, onOcrReady }: UseOcrEngineOpti
                     tess.createWorker('eng', 1, {
                         workerPath: workerURL,
                         corePath: coreURL,
+                        langPath: coreURL,
                         logger: (m: { status: string; progress?: number }) => {
                             if (m.status === 'loading tesseract core') setStatus('Loading OCR engine...');
                             else if (m.status === 'loading language traineddata') setStatus('Downloading language data...');
@@ -223,18 +223,10 @@ export function useOcrEngine({ addLog, setStatus, onOcrReady }: UseOcrEngineOpti
     }, [loadTessModule, addLog, setStatus, onOcrReady]);
     getWorkerRef.current = getWorker;
 
-    /** Pre-warm the OCR engine when capture is ready (e.g. camera on mount / cameraReady). Creates and reuses worker across passes. Prefetches eng traineddata for offline. */
+    /** Pre-warm the OCR engine when capture is ready (e.g. camera on mount / cameraReady). Creates and reuses worker across passes. The worker caches language data in IndexedDB. */
     const preWarm = useCallback(async () => {
         setOcrState('loading');
         addLog('Pre-warming OCR engine...');
-        // Prefetch eng traineddata so it's cached before first scan (helps offline after first load).
-        // Abort any previously-started prefetch before creating a new one — prevents orphaned
-        // fetch requests that would keep the Node.js process alive (open-handle) in test environments.
-        prefetchControllerRef.current?.abort();
-        const langUrl = 'https://cdn.jsdelivr.net/npm/@tesseract.js-data/eng/4.0.0_best_int/eng.traineddata.gz';
-        const prefetchController = new AbortController();
-        prefetchControllerRef.current = prefetchController;
-        fetch(langUrl, { mode: 'cors', signal: prefetchController.signal }).catch(() => {}); // Fire-and-forget; worker will fetch again if needed
         try {
             const w = await getWorker();
             if (w) {
@@ -252,10 +244,9 @@ export function useOcrEngine({ addLog, setStatus, onOcrReady }: UseOcrEngineOpti
         }
     }, [getWorker, addLog, onOcrReady]);
 
-    // Terminate worker and abort any pending prefetch on unmount
+    // Terminate worker on unmount
     useEffect(() => {
         return () => {
-            prefetchControllerRef.current?.abort();
             workerRef.current?.terminate?.().catch(() => {});
         };
     }, []);
@@ -340,6 +331,7 @@ export function useOcrEngine({ addLog, setStatus, onOcrReady }: UseOcrEngineOpti
                     const recognizeOptions: Record<string, unknown> = {
                         workerPath: workerURL,
                         corePath: coreURL,
+                        langPath: coreURL,
                         logger: (m: { status: string; progress?: number }) => {
                             if (m.status === 'recognizing text' && m.progress != null) {
                                 setStatus(`OCR (${label}): ${Math.round(m.progress * 100)}%`);
@@ -437,6 +429,7 @@ export function useOcrEngine({ addLog, setStatus, onOcrReady }: UseOcrEngineOpti
             const recognizeOptions: Record<string, unknown> = {
                 workerPath: workerURL,
                 corePath: coreURL,
+                ...(lang === 'eng' ? { langPath: coreURL } : {}),
                 tessedit_pageseg_mode: PSM.SINGLE_BLOCK, // SINGLE_BLOCK for mixed-language text
                 logger: (m: { status: string; progress?: number }) => {
                     if (m.status === 'recognizing text' && m.progress) setStatus(`OCR (${label}): ${Math.round(m.progress * 100)}%`);

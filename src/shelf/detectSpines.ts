@@ -162,22 +162,23 @@ const findShelfBands = (image: RgbaImage, ignored: ReadonlySet<number>): Band[] 
   return bands.length ? bands : bandsFromEdges(image, new Set());
 };
 
-const columnColors = (image: RgbaImage, band: Band): RGB[] => {
+/** Average colors turn vertical title strokes into false book boundaries.
+ * Use the median of sampled pixels so isolated ink does not split the spine.
+ * Exclude headroom only when a uniform gap supports a shorter book. */
+const columnColors = (image: RgbaImage, band: Band, gap: RGB | null): RGB[] => {
   const colors: RGB[] = [];
-  const step = Math.max(1, Math.floor(band.height / 24));
+  const step = Math.max(1, Math.ceil(band.height / 31));
   for (let x = 0; x < image.width; x++) {
-    let r = 0;
-    let g = 0;
-    let b = 0;
-    let n = 0;
+    const samples: RGB[] = [];
     for (let y = band.y; y < band.y + band.height; y += step) {
-      const color = pixelColor(image, x, y);
-      r += color.r;
-      g += color.g;
-      b += color.b;
-      n++;
+      samples.push(pixelColor(image, x, y));
     }
-    colors.push({ r: r / n, g: g / n, b: b / n });
+    let start = 0;
+    if (gap) {
+      while (start < samples.length && colorDistance(samples[start], gap) < BACKGROUND_DISTANCE) start++;
+      if (samples.length - start < samples.length * 0.35) start = 0;
+    }
+    colors.push(medianEdgeColor(start ? samples.slice(start) : samples));
   }
   return colors;
 };
@@ -340,12 +341,13 @@ function splitAtVerticalSeams(image: RgbaImage, band: Band, runs: ColorRun[], mi
 }
 
 const findSpinesInBand = (image: RgbaImage, band: Band, rails: ReadonlySet<number>): UnscaledSpine[] => {
-  const colors = columnColors(image, band);
+  const gap = gapBackground(image, band);
+  const colors = columnColors(image, band, gap);
   // A fixed 2.8% image-width minimum discarded thin books in wide shelves.
   const minSpine = Math.max(5, Math.round(image.width * 0.009));
   const runs = splitAtVerticalSeams(image, band, splitColorRuns(colors), minSpine);
   const maxSpine = Math.round(image.width * 0.62);
-  const background = gapBackground(image, band) ?? borderBackground(colors);
+  const background = gap ?? borderBackground(colors);
   const spines: UnscaledSpine[] = [];
 
   for (const run of runs) {

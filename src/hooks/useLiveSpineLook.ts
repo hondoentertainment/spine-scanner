@@ -22,6 +22,7 @@ import {
   boxIoU,
   cropVideoSpineToDataUrl,
   detectLiveSpineRegions,
+  focusedTrackAnchors,
   LIVE_DETECT_INTERVAL_MS,
   LIVE_OCR_INTERVAL_MS,
   readVideoAnalysisFrame,
@@ -90,8 +91,24 @@ export function useLiveSpineLook({
   const pausedRef = useRef(paused);
   const focusedRowRef = useRef(focusedRow);
   const focusedTrackIdsRef = useRef(focusedTrackIds);
+  const resolutionRef = useRef('');
+  const suspendedRef = useRef<{ resolution: string; anchors: LiveSpineTrack[] } | null>(null);
   const captureEpochRef = useRef(0);
   const reportedUnreadableRef = useRef(new Set<string>());
+  const suspendTracks = useCallback(() => {
+    // A stopped camera can pass through several disabled states before the
+    // next frame. Snapshot once, then consume the anchors on restart.
+    if (tracksRef.current.length && focusedRowRef.current !== null) {
+      suspendedRef.current = {
+        resolution: resolutionRef.current,
+        anchors: focusedTrackAnchors(tracksRef.current, focusedTrackIdsRef.current),
+      };
+    }
+    tracksRef.current = [];
+    resolutionRef.current = '';
+    setTracks([]);
+    setSourceSize(null);
+  }, []);
   const retryUnresolved = useCallback(() => {
     captureEpochRef.current += 1;
     const next = retryVisibleLiveReads(tracksRef.current, resolveLiveRowFocus(tracksRef.current, focusedRowRef.current, focusedTrackIdsRef.current));
@@ -108,21 +125,20 @@ export function useLiveSpineLook({
       captureEpochRef.current += 1;
       // A pause allows physical movement. Do not transfer corroboration
       // to an unverified frame when the camera resumes.
-      if (!paused) tracksRef.current = [];
+      if (!paused) suspendTracks();
     }
     pausedRef.current = paused;
-  }, [paused]);
+  }, [paused, suspendTracks]);
   useEffect(() => {
     focusedRowRef.current = focusedRow;
     focusedTrackIdsRef.current = focusedTrackIds;
+    if (focusedRow === null) suspendedRef.current = null;
     captureEpochRef.current += 1;
   }, [focusedRow, focusedTrackIds]);
 
   useEffect(() => {
     const stopLook = () => {
-      tracksRef.current = [];
-      setTracks([]);
-      setSourceSize(null);
+      suspendTracks();
       guardRef.current.clear();
       reportedUnreadableRef.current.clear();
       captureEpochRef.current += 1;
@@ -136,7 +152,6 @@ export function useLiveSpineLook({
     let cancelled = false;
     let ocrBusy = false;
     let addBusy = false;
-    let sourceResolution = '';
     const canvas = canvasRef.current ?? document.createElement('canvas');
     canvasRef.current = canvas;
 
@@ -160,9 +175,14 @@ export function useLiveSpineLook({
         { width: frame.sourceWidth, height: frame.sourceHeight },
       );
       const resolution = `${frame.sourceWidth}x${frame.sourceHeight}`;
-      const next = updateLiveTracks(sourceResolution && sourceResolution !== resolution ? [] : tracksRef.current, regions, nextTrackNumber);
-      if (sourceResolution !== resolution) setSourceSize({ width: frame.sourceWidth, height: frame.sourceHeight });
-      sourceResolution = resolution;
+      const suspended = suspendedRef.current;
+      suspendedRef.current = null;
+      const previous = suspended?.resolution === resolution
+        ? suspended.anchors.filter(track => focusedTrackIdsRef.current?.includes(track.trackId))
+        : resolutionRef.current === resolution ? tracksRef.current : [];
+      const next = updateLiveTracks(previous, regions, nextTrackNumber);
+      if (resolutionRef.current !== resolution) setSourceSize({ width: frame.sourceWidth, height: frame.sourceHeight });
+      resolutionRef.current = resolution;
       const ids = new Set(next.map(track => track.trackId));
       for (const id of reportedUnreadableRef.current) if (!ids.has(id)) reportedUnreadableRef.current.delete(id);
       guardRef.current.retain(next.map((track) => track.recognitionKey).filter(Boolean));
@@ -214,7 +234,8 @@ export function useLiveSpineLook({
         );
         if (cancelled || hidden() || pausedRef.current || captureEpochRef.current !== epochAtCapture) return;
         const present = tracksRef.current.find((track) => track.trackId === candidate.trackId);
-        if (!present || present.misses > 0 || boxIoU(capturedBox, present.observedBox ?? present.box) < 0.5
+        if (!present || present.misses > 0 || Boolean(candidate.clipped) !== Boolean(present.clipped)
+          || boxIoU(capturedBox, present.observedBox ?? present.box) < 0.5
           || !sameLiveAppearance(candidate.appearance, present.appearance)) return;
         const recognition = readLiveRecognition(ocr.text ?? '', ocr.confidence);
         const updated = tracksRef.current.map((track) => (
@@ -227,14 +248,19 @@ export function useLiveSpineLook({
         const ready = updated.find((track) => track.trackId === candidate.trackId);
         if (!ready) return;
         const editionChanged = Boolean(present.isbn && recognition.isbn && recognition.isbn !== present.isbn);
+        const sameRead = recognitionKey(recognition) === ready.recognitionKey;
+        // A text-only pass may fill unknown fields in review. It cannot
+        // corroborate an ISBN or authorize an automatic write.
+        const enriched = !recognition.isbn && present.isbn && ready.isbn === present.isbn
+          && (ready.title !== present.title || ready.author !== present.author);
         if (recognition.conflictingIsbns || editionChanged) {
           onReviewRef.current?.({ ...recognition, trackId: ready.trackId, isbn: '', confidence: 0, stableReads: 0,
             previewUrl: crop, rawText: ocr.text ?? '', conflictingIsbns: true });
-        } else if (isReviewableLiveRead(ready) && recognitionKey(recognition) === ready.recognitionKey) {
+        } else if (isReviewableLiveRead(ready) && (sameRead || enriched)) {
           onReviewRef.current?.({ trackId: ready.trackId, title: ready.title, author: ready.author, isbn: ready.isbn,
             confidence: ready.readConfidence, stableReads: ready.stableReads, previewUrl: crop, rawText: ocr.text ?? '', clipped: ready.clipped });
         } else reportExhausted(ready.trackId, crop, ocr.text ?? '');
-        if (!isReadyToAutoAdd(ready) || recognitionKey(recognition) !== ready.recognitionKey || addBusy || pausedRef.current) return;
+        if (!isReadyToAutoAdd(ready) || !sameRead || addBusy || pausedRef.current) return;
         const key = recognitionKey(ready);
         if (!key || guardRef.current.has(key)) {
           publish(updated.map((track) => (
@@ -284,7 +310,7 @@ export function useLiveSpineLook({
       captureEpochRef.current += 1;
       if (document.visibilityState !== 'hidden' && !cancelled) {
         // The physical view may have changed while the app was backgrounded.
-        tracksRef.current = [];
+        suspendTracks();
         detectTick();
       }
     };
@@ -297,7 +323,7 @@ export function useLiveSpineLook({
       document.removeEventListener('visibilitychange', onVisibility);
       stopLook();
     };
-  }, [cameraError, cameraReady, enabled, videoRef, autoAddEnabled]);
+  }, [cameraError, cameraReady, enabled, videoRef, autoAddEnabled, suspendTracks]);
 
   return { tracks, sourceSize, retryUnresolved };
 }

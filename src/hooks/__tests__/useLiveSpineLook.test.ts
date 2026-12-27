@@ -1,10 +1,12 @@
 import { act, renderHook } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { useLiveSpineLook } from '../useLiveSpineLook.ts';
+import { collectLiveReviewRow } from '../../shelf/liveAutoAdd.ts';
+import type { ShelfReviewItem } from '../../shelf/types.ts';
 import { cropVideoSpineToDataUrl, LIVE_DETECT_INTERVAL_MS, LIVE_OCR_INTERVAL_MS, type LiveDetectedRegion } from '../../shelf/liveSpineLook.ts';
 
 const { regions } = vi.hoisted(() => ({
-  regions: { current: [{ id: 'spine-1', x: 10, y: 10, width: 20, height: 80, confidence: 0.9, appearance: [80, 40, 60] }] as LiveDetectedRegion[] },
+  regions: { sourceWidth: 100, current: [{ id: 'spine-1', x: 10, y: 10, width: 20, height: 80, confidence: 0.9, appearance: [80, 40, 60] }] as LiveDetectedRegion[] },
 }));
 const firstSpine = { ...regions.current[0] };
 const otherSpine = { ...firstSpine, id: 'spine-2', x: 65, confidence: 0.8, appearance: [150, 100, 20] };
@@ -15,19 +17,108 @@ vi.mock('../../shelf/liveSpineLook.ts', async (importOriginal) => {
     ...actual,
     readVideoAnalysisFrame: () => ({
       image: { width: 100, height: 100, data: new Uint8ClampedArray(100 * 100 * 4) },
-      sourceWidth: 100, sourceHeight: 100,
+      sourceWidth: regions.sourceWidth, sourceHeight: 100,
     }),
     detectLiveSpineRegions: () => regions.current,
     cropVideoSpineToDataUrl: vi.fn((_video, _box, _orientation, enhance: boolean) => enhance ? 'data:image/png;base64,enhanced' : 'data:image/png;base64,crop'),
   };
 });
 
-afterEach(() => { regions.current = [{ ...firstSpine }]; vi.useRealTimers(); vi.clearAllMocks(); });
+afterEach(() => { regions.current = [{ ...firstSpine }]; regions.sourceWidth = 100; vi.useRealTimers(); vi.clearAllMocks(); vi.restoreAllMocks(); });
 
 describe('useLiveSpineLook', () => {
-  it.each(['moved', 'missed'])('charges a discarded %s read without accepting stale evidence or starving its neighbor', async (change) => {
+  it('publishes complementary title and author evidence while awaiting a second actual ISBN read', async () => {
     vi.useFakeTimers();
-    regions.current = [firstSpine, otherSpine];
+    const isbn = '9780807083697';
+    const runOcr = vi.fn()
+      .mockResolvedValueOnce({ text: isbn, confidence: 99 })
+      .mockResolvedValueOnce({ text: 'Kindred\nby Octavia Butler', confidence: 99 })
+      .mockResolvedValue({ text: isbn, confidence: 99 });
+    const onAutoAdd = vi.fn().mockResolvedValue('added');
+    let rows: ShelfReviewItem[] = [];
+    const video = document.createElement('video');
+    Object.defineProperty(video, 'readyState', { value: 4 });
+    const videoRef = { current: video };
+    const { result, unmount } = renderHook(() => useLiveSpineLook({
+      enabled: true, cameraReady: true, cameraError: null, videoRef, runOcr, onAutoAdd,
+      onReviewCandidate: candidate => { rows = collectLiveReviewRow(rows, candidate); },
+    }));
+    await act(async () => { await vi.advanceTimersByTimeAsync(2 * LIVE_OCR_INTERVAL_MS); });
+    expect(rows).toHaveLength(1);
+    expect(rows[0]).toMatchObject({ isbn, title: 'Kindred', author: 'Octavia Butler', decision: 'reject' });
+    expect(result.current.tracks[0].stableReads).toBe(1);
+    expect(onAutoAdd).not.toHaveBeenCalled();
+    await act(async () => { await vi.advanceTimersByTimeAsync(LIVE_OCR_INTERVAL_MS); });
+    expect(rows[0]).toMatchObject({ isbn, title: 'Kindred', author: 'Octavia Butler', decision: 'accept' });
+    expect(onAutoAdd).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ isbn, title: 'Kindred', author: 'Octavia Butler' }));
+    unmount();
+  });
+
+  it.each(['pause', 'background', 'review'])('reacquires the selected spine after %s and requires new evidence', async (interruption) => {
+    vi.useFakeTimers();
+    regions.current = [{ ...firstSpine, rowIndex: 2 }, { ...otherSpine, rowIndex: 1 }];
+    const runOcr = vi.fn().mockResolvedValue({ text: 'Kindred\nISBN 9780807083697', confidence: 99 });
+    const onReviewCandidate = vi.fn();
+    const video = document.createElement('video');
+    Object.defineProperty(video, 'readyState', { value: 4 });
+    const videoRef = { current: video };
+    const focusedTrackIds = ['live-1'];
+    const active = { enabled: true, cameraReady: true, paused: false };
+    const { result, rerender, unmount } = renderHook(props => useLiveSpineLook({
+      ...props, cameraError: null, videoRef, runOcr, onReviewCandidate, focusedRow: 2, focusedTrackIds,
+    }), { initialProps: active });
+    await act(async () => { await vi.advanceTimersByTimeAsync(LIVE_OCR_INTERVAL_MS); });
+    expect(result.current.tracks[0]).toMatchObject({ trackId: 'live-1', stableReads: 1, title: 'Kindred' });
+    // The camera numbers the same physical row differently after returning.
+    regions.current = [{ ...firstSpine, rowIndex: 1 }, { ...otherSpine, rowIndex: 2 }];
+    if (interruption === 'background') {
+      const visibility = vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('hidden');
+      act(() => { document.dispatchEvent(new Event('visibilitychange')); });
+      visibility.mockReturnValue('visible');
+      act(() => { document.dispatchEvent(new Event('visibilitychange')); });
+    } else {
+      if (interruption === 'review') {
+        rerender({ ...active, enabled: false });
+        rerender({ ...active, cameraReady: false });
+      } else rerender({ ...active, paused: true });
+      rerender(active);
+    }
+    await act(async () => { await vi.advanceTimersByTimeAsync(2 * LIVE_DETECT_INTERVAL_MS); });
+    expect(result.current.tracks[0]).toMatchObject({
+      trackId: 'live-1', rowIndex: 1, misses: 0, title: '', isbn: '', recognitionKey: '', ocrAttempts: 0, stableReads: 0,
+    });
+    expect(result.current.tracks[1].trackId).not.toBe('live-2');
+    await act(async () => { await vi.advanceTimersByTimeAsync(LIVE_OCR_INTERVAL_MS); });
+    expect(onReviewCandidate).toHaveBeenLastCalledWith(expect.objectContaining({ trackId: 'live-1', stableReads: 1 }));
+    expect(runOcr.mock.calls.map(call => call[1])).toEqual(['live-live-1', 'live-live-1']);
+    unmount();
+  });
+
+  it.each(['appearance', 'geometry', 'resolution', 'missing signature'])('does not scan a replacement row after a %s change', async (change) => {
+    vi.useFakeTimers();
+    const video = document.createElement('video');
+    Object.defineProperty(video, 'readyState', { value: 4 });
+    const videoRef = { current: video };
+    const focusedTrackIds = ['live-1'];
+    const runOcr = vi.fn().mockResolvedValue({ text: 'Kindred', confidence: 90 });
+    const { result, rerender, unmount } = renderHook(({ paused }) => useLiveSpineLook({
+      enabled: true, cameraReady: true, cameraError: null, videoRef, paused, runOcr, focusedRow: 1, focusedTrackIds,
+    }), { initialProps: { paused: false } });
+    await act(async () => { await vi.advanceTimersByTimeAsync(LIVE_DETECT_INTERVAL_MS); });
+    rerender({ paused: true });
+    if (change === 'resolution') regions.sourceWidth = 101;
+    if (change === 'geometry') regions.current = [{ ...firstSpine, x: 18 }];
+    if (change === 'appearance') regions.current = [{ ...firstSpine, appearance: [110, 70, 90] }];
+    if (change === 'missing signature') regions.current = [{ ...firstSpine, appearance: undefined }];
+    rerender({ paused: false });
+    await act(async () => { await vi.advanceTimersByTimeAsync(3 * LIVE_OCR_INTERVAL_MS); });
+    expect(result.current.tracks[0].trackId).toBe('live-2');
+    expect(runOcr).not.toHaveBeenCalled();
+    unmount();
+  });
+  it.each(['moved', 'missed', 'reframed'])('charges a discarded %s read without accepting stale evidence or starving its neighbor', async (change) => {
+    vi.useFakeTimers();
+    regions.current = [{ ...firstSpine, clipped: change === 'reframed' }, otherSpine];
     const text = 'Kindred\nby Octavia Butler\nISBN 9780807083697';
     let resolveRead!: (value: { text: string; confidence: number }) => void;
     const runOcr = vi.fn()
@@ -46,7 +137,9 @@ describe('useLiveSpineLook', () => {
     await act(async () => { await vi.advanceTimersByTimeAsync(LIVE_OCR_INTERVAL_MS); });
     expect(runOcr.mock.calls[0][1]).toBe('live-live-1');
     // The shift maintains the same track (IoU > 0.28), but invalidates its crop (IoU < 0.5).
-    regions.current = change === 'moved' ? [{ ...firstSpine, x: 20 }, otherSpine] : [otherSpine];
+    // A clipped capture remains partial even when the current box is fully in frame.
+    regions.current = change === 'missed' ? [otherSpine]
+      : [change === 'moved' ? { ...firstSpine, x: 20 } : firstSpine, otherSpine];
     await act(async () => { await vi.advanceTimersByTimeAsync(LIVE_DETECT_INTERVAL_MS); });
     await act(async () => { resolveRead({ text, confidence: 90 }); });
     expect(result.current.tracks.find((track) => track.trackId === 'live-1')).toMatchObject({

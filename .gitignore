@@ -44,6 +44,7 @@ eng.traineddata
 
 # Tesseract WASM core files copied from node_modules at build time (~3.8 MB each)
 public/tesseract/*.wasm.js
+public/tesseract/*.traineddata.gz
 
 # Environment
 .env

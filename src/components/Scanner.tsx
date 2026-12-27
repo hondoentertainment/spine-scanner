@@ -194,7 +194,7 @@ const Scanner: React.FC<ScannerProps> = ({
     const [liveHeld, setLiveHeld] = useState(false);
     const [expandedScanner, setExpandedScanner] = useState(false);
     const [showScanningTools, setShowScanningTools] = useState(false);
-    const [showSpineLabels, setShowSpineLabels] = useState(true);
+    const [showSpineLabels, setShowSpineLabels] = useState(false);
     const reviewingLive = useRef(false);
     const liveRejections = useRef(new LiveReviewRejections());
     const [liveAdds, setLiveAdds] = useState<Array<{ id: string; title: string }>>([]);
@@ -361,9 +361,27 @@ const Scanner: React.FC<ScannerProps> = ({
     });
 
     const visibleRows = summarizeVisibleRows(liveTracks);
-    const visibleTotals = visibleRows.reduce((totals, row) => ({ detected: totals.detected + row.detected, read: totals.read + row.readable + row.completed, pending: totals.pending + row.pending, unreadable: totals.unreadable + row.unreadable, clipped: totals.clipped + row.clipped }), { detected: 0, read: 0, pending: 0, unreadable: 0, clipped: 0 });
     const activeRowFocus = resolveLiveRowFocus(liveTracks, focusedRow, focusedTrackIds);
-    const focusMissing = focusedRow !== null && (activeRowFocus === 0 || !visibleRows.some((row) => row.rowIndex === activeRowFocus));
+    const focusMissing = focusedRow !== null && (activeRowFocus === 0 || !visibleRows.some(row => row.rowIndex === activeRowFocus));
+    const focusedRows = focusedRow === null ? visibleRows : visibleRows.filter(row => row.rowIndex === activeRowFocus);
+    const coverage = focusedRows.reduce((sum, row) => ({
+        detected: sum.detected + row.detected, read: sum.read + row.readable + row.completed,
+        pending: sum.pending + row.pending, unreadable: sum.unreadable + row.unreadable, clipped: sum.clipped + row.clipped,
+    }), { detected: 0, read: 0, pending: 0, unreadable: 0, clipped: 0 });
+    const confirming = liveTracks.some(track => !track.misses && track.hits >= 2
+        && (focusedRow === null || (track.rowIndex ?? 1) === activeRowFocus)
+        && !track.added && !track.skippedDuplicate && !hasExhaustedLiveRead(track)
+        && (track.stableReads < 2 || track.readConfidence < 0.72));
+    const focusLiveRow = (row: number | null) => {
+        const ids = row === null ? [] : liveTracks.filter(track => !track.misses && track.hits >= 2
+            && (track.rowIndex ?? 1) === row).map(track => track.trackId);
+        if (row !== null && !ids.length) return;
+        setFocusedRow(row);
+        setFocusedTrackIds(ids);
+    };
+    const batchFull = liveReviewRows.length >= MAX_LIVE_REVIEW_ROWS;
+    const rowLabel = focusMissing ? 'Row out of view' : focusedRow !== null ? `Row ${activeRowFocus}`
+        : visibleRows.length ? `${visibleRows.length} ${visibleRows.length === 1 ? 'row' : 'rows'}` : 'Looking for rows';
     const canRetryVisible = liveTracks.some((track) => !track.misses && !track.added && !track.skippedDuplicate
         && hasExhaustedLiveRead(track) && (!shelfMode || focusedRow === null || (track.rowIndex ?? 1) === activeRowFocus));
     const unreadableReviewCount = liveReviewRows.filter((item) => item.title === 'Unknown Title' && !item.isbn).length;
@@ -861,7 +879,20 @@ const Scanner: React.FC<ScannerProps> = ({
     }, [zoomRange]);
 
     const getSimpleHint = (): string => {
-        if (shelfMode) return liveHeld ? 'Recognition paused' : focusMissing ? 'Focused row left view' : liveTracks.length > 0 ? 'Hold steady, then pan' : 'Point at the shelf';
+        if (shelfMode) {
+            if (batchFull) return 'Batch full. Review to continue.';
+            if (liveHeld) return 'Reading paused';
+            if (focusMissing) return 'Reframe or choose All rows';
+            if (ocrState === 'loading') return 'Starting text reader…';
+            if (liveQualityHint === 'dark' || liveQualityHint === 'blurry-dark') return 'Add light to the shelf';
+            if (!coverage.detected) return 'Frame the full height of the spines';
+            if (coverage.clipped) return 'Bring edge books fully into view';
+            if (coverage.unreadable) return 'Move closer, then tap Retry';
+            if (liveQualityHint === 'blurry') return 'Hold still to sharpen the text';
+            if (coverage.pending === 0) return confirming ? 'Hold steady to confirm' : 'Pan slowly to the next books';
+            if (visibleRows.length > 1 && focusedRow === null) return 'Tap a row to focus on it';
+            return 'Hold steady while reading';
+        }
         if (scanMode === 'ocr') {
             if (liveQualityHint === 'blurry' || liveQualityHint === 'blurry-dark') return 'Hold still. Point at the spine.';
             if (liveQualityHint === 'dark') return 'Too dark. Point at the spine in better light.';
@@ -897,6 +928,7 @@ const Scanner: React.FC<ScannerProps> = ({
         return (
             <ShelfScanReview
                 items={shelfItems}
+                live={reviewingLive.current}
                 coverage={reviewingLive.current ? undefined : shelfCoverage ?? undefined}
                 photoUrl={shelfPhotoUrl ?? undefined}
                 onChange={setShelfItems}
@@ -979,27 +1011,25 @@ const Scanner: React.FC<ScannerProps> = ({
                                 {unreadableReviewCount > 0 && ` · ${unreadableReviewCount} unreadable`}
                                 {liveReviewRows.length >= MAX_LIVE_REVIEW_ROWS ? ' · Batch full' : ''}
                             </p>
-                            {shelfMode && <button type="button" className={s.pauseAction} aria-pressed={liveHeld} onClick={() => setLiveHeld(value => !value)}>{liveHeld ? 'Resume' : 'Pause'}</button>}
+                            {shelfMode && <button type="button" className={s.pauseAction} disabled={batchFull} aria-pressed={liveHeld} onClick={() => setLiveHeld(value => !value)}>{liveHeld ? 'Resume' : 'Pause'}</button>}
                             <button type="button" className={s.reviewAction} disabled={!liveReviewRows.length || processing || isScanning || submitting}
-                                onClick={reviewLiveResults}>Review live results{liveReviewRows.length ? ` (${liveReviewRows.length})` : ''}</button>
+                                aria-label={`Review live results${liveReviewRows.length ? ` (${liveReviewRows.length})` : ''}`}
+                                onClick={reviewLiveResults}>{compactShelf ? 'Review' : 'Review live results'}{liveReviewRows.length ? ` (${liveReviewRows.length})` : ''}</button>
                         </div>
                         {shelfMode && (
-                            <details className={s.rowCoverage} aria-label="Visible shelf rows">
+                            <div className={s.coverageStrip}>
+                              <details className={s.rowCoverage} aria-label="Visible shelf rows">
                                 <summary className={s.coverageSummary}>
-                                    <span><strong>{visibleRows.length ? `${visibleRows.length} ${visibleRows.length === 1 ? 'row' : 'rows'} · ${visibleTotals.read}/${visibleTotals.detected} read` : 'Rows in view'}</strong>
-                                    {focusedRow !== null && (focusMissing ? ' · Focus lost' : ` · Row ${activeRowFocus} focused`)}
-                                    {visibleTotals.unreadable > 0 && ` · ${visibleTotals.unreadable} unreadable`}
-                                    {visibleTotals.clipped > 0 && ` · ${visibleTotals.clipped} at edge`}</span>
+                                    <span>
+                                      <strong>{rowLabel}{coverage.detected > 0 && ` · ${coverage.read}/${coverage.detected} read`}</strong>
+                                      {compactShelf && <span className={s.coverageHint} role="status">{getSimpleHint()}</span>}
+                                    </span>
                                     <span className={s.coverageToggle}>Details</span>
                                 </summary>
                                 <div className={s.coverageBody}>
                                     <label htmlFor="shelf-row-focus">Read rows in view</label>
                                     <select id="shelf-row-focus" value={focusMissing ? 'lost' : activeRowFocus ?? 'all'}
-                                      onChange={(e) => {
-                                        const row = e.target.value === 'all' ? null : Number(e.target.value);
-                                        setFocusedRow(row);
-                                        setFocusedTrackIds(row === null ? [] : liveTracks.filter(track => !track.misses && (track.rowIndex ?? 1) === row).map(track => track.trackId));
-                                      }}>
+                                      onChange={(e) => focusLiveRow(e.target.value === 'all' ? null : Number(e.target.value))}>
                                       <option value="all">All visible rows</option>
                                       {focusMissing && <option value="lost" disabled>Focused row left view</option>}
                                       {visibleRows.map((row) => <option key={row.rowIndex} value={row.rowIndex}>Row {row.rowIndex} · {row.detected} detected</option>)}
@@ -1016,9 +1046,15 @@ const Scanner: React.FC<ScannerProps> = ({
                                     {focusMissing && <p>Selected row is not in view. Reframe or select all rows.</p>}
                                     <p>Hold steady, then pan. Counts describe this view, not the full shelf.</p>
                                 </div>
-                            </details>
+                              </details>
+                              {focusedRow !== null && <button className={s.pauseAction} type="button"
+                                  onClick={() => focusLiveRow(null)}>All rows</button>}
+                              {canRetryVisible && <button type="button" className={s.retryAction}
+                                  disabled={processing || submitting || isScanning || liveHeld || batchFull}
+                                  aria-label="Retry difficult spines in view" onClick={retryUnresolved}>Retry</button>}
+                            </div>
                         )}
-                        {canRetryVisible && <button type="button" className={s.retryAction} disabled={processing || submitting || isScanning}
+                        {!shelfMode && canRetryVisible && <button type="button" className={s.retryAction} disabled={processing || submitting || isScanning}
                             onClick={retryUnresolved}>Retry difficult spines in view</button>}
                     </div>
                 )}
@@ -1095,13 +1131,13 @@ const Scanner: React.FC<ScannerProps> = ({
                     <>
                         <button onClick={capture} disabled={processing || submitting || isScanning || !cameraReady || qualityBlocked}
                             aria-label={processing ? 'Scanning in progress' : qualityBlocked ? 'Hold steady to scan' : shelfMode ? 'Scan shelf' : 'Scan book'}
-                            aria-describedby="status-text"
+                            aria-describedby={compactShelf ? undefined : 'status-text'}
                             data-testid={uiContracts.scannerCaptureTestId}
                             className={s.primaryBtn}>
                             {processing ? <Loader2 className="animate-spin" size={24} /> : (
                                 <span className={s.ctaIcon}><Camera size={24} /></span>
                             )}
-                            {processing ? 'Looking…' : shelfMode ? 'Scan shelf' : 'Scan'}
+                            {processing ? 'Looking…' : compactShelf ? 'Photo' : shelfMode ? 'Scan shelf' : 'Scan'}
                             {!processing && <span className={s.ctaSubtext}>{shelfMode ? 'Review a captured photo' : 'Then we add the book'}</span>}
                         </button>
 
@@ -1211,7 +1247,7 @@ const Scanner: React.FC<ScannerProps> = ({
                 )}
 
                 {/* Live Feed badge */}
-                {cameraReady && !cameraError && (
+                {!compactShelf && cameraReady && !cameraError && (
                     <div className={s.liveFeedBadge}>
                         <Zap size={12} /> Live Feed
                     </div>
@@ -1226,7 +1262,7 @@ const Scanner: React.FC<ScannerProps> = ({
 
                 {/* Camera control buttons */}
                 <div className={s.cameraControls}>
-                    {cameraReady && !cameraError && <>
+                    {!compactShelf && cameraReady && !cameraError && <>
                         {hasTorch && (
                             <button type="button" onClick={toggleTorch}
                                 className={`${s.cameraControlBtn} ${torchOn ? s.cameraControlBtnActive : ''}`}
@@ -1254,7 +1290,7 @@ const Scanner: React.FC<ScannerProps> = ({
                 </div>
 
                 {/* Zoom controls */}
-                {cameraReady && !cameraError && zoomRange && zoomRange.max > 1 && (
+                {!compactShelf && cameraReady && !cameraError && zoomRange && zoomRange.max > 1 && (
                     <div className={s.zoomControls} data-testid="scanner-zoom">
                         <button type="button" onClick={() => changeZoom(zoomLevel - (zoomRange.step * 2 || 0.5))}
                             disabled={zoomLevel <= zoomRange.min}
@@ -1283,6 +1319,7 @@ const Scanner: React.FC<ScannerProps> = ({
                         focusedRow={shelfMode ? activeRowFocus : null}
                         fit={shelfMode ? 'contain' : 'cover'}
                         showLabels={!shelfMode || showSpineLabels}
+                        onFocusRow={shelfMode && !liveHeld && !batchFull && !processing && !isScanning ? focusLiveRow : undefined}
                     />
                 )}
 
@@ -1317,9 +1354,9 @@ const Scanner: React.FC<ScannerProps> = ({
                                     {cameraReady && <div className={s.scanLine} />}
                                 </div>
                             )}
-                            <p className={`${s.guideHint} ${liveQualityHint === 'ready' ? s.guideHintReady : (liveQualityHint === 'blurry' || liveQualityHint === 'dark' || liveQualityHint === 'blurry-dark') ? s.guideHintBlurry : ''}`} id="viewfinder-hint" aria-live="polite" aria-atomic="true">
+                            {!compactShelf && <p className={`${s.guideHint} ${liveQualityHint === 'ready' ? s.guideHintReady : (liveQualityHint === 'blurry' || liveQualityHint === 'dark' || liveQualityHint === 'blurry-dark') ? s.guideHintBlurry : ''}`} id="viewfinder-hint" aria-live="polite" aria-atomic="true">
                                 {cameraReady ? getSimpleHint() : 'Starting camera…'}
-                            </p>
+                            </p>}
                         </>
                     )}
                 </div>
