@@ -35,7 +35,8 @@ function App() {
   const sync = useLibrarySync();
   const scan = useScanCapture(sync.online);
   const offlineScans = useOfflineScanQueue();
-  const onboarding = useOnboarding(publicPage, sharePage);
+  const liveShelfLink = location.pathname === '/scan' && new URLSearchParams(location.search).get('mode') === 'shelf';
+  const onboarding = useOnboarding(publicPage, sharePage || liveShelfLink);
   const diagnostics = useSupportDiagnostics(sync.online, location.pathname, publicPage);
   const nav = useAppNavigation();
   useDocumentHead(location.pathname, location.search, publicPage);

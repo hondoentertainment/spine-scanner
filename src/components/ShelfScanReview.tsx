@@ -1,5 +1,5 @@
 import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { Camera, Check, Pencil, Plus, Search, Trash2, X } from 'lucide-react';
+import { Camera, Check, CircleCheck, CircleMinus, Copy, Pencil, Plus, Search, SlidersHorizontal, Trash2, X, ZoomIn, ZoomOut } from 'lucide-react';
 import { lookupReplacementByIsbn } from '../barcode/lookupReplacement.ts';
 import {
   boxAroundTap,
@@ -75,6 +75,59 @@ function bookLabel(item: ShelfReviewItem, index: number): string {
   return item.title.trim() || `spine ${index + 1}`;
 }
 
+function LiveSpinePreview({ item, index }: { item: ShelfReviewItem; index: number }) {
+  const [expanded, setExpanded] = useState(false);
+  const [portrait, setPortrait] = useState(false);
+  const toggle = useRef<HTMLButtonElement>(null);
+  const zoom = useRef<HTMLDivElement>(null);
+  const detailId = React.useId();
+  const label = `spine ${index + 1}, ${bookLabel(item, index)}`;
+  useLayoutEffect(() => {
+    if (!expanded) return;
+    zoom.current?.focus({ preventScroll: true });
+    zoom.current?.scrollIntoView?.({ block: 'nearest' });
+  }, [expanded]);
+  return (
+    <div className={s.capture} onKeyDown={(event) => {
+      if (expanded && event.key === 'Escape') {
+        event.stopPropagation();
+        setExpanded(false);
+        toggle.current?.focus();
+      }
+    }}>
+      <button type="button" ref={toggle} className={s.inspect} aria-expanded={expanded}
+        aria-label={`${expanded ? 'Collapse' : 'Enlarge'} scanned ${label}`}
+        aria-controls={detailId} onClick={() => setExpanded(value => !value)}>
+        {expanded ? <><ZoomOut size={18} aria-hidden /> Show full spine</> : (
+          <>
+            <img src={item.previewUrl} alt={`Scanned ${label}`} loading="lazy"
+              onLoad={({ currentTarget }) => setPortrait(currentTarget.naturalHeight > currentTarget.naturalWidth)} />
+            <ZoomIn size={19} aria-hidden />
+          </>
+        )}
+      </button>
+      <div id={detailId} hidden={!expanded}>
+        {expanded && (
+          <>
+            <div ref={zoom} role="region" aria-label={`Enlarged ${label}`} aria-describedby={`${detailId}-hint`}
+              tabIndex={0} className={s.enlarged}>
+              <img src={item.previewUrl} alt={`Scanned ${label}`} className={portrait ? s.portrait : undefined}
+                onLoad={() => {
+                  const viewport = zoom.current;
+                  if (viewport) viewport.scrollLeft = (viewport.scrollWidth - viewport.clientWidth) / 2;
+                }} />
+            </div>
+            <p className={s.zoomHint} id={`${detailId}-hint`}>Swipe or use the arrow keys to see more.</p>
+            {item.rawText.trim() && (
+              <p className={s.readText}><strong>Text read from spine</strong>{item.rawText.trim()}</p>
+            )}
+          </>
+        )}
+      </div>
+    </div>
+  );
+}
+
 const ShelfScanReview: React.FC<ShelfScanReviewProps> = ({
   items,
   live = false,
@@ -128,9 +181,10 @@ const ShelfScanReview: React.FC<ShelfScanReviewProps> = ({
   const hasBoxes = boxedItems.length > 0;
 
   useEffect(() => {
-    headingRef.current?.focus();
+    headingRef.current?.focus({ preventScroll: live });
+    if (live) headingRef.current?.scrollIntoView?.({ block: 'start' });
     return () => { searchRequest.current += 1; batchMatchRequest.current?.abort(); };
-  }, []);
+  }, [live]);
 
   useLayoutEffect(() => {
     latestItems.current = items;
@@ -330,7 +384,7 @@ const ShelfScanReview: React.FC<ShelfScanReviewProps> = ({
         <h2 id="shelf-review-heading" ref={headingRef} tabIndex={-1} className={s.title}>
           Check these books
         </h2>
-        <p className={s.lead}>
+        <p className={live && items.length ? 'sr-only' : s.lead}>
           {items.length === 0
             ? (hasPhoto ? 'No books left from this photo. Add a missed spine, or scan another photo.' : 'No books left in this review. Add a missed spine, or scan again.')
             : live ? 'Check each match. Only kept books will be added.'
@@ -352,21 +406,27 @@ const ShelfScanReview: React.FC<ShelfScanReviewProps> = ({
             {addable} to add · {duplicates} duplicate {duplicates === 1 ? 'ISBN will' : 'ISBNs will'} be skipped
           </p>
         )}
-        {(matchableCount > 0 || batchMatching) && (
-          <button type="button" className={s.searchBtn} disabled={batchMatching} onClick={() => void matchReadableTitles()}>
-            <Search size={18} aria-hidden />
-            {batchMatching ? 'Checking catalog…' : `Check catalog (${Math.min(matchableCount, MAX_REVIEW_MATCHES)})`}
-          </button>
+        {(matchableCount > 0 || batchMatching || (live && addable > 0)) && (
+          <div className={s.reviewTools}>
+            {(matchableCount > 0 || batchMatching) && (
+              <button type="button" className={s.searchBtn} disabled={batchMatching} onClick={() => void matchReadableTitles()}>
+                <Search size={17} aria-hidden />
+                {batchMatching ? 'Checking catalog…' : `Check catalog (${Math.min(matchableCount, MAX_REVIEW_MATCHES)})`}
+              </button>
+            )}
+            {live && addable > 0 && (
+              <button type="button" className={s.organizeToggle} aria-expanded={organizing}
+                aria-label={organizing ? 'Hide shelf and status' : 'Set shelf and reading status'}
+                onClick={() => setOrganizing(value => !value)}>
+                <SlidersHorizontal size={17} aria-hidden />
+                {organizing ? 'Hide options' : 'Organize'}
+              </button>
+            )}
+          </div>
         )}
         {batchMatchNote && <p role="status" className={s.lead}>{batchMatchNote}</p>}
       </div>
 
-      {live && addable > 0 && (
-        <button type="button" className={s.organizeToggle} aria-expanded={organizing}
-          onClick={() => setOrganizing(value => !value)}>
-          {organizing ? 'Hide shelf and status' : 'Set shelf and reading status'}
-        </button>
-      )}
       {addable > 0 && (!live || organizing) && (
         <fieldset className={s.batchFields}>
           <legend>Organize books to add</legend>
@@ -486,12 +546,14 @@ const ShelfScanReview: React.FC<ShelfScanReviewProps> = ({
             const editing = editingId === item.id;
             const selected = selectedId === item.id;
             const scanningBarcode = barcodeId === item.id;
-            const cover = item.coverImg || item.previewUrl;
+            const cover = item.coverImg || (!live && item.previewUrl);
             const inputId = `shelf-${item.id}`;
             const bookName = item.title || 'this book';
             const searchableTitle = normalizeCatalogText(item.title);
             const shelfId = item.shelfIds?.[0] ?? '';
             const importDecision = importPlan[index].decision;
+            const duplicate = importDecision === 'in-library' || importDecision === 'in-photo';
+            const hint = confidenceHint(item);
             const assignedShelves = shelves.filter((shelf) => item.shelfIds?.includes(shelf.id)).map((shelf) => shelf.name);
             const statusLabel = STATUS_OPTIONS.find((option) => option.value === item.status)?.label;
             return (
@@ -500,35 +562,74 @@ const ShelfScanReview: React.FC<ShelfScanReviewProps> = ({
                 ref={(node) => { itemNodes.current[item.id] = node; }}
                 className={`${s.card} ${skippedRow ? s.cardSkipped : ''} ${selected ? s.cardSelected : ''}`}
                 data-testid={`shelf-review-${item.id}`}
+                aria-labelledby={live ? `${inputId}-name` : undefined}
+                aria-describedby={live ? `${inputId}-byline ${inputId}-decision` : undefined}
                 tabIndex={-1}
               >
-                <button
-                  type="button"
-                  className={s.rowButton}
-                  aria-pressed={selected}
-                  aria-label={live ? `Select detection ${index + 1}, ${bookLabel(item, index)}` : `Show spine ${index + 1}, ${bookLabel(item, index)}, on the photo`}
-                  onClick={() => revealItem(item.id, false)}
-                >
-                  <span className={s.spineBadge} aria-hidden="true">{index + 1}</span>
-                  {cover ? (
-                    <img className={s.cover} alt="" src={cover} />
-                  ) : (
-                    <span className={s.coverFallback} aria-hidden="true">
-                      {(item.title || '?').slice(0, 1).toUpperCase()}
-                    </span>
-                  )}
-                  <span className={s.copy}>
-                    <h3 className={s.bookTitle}>{item.title || 'Untitled'}</h3>
-                    <span className={s.author}>{item.author || 'Unknown author'}{item.rowIndex ? ` · Row ${item.rowIndex}` : ''}</span>
-                    {live && item.isbn && <span className={s.author}>ISBN {item.isbn}</span>}
-                    <span className={s.hint}>{confidenceHint(item)}</span>
-                    {importDecision === 'in-library' && <span className={s.duplicateSummary}>ISBN already in library</span>}
-                    {importDecision === 'in-photo' && <span className={s.duplicateSummary}>Same ISBN as an earlier kept spine</span>}
+                {live ? (
+                  <>
+                    <div className={s.bookIntro}>
+                      <button type="button" className={s.selectBook} aria-pressed={selected}
+                        aria-label={`Select detection ${index + 1}, ${bookLabel(item, index)}`}
+                        onClick={() => revealItem(item.id, false)}>
+                        {cover && <img className={s.cover} src={cover} alt="" loading="lazy" />}
+                        <span className={s.spineBadge} aria-hidden="true">{index + 1}</span>
+                      </button>
+                      <div className={s.copy}>
+                        <h3 className={s.bookTitle} id={`${inputId}-name`}>{item.title || 'Untitled'}</h3>
+                        <span className={s.author} id={`${inputId}-byline`}>{item.author || 'Unknown author'}</span>
+                        {(item.isbn || item.rowIndex) && (
+                          <span className={s.identifier}>
+                            {[item.isbn && `ISBN ${item.isbn}`, item.rowIndex && `Row ${item.rowIndex}`].filter(Boolean).join(' · ')}
+                          </span>
+                        )}
+                      </div>
+                      <span id={`${inputId}-decision`} className={s.decision}>
+                        {duplicate ? <><Copy size={15} aria-hidden /> Duplicate</>
+                          : skippedRow ? <><CircleMinus size={15} aria-hidden /> Skipped</>
+                          : <><CircleCheck size={15} aria-hidden /> Kept</>}
+                      </span>
+                    </div>
+                    {item.previewUrl && <LiveSpinePreview item={item} index={index} />}
+                    {duplicate ? (
+                      <span className={s.duplicateSummary}>
+                        {importDecision === 'in-library' ? 'ISBN already in library' : 'Same ISBN as an earlier kept spine'}
+                      </span>
+                    ) : (skippedRow || item.reviewReason && hint === item.reviewReason) && (
+                      <span className={s.hint}>{hint}</span>
+                    )}
                     {(statusLabel || assignedShelves.length > 0) && (
                       <span className={s.assignment}>{[statusLabel, ...assignedShelves].filter(Boolean).join(' · ')}</span>
                     )}
-                  </span>
-                </button>
+                  </>
+                ) : (
+                  <button
+                    type="button"
+                    className={s.rowButton}
+                    aria-pressed={selected}
+                    aria-label={`Show spine ${index + 1}, ${bookLabel(item, index)}, on the photo`}
+                    onClick={() => revealItem(item.id, false)}
+                  >
+                    <span className={s.spineBadge} aria-hidden="true">{index + 1}</span>
+                    {cover ? (
+                      <img className={s.cover} alt="" src={cover} />
+                    ) : (
+                      <span className={s.coverFallback} aria-hidden="true">
+                        {(item.title || '?').slice(0, 1).toUpperCase()}
+                      </span>
+                    )}
+                    <span className={s.copy}>
+                      <h3 className={s.bookTitle}>{item.title || 'Untitled'}</h3>
+                      <span className={s.author}>{item.author || 'Unknown author'}{item.rowIndex ? ` · Row ${item.rowIndex}` : ''}</span>
+                      <span className={s.hint}>{hint}</span>
+                      {importDecision === 'in-library' && <span className={s.duplicateSummary}>ISBN already in library</span>}
+                      {importDecision === 'in-photo' && <span className={s.duplicateSummary}>Same ISBN as an earlier kept spine</span>}
+                      {(statusLabel || assignedShelves.length > 0) && (
+                        <span className={s.assignment}>{[statusLabel, ...assignedShelves].filter(Boolean).join(' · ')}</span>
+                      )}
+                    </span>
+                  </button>
+                )}
 
                 <div className={s.choices} role="group" aria-label={`Actions for ${item.title || 'this book'}`}>
                   <button
@@ -567,38 +668,39 @@ const ShelfScanReview: React.FC<ShelfScanReviewProps> = ({
                   </button>
                 </div>
 
-                <button
-                  type="button"
-                  className={s.removeBtn}
-                  aria-label={`Remove ${item.title || `spine ${index + 1}`}`}
-                  onClick={() => removeItem(item.id)}
-                >
-                  <Trash2 size={16} aria-hidden />
-                  Remove detection
-                </button>
-
-                {offerIsbnBarcode(item, editing) && !scanningBarcode && (
-                  <button
-                    type="button"
-                    className={s.searchBtn}
-                    aria-label={`Scan ISBN barcode for ${bookName}`}
-                    onClick={() => openBarcode(item.id)}
-                  >
-                    <Camera size={18} aria-hidden />
-                    Scan ISBN barcode
-                  </button>
-                )}
-
-                {!editing && !scanningBarcode && item.needsReview && !item.isbn
-                  && searchableTitle.length >= 2 && searchableTitle !== 'unknown title' && (
-                    <button type="button" className={s.searchBtn}
-                      aria-label={`Find catalog match for ${bookName}`}
-                      onClick={() => { revealItem(item.id, true); void findMatch(item); }}
+                <div className={s.bookTools}>
+                  {offerIsbnBarcode(item, editing) && !scanningBarcode && (
+                    <button
+                      type="button"
+                      className={s.searchBtn}
+                      aria-label={`Scan ISBN barcode for ${bookName}`}
+                      onClick={() => openBarcode(item.id)}
                     >
-                      <Search size={18} aria-hidden />
-                      Find catalog match
+                      <Camera size={18} aria-hidden />
+                      {live ? 'Scan ISBN' : 'Scan ISBN barcode'}
                     </button>
                   )}
+
+                  {!editing && !scanningBarcode && item.needsReview && !item.isbn
+                    && searchableTitle.length >= 2 && searchableTitle !== 'unknown title' && (
+                      <button type="button" className={s.searchBtn}
+                        aria-label={`Find catalog match for ${bookName}`}
+                        onClick={() => { revealItem(item.id, true); void findMatch(item); }}
+                      >
+                        <Search size={18} aria-hidden />
+                        {live ? 'Match' : 'Find catalog match'}
+                      </button>
+                    )}
+                  <button
+                    type="button"
+                    className={s.removeBtn}
+                    aria-label={`Remove ${item.title || `spine ${index + 1}`}`}
+                    onClick={() => removeItem(item.id)}
+                  >
+                    <Trash2 size={16} aria-hidden />
+                    {live ? 'Remove' : 'Remove detection'}
+                  </button>
+                </div>
 
                 {scanningBarcode && (
                   <IsbnBarcodeFallback
@@ -710,6 +812,7 @@ const ShelfScanReview: React.FC<ShelfScanReviewProps> = ({
 
       <div className={s.actions}>
         <button type="button" className={s.secondary} onClick={onCancel}>
+          {live && <Camera size={17} aria-hidden />}
           {live ? 'Back to live scan' : 'Scan another photo'}
         </button>
         <button
@@ -723,7 +826,7 @@ const ShelfScanReview: React.FC<ShelfScanReviewProps> = ({
           onClick={() => onConfirm(items)}
         >
           <Check size={18} aria-hidden />
-          {duplicates > 0 ? `Add ${addable} new ${addable === 1 ? 'book' : 'books'}` : 'Add all kept'}
+          {duplicates > 0 ? `Add ${addable} new ${addable === 1 ? 'book' : 'books'}` : live && addable ? `Add ${addable} ${addable === 1 ? 'book' : 'books'}` : 'Add all kept'}
         </button>
       </div>
     </section>

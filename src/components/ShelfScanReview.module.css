@@ -579,26 +579,313 @@
   color: var(--text-muted);
 }
 
-.organizeToggle {
+.bookTools {
+  display: contents;
+}
+
+/* Live review has one scroll surface. Leave the captured spine full-width
+   even when a catalog cover is available. */
+.livePanel {
+  --surface-solid: #0b1016;
+  --text-main: #fffbed;
+  --text-muted: #bfccd5;
+  --glass-bg: #151d26;
+  --glass-border: #303a45;
+  --input-border: #495564;
+  --review-accent: #ffdc74;
+  --review-highlight: #ffdc74;
+  gap: .65rem;
+  padding: .75rem;
+  border-radius: 1.15rem;
+  background: var(--surface-solid);
+  box-shadow: none;
+  overflow-wrap: anywhere;
+}
+
+:global([data-theme="light"]) .livePanel {
+  --surface-solid: #fffcf3;
+  --text-main: #151b24;
+  --text-muted: #4e5864;
+  --glass-bg: #fff;
+  --glass-border: #dedbd1;
+  --input-border: #a9a99e;
+  --review-highlight: #715100;
+}
+
+:global([data-theme="high-contrast"]) .livePanel {
+  --surface-solid: #000;
+  --text-main: #fff;
+  --text-muted: #fff;
+  --glass-bg: #000;
+  --glass-border: #fff;
+  --input-border: #fff;
+  --review-accent: #ffeb3b;
+  --review-highlight: #ffeb3b;
+}
+
+.livePanel .header {
+  display: flex;
+  flex-flow: row wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: .35rem .5rem;
+}
+
+.livePanel .title {
+  font-size: 1.2rem;
+  scroll-margin-top: calc(1.1rem + env(safe-area-inset-top, 0px));
+}
+
+.livePanel .tally,
+.livePanel .identifier {
+  color: var(--text-muted);
+  font-size: .81rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.livePanel .reviewTools,
+.livePanel .bookTools {
+  display: flex;
+  align-items: center;
+  width: 100%;
+  gap: .35rem;
+  flex-wrap: wrap;
+}
+
+.livePanel .reviewTools > button,
+.livePanel .bookTools > button,
+.livePanel .choice,
+.livePanel .inspect {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: .3rem;
+  width: auto;
+  min-width: 0;
   min-height: 44px;
-  text-align: left;
+  padding: .3rem .4rem;
+  border-radius: .65rem;
+  font-weight: 650;
+  font-size: .84rem;
+  line-height: 1.25;
+}
+
+.livePanel .reviewTools > button {
+  flex: auto;
   color: var(--text-main);
-  background: transparent;
-  border: 0;
-  text-decoration: underline;
-  font-size: .9rem;
+  background: var(--glass-bg);
+  border: 1px solid var(--input-border);
 }
-.livePanel { gap: .45rem; }
+
+.livePanel .reviewTools .searchBtn,
+.livePanel .organizeToggle[aria-expanded="true"] {
+  color: var(--review-highlight);
+}
+
+.livePanel .reviewBody {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+}
+
 .livePanel .photoColumn { order: 1; }
-.livePanel .reviewBody { display: flex; flex-direction: column; align-items: stretch; }
 .livePanel .list { max-height: none; overflow: visible; }
-.livePanel .actions { flex-direction: row; background: var(--surface-solid); padding-block: .45rem; z-index: 2; }
-.livePanel .actions button { flex: 1; padding: .45rem; min-height: 48px; font-size: .88rem; }
-@media (max-width: 640px) {
-  .actions { bottom: calc(var(--bottom-nav-bar-height, 4.5rem) + env(safe-area-inset-bottom, 0px)); }
-  .livePanel { padding: .75rem; }
-  .livePanel .card { padding: .65rem; gap: .5rem; }
+
+.livePanel .card {
+  scroll-margin-block: 1rem 9rem;
+  padding: .65rem .65rem .25rem;
+  gap: .5rem;
+  min-width: 0;
+  opacity: 1;
 }
-.livePanel .card { scroll-margin-block: 1rem 9rem; }
-.livePanel .copy { overflow-wrap: anywhere; }
-.livePanel .cover { object-fit: contain; }
+
+.livePanel .cardSelected {
+  border-color: var(--review-highlight);
+  box-shadow: none;
+}
+
+.livePanel :is(button, input, select, [tabindex="0"]) {
+  scroll-margin-block: 1rem 9rem;
+}
+
+.livePanel :focus-visible {
+  outline: 2px solid var(--review-highlight);
+  outline-offset: 2px;
+  box-shadow: none;
+}
+
+.livePanel .title:focus-visible { outline: none; }
+
+.bookIntro {
+  display: grid;
+  grid-template-columns: 44px minmax(0, 1fr) auto;
+  align-items: start;
+  gap: .45rem;
+}
+
+.selectBook {
+  position: relative;
+  display: grid;
+  place-items: center;
+  min-height: 44px;
+  background: transparent;
+  border-radius: .5rem;
+}
+
+.livePanel .spineBadge {
+  background: var(--surface-solid);
+  color: var(--text-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.livePanel .cover {
+  object-fit: contain;
+  width: 44px;
+  height: 60px;
+}
+
+.livePanel .cover + .spineBadge {
+  position: absolute;
+  left: -.25rem;
+  bottom: -.2rem;
+  width: 1.25rem;
+  height: 1.25rem;
+  line-height: 1.25rem;
+  font-size: .75rem;
+}
+
+.decision {
+  display: flex;
+  align-items: center;
+  gap: .22rem;
+  font-size: .78rem;
+  line-height: 1.55;
+  font-weight: 700;
+}
+
+.cardSkipped .decision {
+  color: var(--text-muted);
+}
+
+.livePanel .inspect {
+  width: 100%;
+  background: var(--surface-solid);
+  color: var(--review-highlight);
+  padding: .25rem .45rem;
+  border: 1px solid var(--glass-border);
+}
+
+.inspect svg {
+  flex-shrink: 0;
+}
+
+.inspect img {
+  display: block;
+  width: 100%;
+  min-width: 0;
+  height: auto;
+  max-height: clamp(5rem, 18dvh, 9rem);
+  object-fit: contain;
+}
+
+.enlarged {
+  background: var(--surface-solid);
+  overflow: auto;
+  max-height: 45dvh;
+  overscroll-behavior-inline: contain;
+}
+
+.enlarged img {
+  display: block;
+  width: 200%;
+  max-width: none;
+  height: auto;
+}
+
+.enlarged .portrait {
+  height: clamp(22rem, 75dvh, 40rem);
+  width: auto;
+  margin-inline: auto;
+}
+
+.livePanel .hint,
+.readText {
+  margin: 0;
+  color: var(--text-muted);
+  font-size: .845rem;
+  line-height: 1.4;
+  font-weight: 500;
+}
+
+.zoomHint {
+  margin: .4rem 0 0;
+  font-size: .79rem;
+  color: var(--text-muted);
+}
+
+.readText { white-space: pre-wrap; padding: .5rem 0; }
+.readText strong { display: block; color: var(--text-main); }
+
+.livePanel .choiceOn,
+.livePanel .primary {
+  color: #0b1016;
+  background: var(--review-accent);
+}
+
+.livePanel .choiceSkipOn {
+  border-style: solid;
+  border-color: var(--text-main);
+  background: var(--surface-solid);
+}
+
+.livePanel .bookTools {
+  margin-top: -.35rem;
+  justify-content: space-between;
+}
+
+.livePanel .bookTools > button {
+  background: transparent;
+  border: none;
+  padding-inline: .15rem;
+  color: var(--text-muted);
+  font-size: .8rem;
+}
+
+.livePanel .removeBtn { margin-left: auto; }
+.livePanel .fields { grid-template-columns: minmax(0, 1fr); }
+.livePanel .matchBtn { flex-direction: column; align-items: start; }
+
+.livePanel .actions {
+  flex-direction: row;
+  background: var(--surface-solid);
+  border-top: 1px solid var(--glass-border);
+  margin-inline: -.5rem;
+  padding: .5rem;
+  bottom: env(safe-area-inset-bottom, 0px);
+  z-index: 2;
+}
+
+.livePanel .actions button {
+  flex: 1 1 auto;
+  padding: .5rem .35rem;
+  min-height: 48px;
+  font-size: .85rem;
+}
+
+@media (max-width: 640px) {
+  .panel .actions { bottom: var(--main-bottom-pad-mobile); }
+  .livePanel { padding: .6rem; }
+}
+
+@media (min-width: 700px) and (max-height: 500px) {
+  .livePanel .header { align-items: center; }
+  .livePanel .reviewTools { width: auto; }
+  .livePanel .reviewTools > button { padding-inline: .75rem; }
+  .livePanel .header > p:not(.tally) { flex-basis: 100%; }
+}
+
+@media (max-width: 360px) {
+  .livePanel .card { padding-inline: .45rem; }
+  .livePanel .actions button svg { display: none; }
+  .livePanel .bookTools > button { gap: .2rem; }
+}
