@@ -75,4 +75,15 @@ describe('runBrowserShelfScan', () => {
     expect(result.conflictingIsbns).toBe(true);
   });
 
+  it('combines a sole valid printed identifier with better title and author text from another orientation', async () => {
+    const region = { id: 'spine-1-1', x: 0, y: 0, width: 20, height: 100, confidence: 0.9 };
+    const result = await recognizePhotoVariants('first', region, async url => ({
+      text: url === 'first' ? 'ISBN 9780306406157' : 'Title of Book\nby Avery North',
+      confidence: url === 'first' ? 90 : 95,
+    }), orientation => orientation);
+    expect(result.text).toContain('Title of Book');
+    expect(result.text).toContain('9780306406157');
+    expect(result.conflictingIsbns).toBeUndefined();
+  });
+
 });

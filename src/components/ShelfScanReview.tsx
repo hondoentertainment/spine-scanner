@@ -22,6 +22,7 @@ import s from './ShelfScanReview.module.css';
 
 interface ShelfScanReviewProps {
   items: ShelfReviewItem[];
+  live?: boolean;
   coverage?: ShelfPhotoCoverage;
   onChange: (items: ShelfReviewItem[]) => void;
   onConfirm: (items: ShelfReviewItem[]) => void;
@@ -61,6 +62,7 @@ function offerIsbnBarcode(item: ShelfReviewItem, editing: boolean): boolean {
 
 function confidenceHint(item: ShelfReviewItem): string {
   if (item.reviewReason && (item.decision === 'reject' || item.title === 'Unknown Title')) return item.reviewReason;
+  if (item.liveReview && item.isbn && item.metadataSource !== 'manual' && item.reviewReason) return item.reviewReason;
   if (item.detectionMethod === 'manual') return 'Added by hand. Confirm the title and author.';
   if (item.detectionMethod === 'text-search' && !item.isbn && item.reviewReason) return item.reviewReason;
   if (item.confidence >= 0.85 && !item.needsReview) return 'Looks right';
@@ -75,6 +77,7 @@ function bookLabel(item: ShelfReviewItem, index: number): string {
 
 const ShelfScanReview: React.FC<ShelfScanReviewProps> = ({
   items,
+  live = false,
   coverage,
   onChange,
   onConfirm,
@@ -109,6 +112,7 @@ const ShelfScanReview: React.FC<ShelfScanReviewProps> = ({
   const [photoSize, setPhotoSize] = useState<PhotoSize | null>(null);
   const [liveNote, setLiveNote] = useState('');
   const [batchShelfId, setBatchShelfId] = useState('');
+  const [organizing, setOrganizing] = useState(false);
   const [batchStatus, setBatchStatus] = useState<BookEntry['status'] | ''>('');
   const importPlan = useMemo(() => planShelfImport(items, storeBooks), [items, storeBooks]);
   const addable = importPlan.filter((row) => row.decision === 'add').length;
@@ -262,9 +266,12 @@ const ShelfScanReview: React.FC<ShelfScanReviewProps> = ({
       const matches = await matchLiveReviewWorks(latestItems.current, undefined, controller.signal);
       if (controller.signal.aborted) return;
       const current = latestItems.current;
-      const applied = current.filter(item => matches.has(item)).length;
+      const applied = current.filter(item => matches.has(item));
+      const editions = applied.filter(item => matches.get(item)?.isbn).length;
       onChange(applyLiveReviewMatches(current, matches));
-      setBatchMatchNote(applied ? `${applied} catalog works matched. Verify editions before adding.` : 'No strong catalog matches. The original reads are unchanged.');
+      setBatchMatchNote(applied.length
+        ? `Matched by ISBN · ${editions}. Matched by title and author · ${applied.length - editions}. Check editions before adding.`
+        : 'No strong catalog matches. The original reads are unchanged.');
     } finally {
       if (!controller.signal.aborted) {
         batchMatchRequest.current = null;
@@ -318,7 +325,7 @@ const ShelfScanReview: React.FC<ShelfScanReviewProps> = ({
   };
 
   return (
-    <section className={`${s.panel} ${hasPhoto ? s.panelWide : ''}`} aria-labelledby="shelf-review-heading">
+    <section className={`${s.panel} ${hasPhoto ? s.panelWide : ''} ${live ? s.livePanel : ''}`} aria-labelledby="shelf-review-heading">
       <div className={s.header}>
         <h2 id="shelf-review-heading" ref={headingRef} tabIndex={-1} className={s.title}>
           Check these books
@@ -326,6 +333,7 @@ const ShelfScanReview: React.FC<ShelfScanReviewProps> = ({
         <p className={s.lead}>
           {items.length === 0
             ? (hasPhoto ? 'No books left from this photo. Add a missed spine, or scan another photo.' : 'No books left in this review. Add a missed spine, or scan again.')
+            : live ? 'Check each match. Only kept books will be added.'
             : `${items.length === 1 ? '1 book' : `${items.length} books`} in this scan. Keep the ones you want. Nothing is saved until you add them.`}
         </p>
         <p className={s.tally} role="status">
@@ -345,14 +353,21 @@ const ShelfScanReview: React.FC<ShelfScanReviewProps> = ({
           </p>
         )}
         {(matchableCount > 0 || batchMatching) && (
-          <button type="button" disabled={batchMatching} onClick={() => void matchReadableTitles()}>
-            {batchMatching ? 'Matching readable titles…' : `Match readable titles (${Math.min(matchableCount, MAX_REVIEW_MATCHES)})`}
+          <button type="button" className={s.searchBtn} disabled={batchMatching} onClick={() => void matchReadableTitles()}>
+            <Search size={18} aria-hidden />
+            {batchMatching ? 'Checking catalog…' : `Check catalog (${Math.min(matchableCount, MAX_REVIEW_MATCHES)})`}
           </button>
         )}
         {batchMatchNote && <p role="status" className={s.lead}>{batchMatchNote}</p>}
       </div>
 
-      {addable > 0 && (
+      {live && addable > 0 && (
+        <button type="button" className={s.organizeToggle} aria-expanded={organizing}
+          onClick={() => setOrganizing(value => !value)}>
+          {organizing ? 'Hide shelf and status' : 'Set shelf and reading status'}
+        </button>
+      )}
+      {addable > 0 && (!live || organizing) && (
         <fieldset className={s.batchFields}>
           <legend>Organize books to add</legend>
           <div className={s.batchControls}>
@@ -448,7 +463,7 @@ const ShelfScanReview: React.FC<ShelfScanReviewProps> = ({
                 </p>
               )}
             </div>
-          ) : (
+          ) : !live && (
             <p className={s.fallbackNote} data-testid="shelf-photo-fallback">
               This review has no shelf photo to mark up. Use the list to keep, edit, or remove each book.
             </p>
@@ -491,7 +506,7 @@ const ShelfScanReview: React.FC<ShelfScanReviewProps> = ({
                   type="button"
                   className={s.rowButton}
                   aria-pressed={selected}
-                  aria-label={`Show spine ${index + 1}, ${bookLabel(item, index)}, on the photo`}
+                  aria-label={live ? `Select detection ${index + 1}, ${bookLabel(item, index)}` : `Show spine ${index + 1}, ${bookLabel(item, index)}, on the photo`}
                   onClick={() => revealItem(item.id, false)}
                 >
                   <span className={s.spineBadge} aria-hidden="true">{index + 1}</span>
@@ -505,6 +520,7 @@ const ShelfScanReview: React.FC<ShelfScanReviewProps> = ({
                   <span className={s.copy}>
                     <h3 className={s.bookTitle}>{item.title || 'Untitled'}</h3>
                     <span className={s.author}>{item.author || 'Unknown author'}{item.rowIndex ? ` · Row ${item.rowIndex}` : ''}</span>
+                    {live && item.isbn && <span className={s.author}>ISBN {item.isbn}</span>}
                     <span className={s.hint}>{confidenceHint(item)}</span>
                     {importDecision === 'in-library' && <span className={s.duplicateSummary}>ISBN already in library</span>}
                     {importDecision === 'in-photo' && <span className={s.duplicateSummary}>Same ISBN as an earlier kept spine</span>}
@@ -694,7 +710,7 @@ const ShelfScanReview: React.FC<ShelfScanReviewProps> = ({
 
       <div className={s.actions}>
         <button type="button" className={s.secondary} onClick={onCancel}>
-          Scan another photo
+          {live ? 'Back to live scan' : 'Scan another photo'}
         </button>
         <button
           type="button"

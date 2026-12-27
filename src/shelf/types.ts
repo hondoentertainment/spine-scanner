@@ -60,7 +60,12 @@ export interface ShelfReviewItem {
   reviewReason: string;
   rawText: string;
   /** Live OCR provenance; a review action makes the row user-owned until import. */
-  liveReview?: { sourceKey: string; userEdited?: boolean };
+  liveReview?: {
+    sourceKey: string;
+    userEdited?: boolean;
+    /** Additional camera tracks merged into this row across pans. */
+    trackIds?: string[];
+  };
   /** Source-image pixel box, when the detector or the reader placed one. */
   box?: SpineBox;
   /** One-based row of the captured image, when available. */

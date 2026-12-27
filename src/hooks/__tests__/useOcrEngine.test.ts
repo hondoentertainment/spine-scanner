@@ -131,6 +131,10 @@ describe('useOcrEngine', () => {
 
       expect(ocrResult.isbn).toBe('9780141036144');
       expect(ocrResult.allCandidates).toContain('9780141036144');
+      const { langPath, corePath } = createWorkerFn.mock.calls[0][2];
+      expect(langPath).toEqual(corePath);
+      expect(new URL(langPath).origin).toBe(window.location.origin);
+      expect(new URL(langPath).pathname).toMatch(/\/tesseract\/$/);
     });
   });
 
@@ -153,6 +157,7 @@ describe('useOcrEngine', () => {
       );
 
       expect(addLog).toHaveBeenCalledWith(expect.stringContaining('one-shot recognize() fallback'));
+      expect(recognizeFn.mock.calls[0][2].langPath).toBe(createWorkerFn.mock.calls[0][2].corePath);
       expect(ocrResult.isbn).toBe('9780141036144');
     });
   });

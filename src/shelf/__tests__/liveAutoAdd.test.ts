@@ -3,6 +3,7 @@ import {
   applyLiveRecognition,
   applyLiveOcrAttempt,
   collectLiveReviewRow,
+  hasUserReviewedLiveCandidate,
   nextLiveOrientation,
   isReadyToAutoAdd,
   LiveAddGuard,
@@ -12,6 +13,8 @@ import {
   recognitionKey,
   titleAuthorExists,
   summarizeVisibleRows,
+  resolveLiveRowFocus,
+  isReviewableLiveRead,
   retryVisibleLiveReads,
   LIVE_UNREADABLE_ATTEMPTS,
 } from '../liveAutoAdd.ts';
@@ -68,6 +71,17 @@ describe('live auto conversion', () => {
     expect(isReadyToAutoAdd(track)).toBe(false);
   });
 
+  it('confirms a strong first title and byline in the same direction and leaves them for review', () => {
+    const read = readLiveRecognition('Kindred\nby Octavia Butler', 96);
+    const first = applyLiveOcrAttempt(seedTrack(), read, 'clockwise', 1);
+    expect(nextLiveOrientation(first)).toBe('clockwise');
+    const second = applyLiveOcrAttempt(first, read, 'clockwise', 2);
+    expect(pickNextLiveOcrTrack([second])).toBeUndefined();
+    expect(isReadyToAutoAdd(second)).toBe(false);
+    expect(isReviewableLiveRead(applyLiveRecognition(seedTrack(),
+      readLiveRecognition('DV 10H IVIOITISOTL\nBy Ee Ma', 39)))).toBe(false);
+  });
+
   it('tries both spine directions and upright before repeating the best read', () => {
     const seed = { ...seedTrack(), observedBox: { x: 0, y: 0, width: 20, height: 100 } };
     const weak = { title: 'Unknown Title', author: 'Unknown Author', isbn: '', confidence: 0.1 };
@@ -111,7 +125,7 @@ describe('live auto conversion', () => {
       reviewReason: expect.stringContaining('Repeated live read'),
     });
     const later = collectLiveReviewRow(confirmed, { ...weak, trackId: 'live-2', stableReads: 1 });
-    expect(later).toEqual(confirmed);
+    expect(later).toEqual([{ ...confirmed[0], liveReview: { ...confirmed[0].liveReview, trackIds: ['live-2'] } }]);
     expect(collectLiveReviewRow(confirmed, { ...weak, isbn: '9780441172719', title: 'Dune' })).toEqual(confirmed);
   });
 
@@ -297,6 +311,97 @@ describe('live auto conversion', () => {
     const next = applyLiveOcrAttempt(ready, readLiveRecognition('9780807083697\n9780306406157', 99), 'clockwise', 8);
     expect(next.stableReads).toBe(0);
     expect(isReadyToAutoAdd(next)).toBe(false);
+  });
+
+  it('follows row anchors after renumbering and does not jump to an unrelated row', () => {
+    const a = { ...seedTrack(), trackId: 'a', rowIndex: 2 };
+    const b = { ...seedTrack(), trackId: 'b', rowIndex: 2 };
+    expect(resolveLiveRowFocus([a, b], 2, ['a', 'b'])).toBe(2);
+    expect(resolveLiveRowFocus([{ ...a, rowIndex: 1 }, { ...b, rowIndex: 1 }], 2, ['a', 'b'])).toBe(1);
+    expect(resolveLiveRowFocus([{ ...a, rowIndex: 1 }, { ...b, rowIndex: 3 }], 2, ['a', 'b'])).toBe(0);
+    expect(resolveLiveRowFocus([{ ...a, trackId: 'unrelated' }], 2, ['a', 'b'])).toBe(0);
+    expect(pickNextLiveOcrTrack([a, b], false, 0)).toBeUndefined();
+  });
+  it('recognizes numeric titles for review without treating them as an edition', () => {
+    const track = applyLiveRecognition(seedTrack(), readLiveRecognition('1984\nGeorge Orwell', 90));
+    expect(isReviewableLiveRead(track)).toBe(true);
+    expect(isReadyToAutoAdd(track)).toBe(false);
+  });
+  it('keeps a literal ISBN when complementary title text appears without increasing corroboration', () => {
+    const id = readLiveRecognition('ISBN 9780306406157', 95);
+    const first = applyLiveRecognition(seedTrack(), id);
+    const next = applyLiveOcrAttempt(first, readLiveRecognition('Field Notes\nby Avery North', 95), 'upright', 1);
+    expect(next).toMatchObject({ isbn: '9780306406157', title: 'Field Notes', author: 'Avery North', stableReads: first.stableReads });
+    expect(isReadyToAutoAdd(next)).toBe(false);
+    const confirmed = applyLiveOcrAttempt(next, id, 'clockwise', 2);
+    expect(confirmed).toMatchObject({ isbn: '9780306406157', title: 'Field Notes', author: 'Avery North', stableReads: 2 });
+    expect(isReadyToAutoAdd(confirmed)).toBe(true);
+  });
+  it('requires two fresh complete reads after an actual clipped read, even with a new ISBN', () => {
+    const read = readLiveRecognition('Kindred\n9780807083697', 98);
+    const ready = applyLiveRecognition(applyLiveRecognition(seedTrack(), read), read);
+    const clipped = applyLiveOcrAttempt({ ...ready, clipped: true }, read, 'clockwise', 1);
+    expect(clipped.stableReads).toBe(0);
+    const changed = applyLiveOcrAttempt(clipped, readLiveRecognition('Field Notes\n9780306406157', 98), 'clockwise', 2);
+    expect(changed.stableReads).toBe(0);
+    const fresh = applyLiveOcrAttempt({ ...clipped, clipped: false }, read, 'clockwise', 3);
+    expect(fresh.stableReads).toBe(1);
+    expect(isReadyToAutoAdd(fresh)).toBe(false);
+    expect(isReadyToAutoAdd(applyLiveOcrAttempt(fresh, read, 'clockwise', 4))).toBe(true);
+  });
+  it('fills gaps with weaker text without replacing reliable fields or trusting placeholders on a stronger read', () => {
+    const first = { trackId: 'a', title: 'Unknown Title', author: 'Octavia Butler', isbn: '9780807083697',
+      confidence: 0.92, stableReads: 1, previewUrl: 'sharp', rawText: '9780807083697' };
+    const richer = { ...first, title: 'Kindred', author: 'Octavia Butlcr', confidence: 0.72, previewUrl: 'blur' };
+    const rows = collectLiveReviewRow(collectLiveReviewRow([], first), richer);
+    expect(rows[0]).toMatchObject({ title: 'Kindred', author: 'Octavia Butler', decision: 'reject', confidence: 0.92, previewUrl: 'sharp' });
+    const stronger = { ...first, confidence: 0.98, author: '  unknown   author ', stableReads: 2 };
+    expect(collectLiveReviewRow(rows, stronger)[0]).toMatchObject({
+      title: 'Kindred', author: 'Octavia Butler', decision: 'accept', confidence: 0.98,
+    });
+  });
+  it('revokes a deduplicated suggestion on conflicting evidence from any contributing track', () => {
+    const first = { trackId: 'a', title: 'Kindred', author: 'Octavia Butler', isbn: '9780807083697',
+      confidence: 0.92, stableReads: 2, previewUrl: 'sharp', rawText: 'Kindred' };
+    const panned = { ...first, trackId: 'b', confidence: 0.54, stableReads: 1 };
+    const unreadable = { ...panned, trackId: 'c', isbn: '', title: 'Unknown Title', author: 'Unknown Author', unreadable: true };
+    let rows = collectLiveReviewRow(collectLiveReviewRow([], first), panned);
+    expect(collectLiveReviewRow(rows, { ...unreadable, trackId: 'b' })).toEqual(rows);
+    rows = collectLiveReviewRow(collectLiveReviewRow(rows, unreadable), { ...panned, trackId: 'c' });
+    expect(rows).toHaveLength(1);
+    expect(rows[0]).toMatchObject({ id: 'a', decision: 'accept', confidence: 0.92, liveReview: { trackIds: ['b', 'c'] } });
+    for (const trackId of ['a', 'b', 'c']) {
+      const conflict = { ...unreadable, trackId, conflictingIsbns: true, unreadable: false };
+      const conflicted = collectLiveReviewRow(rows, conflict);
+      expect(conflicted).toHaveLength(1);
+      expect(conflicted[0]).toMatchObject({ id: 'a', title: 'Kindred', author: 'Octavia Butler', isbn: '',
+        decision: 'reject', confidence: 0, needsReview: true, reviewReason: expect.stringContaining('Conflicting') });
+    }
+  });
+  it('honors edits and Skip through previously merged track IDs even when the OCR identity changes', () => {
+    const first = { trackId: 'a', title: 'Kindred', author: 'Octavia Butler', isbn: '9780807083697',
+      confidence: 0.92, stableReads: 2, previewUrl: 'sharp', rawText: 'Kindred' };
+    const [row] = collectLiveReviewRow(collectLiveReviewRow([], first), { ...first, trackId: 'b' });
+    const edited = { ...row, decision: 'reject' as const, liveReview: { ...row.liveReview!, userEdited: true } };
+    const changed = { ...first, trackId: 'b', title: 'Dune', author: 'Frank Herbert', isbn: '9780441172719' };
+    expect(hasUserReviewedLiveCandidate([edited], changed)).toBe(true);
+    expect(collectLiveReviewRow([edited], changed)).toEqual([edited]);
+    expect(collectLiveReviewRow([edited], { ...changed, conflictingIsbns: true })).toEqual([edited]);
+    const rejected = new LiveReviewRejections();
+    rejected.remember(edited);
+    expect(rejected.has(changed)).toBe(true);
+    expect(rejected.has({ ...changed, trackId: 'c' })).toBe(false);
+  });
+  it('revokes a provisional accepted row after contradictory edition evidence but preserves explicit user changes', () => {
+    const candidate = { trackId: 'a', title: 'Kindred', author: 'Octavia Butler', isbn: '9780807083697',
+      confidence: 0.9, stableReads: 2, previewUrl: 'crop', rawText: 'Kindred' };
+    const [accepted] = collectLiveReviewRow([], candidate);
+    expect(accepted.decision).toBe('accept');
+    const conflict = { ...candidate, conflictingIsbns: true, isbn: '', confidence: 0, stableReads: 0 };
+    const [review] = collectLiveReviewRow([accepted], conflict);
+    expect(review).toMatchObject({ isbn: '', decision: 'reject', needsReview: true, reviewReason: expect.stringContaining('Conflicting') });
+    const edited = { ...accepted, liveReview: { ...accepted.liveReview!, userEdited: true } };
+    expect(collectLiveReviewRow([edited], conflict)).toEqual([edited]);
   });
 
 });

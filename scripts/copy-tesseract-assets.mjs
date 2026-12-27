@@ -30,7 +30,7 @@ const WORKER_FILE = 'worker.min.js';
 
 mkdirSync(targetDir, { recursive: true });
 
-const expectedCount = CORE_FILES.length + 1;
+const expectedCount = CORE_FILES.length + 2;
 let copied = 0;
 const missing = [];
 
@@ -46,6 +46,18 @@ for (const file of CORE_FILES) {
     console.error(`  ✗ ${file} not found in node_modules`);
     missing.push(`tesseract.js-core/${file}`);
   }
+}
+
+// Bundle the same LSTM language data used by the default English worker.
+// A cold camera start must not depend on reaching a third-party CDN.
+const english = 'eng.traineddata.gz';
+const languageSrc = resolve(root, 'node_modules', '@tesseract.js-data', 'eng', '4.0.0_best_int', english);
+if (existsSync(languageSrc)) {
+  copyFileSync(languageSrc, resolve(targetDir, english));
+  console.log(`  ✓ ${english}`);
+  copied++;
+} else {
+  missing.push(`@tesseract.js-data/eng/${english}`);
 }
 
 // Copy worker script

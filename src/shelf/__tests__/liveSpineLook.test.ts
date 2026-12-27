@@ -4,6 +4,7 @@ import {
   boxIoU,
   cropVideoSpineToDataUrl,
   detectLiveSpineRegions,
+  focusedTrackAnchors,
   mapCoverBox,
   scaleRegionsToSource,
   smoothBox,
@@ -139,4 +140,42 @@ describe('live spine outlines', () => {
     }
     expect(tracks).toEqual([]);
   });
+  it('maps boxes into a letterboxed contain preview without cropping the row', () => {
+    expect(mapCoverBox({ x: 0, y: 0, width: 100, height: 100 }, { width: 100, height: 100 }, { width: 200, height: 100 }, 'contain'))
+      .toEqual({ left: 50, top: 0, width: 100, height: 100 });
+  });
+
+  it('automatically retries an exhausted clipped spine when it becomes fully framed', () => {
+    const counter = { current: 0 };
+    const region = { id: 'spine', x: 0, y: 10, width: 22, height: 80, confidence: 0.9, clipped: true, appearance: [50, 60, 70] };
+    const [previous] = updateLiveTracks([], [region], counter);
+    const exhausted = { ...previous, ocrAttempts: 6, lastOcrAt: 10, stableReads: 2 };
+    const [next] = updateLiveTracks([exhausted], [{ ...region, x: 2, clipped: false }], counter);
+    expect(next).toMatchObject({ trackId: previous.trackId, ocrAttempts: 0, lastOcrAt: 0, stableReads: 0, clipped: false });
+  });
+
+  it('preserves fresh reads through edge jitter and cannot refill the budget twice', () => {
+    const counter = { current: 0 };
+    const region = { id: 'spine', x: 1, y: 10, width: 22, height: 80, confidence: 0.9, clipped: true };
+    const [start] = updateLiveTracks([], [region], counter);
+    const reframe = (track: LiveSpineTrack) =>
+      updateLiveTracks(updateLiveTracks([track], [region], counter), [{ ...region, x: 2, clipped: false }], counter)[0];
+    const fresh = reframe({ ...start, ocrAttempts: 1, lastOcrAt: 9, stableReads: 1 });
+    expect(fresh).toMatchObject({ ocrAttempts: 1, lastOcrAt: 9, stableReads: 1 });
+    const retry = reframe({ ...fresh, ocrAttempts: 6 });
+    expect(retry).toMatchObject({ ocrAttempts: 0, stableReads: 0, edgeRetryUsed: true });
+    const spent = reframe({ ...retry, ocrAttempts: 6, lastOcrAt: 24 });
+    expect(spent).toMatchObject({ ocrAttempts: 6, lastOcrAt: 24, trackId: start.trackId });
+  });
+
+  it('abstains when two fresh detections could both be the same resumed anchor', () => {
+    const counter = { current: 0 };
+    const region = { id: 'spine', x: 10, y: 10, width: 22, height: 80, confidence: 0.9, appearance: [50, 60, 70] };
+    const [start] = updateLiveTracks([], [region], counter);
+    const anchors = focusedTrackAnchors([{ ...start, hits: 3 }], [start.trackId]);
+    expect(anchors).toHaveLength(1);
+    const next = updateLiveTracks(anchors, [{ ...region, x: 8 }, { ...region, id: 'other', x: 12 }], counter);
+    expect(next.map(track => track.trackId)).toEqual(['live-2', 'live-3']);
+  });
+
 });

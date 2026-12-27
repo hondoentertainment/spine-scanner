@@ -10,6 +10,26 @@ describe('detectSpineRegions', () => {
     expect(regions.map((region) => region.id)).toEqual(['spine-1-1', 'spine-1-2', 'spine-1-3']);
   });
 
+  it('keeps a title and byline inside each spine, including reversed contrast and short books', () => {
+    const image = solidImage(480, 380, [32, 32, 32]);
+    const bounds = [];
+    for (let i = 0; i < 5; i++) {
+      const x = 14 + i * 92;
+      const y = i === 3 ? 210 : 20;
+      const height = 360 - y;
+      const pale = [246, 240, 210] as const;
+      const dark = [17, 42, 94] as const;
+      fillRect(image, x, y, 74, height, i % 2 ? [...dark] : [...pale]);
+      for (let offset = 0; offset < height * .42; offset += 12) {
+        const top = y + Math.floor(height * .25) + offset;
+        fillRect(image, x + 14, top, 21, 7, i % 2 ? [...pale] : [...dark]);
+        fillRect(image, x + 46, top, 14, 5, i % 2 ? [...pale] : [...dark]);
+      }
+      bounds.push([x, y, 74, height]);
+    }
+    expect(detectSpineRegions(image).map(({ x, y, width, height }) => [x, y, width, height])).toEqual(bounds);
+  });
+
   it('splits two shelf rows into separate spines', () => {
     const image = solidImage(320, 180, [245, 245, 245]);
     fillRect(image, 10, 12, 70, 58, [170, 42, 42]);
@@ -109,4 +129,13 @@ describe('detectSpineRegions', () => {
     expect(regions[0].x).toBeLessThan(regions[1].x);
     expect(regions[1].x).toBeLessThan(regions[2].x);
   });
+  it('preserves full-height edge books in a tightly framed single row', () => {
+    const image = solidImage(320, 180, [245, 245, 245]);
+    fillRect(image, 0, 0, 20, 180, [180, 40, 40]);
+    fillRect(image, 24, 0, 28, 180, [30, 80, 180]);
+    fillRect(image, 56, 6, 35, 160, [30, 130, 80]);
+    const regions = detectSpineRegions(image);
+    expect(regions.find(region => region.x === 0)).toMatchObject({ clipped: true, width: 20 });
+  });
+
 });

@@ -1,11 +1,13 @@
 import { detectSpineRegions } from './detectSpines.ts';
+import { hasExhaustedLiveRead } from './liveAutoAdd.ts';
 import { enhanceLiveOcrPixels, liveOcrCropSize } from './liveOcrEnhancement.ts';
 import type { RgbaImage, SpineRegion } from './types.ts';
 
 /** Keep live analysis small so a phone preview stays responsive. */
 export const LIVE_ANALYSIS_MAX_WIDTH = 480;
 export const LIVE_DETECT_INTERVAL_MS = 280;
-export const LIVE_OCR_INTERVAL_MS = 900;
+// Two detection ticks between samples. The hook skips ticks while OCR is busy.
+export const LIVE_OCR_INTERVAL_MS = 600;
 export const LIVE_TRACK_IOU = 0.28;
 export const LIVE_TRACK_MAX_MISSES = 4;
 export const LIVE_TRACK_SMOOTH = 0.42;
@@ -32,6 +34,8 @@ export interface LiveSpineTrack {
   rowIndex?: number;
   clipped?: boolean;
   ocrAttempts?: number;
+  /** At most one automatic retry budget when a clipped spine is reframed. */
+  edgeRetryUsed?: boolean;
   preferredOrientation?: SpineOrientation;
   detectConfidence: number;
   hits: number;
@@ -186,6 +190,21 @@ const emptyTrack = (trackId: string, region: LiveDetectedRegion): LiveSpineTrack
   lastOcrAt: 0,
 });
 
+/** Reacquire only the selected row after a break. Keep no OCR evidence,
+ * attempts, or write decisions. A miss forces strict overlap and appearance
+ * checks even on the first frame after the camera restarts. */
+export function focusedTrackAnchors(tracks: LiveSpineTrack[], ids?: readonly string[]): LiveSpineTrack[] {
+  if (!ids?.length) return [];
+  const selected = new Set(ids);
+  return tracks.filter(track => selected.has(track.trackId) && !track.misses && track.hits >= 2 && track.appearance?.length)
+    .map(track => ({
+      ...emptyTrack(track.trackId, {
+        ...(track.observedBox ?? track.box), id: track.trackId, confidence: track.detectConfidence, appearance: track.appearance,
+      }),
+      misses: 1,
+    }));
+}
+
 /**
  * Match this frame's spines to tracks from the last frame so outlines follow
  * the camera instead of jumping to a new box every detection.
@@ -211,8 +230,8 @@ export function updateLiveTracks(
   });
   pairs.sort((a, b) => b.score - a.score || a.detection - b.detection || a.prior - b.prior);
   const assigned = new Map<number, number>();
-  // When two equally credible matches compete for a recognized identity,
-  // abstain rather than paint the wrong title onto a different book.
+  // Never transfer an identity or reacquire a focus anchor on an ambiguous match.
+  const needsUniqueMatch = (index: number) => previous[index].recognitionKey || previous[index].misses > 0;
   const ambiguous = new Set<number>();
   const byPrior = new Map<number, typeof pairs>();
   const byDetection = new Map<number, typeof pairs>();
@@ -223,11 +242,11 @@ export function updateLiveTracks(
     if (d.length < 2) { d.push(pair); byDetection.set(pair.detection, d); }
   }
   for (const [index, best] of byPrior) {
-    if (previous[index].recognitionKey && best.length === 2 && best[0].score - best[1].score < 0.035) ambiguous.add(index);
+    if (needsUniqueMatch(index) && best.length === 2 && best[0].score - best[1].score < 0.035) ambiguous.add(index);
   }
   for (const best of byDetection.values()) {
     if (best.length === 2 && best[0].score - best[1].score < 0.035
-      && (previous[best[0].prior].recognitionKey || previous[best[1].prior].recognitionKey)) {
+      && (needsUniqueMatch(best[0].prior) || needsUniqueMatch(best[1].prior))) {
       ambiguous.add(best[0].prior); ambiguous.add(best[1].prior);
     }
   }
@@ -243,6 +262,8 @@ export function updateLiveTracks(
       return emptyTrack(`live-${nextTrackNumber.current}`, detection);
     }
     const prior = previous[priorIndex];
+    const retryReframed = prior.clipped && !detection.clipped && !prior.added && !prior.skippedDuplicate
+      && !prior.edgeRetryUsed && hasExhaustedLiveRead(prior);
     return {
       ...prior,
       box: smoothBox(prior.box, detection),
@@ -253,7 +274,8 @@ export function updateLiveTracks(
       detectConfidence: detection.confidence,
       hits: prior.misses ? 1 : prior.hits + 1,
       // A disappeared spine must earn fresh corroboration before any write.
-      stableReads: prior.misses ? 0 : prior.stableReads,
+      stableReads: prior.misses || retryReframed ? 0 : prior.stableReads,
+      ...(retryReframed ? { edgeRetryUsed: true, ocrAttempts: 0, lastOcrAt: 0, preferredOrientation: undefined } : {}),
       misses: 0,
     };
   });
