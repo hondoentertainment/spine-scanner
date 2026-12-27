@@ -17,7 +17,7 @@ const looksLikeAuthor = (line: string): boolean => {
 };
 
 const isIsbnLine = (line: string, isbn: string | null): boolean => {
-  if (/^isbn\b/i.test(line)) return true;
+  if (/^isbn\b/i.test(line) || directShelfIsbns(line).length > 0) return true;
   const digits = line.replace(/[^0-9Xx]/g, '');
   if (isbn && digits.includes(isbn)) return true;
   return digits.length >= 10 && digits.length <= 13 && digits.length / Math.max(line.replace(/\s/g, '').length, 1) > 0.6;
@@ -28,19 +28,46 @@ const isIsbnLine = (line: string, isbn: string | null): boolean => {
  * Equivalent ISBN-10/13 representations collapse to a single identity. */
 export function directShelfIsbns(raw: string): string[] {
   const found = new Set<string>();
+  // Split at labels (rather than removing them) and consider complete digit
+  // groups only. ISBNs printed with a price supplement, year, or another
+  // ISBN on the same line should not become one giant digit run.
   for (const line of raw.slice(0, 8000).split(/[\r\n]/)) {
-    const clean = line.replace(/\bISBN(?:[- ]?1[03])?[:=\s]*/gi, '');
-    for (const match of clean.matchAll(/[0-9][0-9Xx \u00a0-]{8,40}[0-9Xx]/g)) {
-      const isbn = validatedCatalogIsbn(match[0]);
-      if (isbn) found.add(isbn);
+    const chunks = line.replace(/\bISBN(?:[- ]?1[03])?[:=\s]*/gi, '|');
+    for (const match of chunks.matchAll(/[0-9][0-9Xx]*(?:[ \u00a0-]+[0-9Xx]+)*/g)) {
+      const groups = match[0].split(/[ \u00a0-]+/);
+      const used = new Set<number>();
+      // Prefer a complete valid ISBN-13 over an overlapping ISBN-10. Treat
+      // uninterrupted invalid numeric strings as atomic, never repair them.
+      for (const length of [13, 10]) {
+        for (let i = 0; i < groups.length; i++) {
+          if (used.has(i)) continue;
+          let value = '';
+          for (let j = i; j < groups.length && !used.has(j); j++) {
+            value += groups[j];
+            if (value.length > length) break;
+            if (value.length !== length) continue;
+            const isbn = validatedCatalogIsbn(value);
+            if (isbn) {
+              found.add(isbn);
+              for (let k = i; k <= j; k++) used.add(k);
+            }
+            break;
+          }
+        }
+      }
     }
   }
   return [...found];
 }
 
+/** A short or numeric book title is legitimate (e.g. 1984, 1Q84, a
+ * single ideograph); reject punctuation-only noise and long numeric junk. */
+export const isReadableSpineTitle = (line: string): boolean =>
+  /\p{L}/u.test(line) || /^\d{1,8}$/.test(line.trim());
+
 const isNoiseLine = (line: string): boolean =>
   /^(?:a novel|a memoir|new york times bestseller|national bestseller|international bestseller|published by .+|copyright .+)$/i.test(line)
-  || !/\p{L}{2}/u.test(line);
+  || !isReadableSpineTitle(line);
 
 /**
  * Turn one spine's OCR block into a title, author, and ISBN candidate.

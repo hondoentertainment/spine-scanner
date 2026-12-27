@@ -109,4 +109,13 @@ describe('detectSpineRegions', () => {
     expect(regions[0].x).toBeLessThan(regions[1].x);
     expect(regions[1].x).toBeLessThan(regions[2].x);
   });
+  it('preserves full-height edge books in a tightly framed single row', () => {
+    const image = solidImage(320, 180, [245, 245, 245]);
+    fillRect(image, 0, 0, 20, 180, [180, 40, 40]);
+    fillRect(image, 24, 0, 28, 180, [30, 80, 180]);
+    fillRect(image, 56, 6, 35, 160, [30, 130, 80]);
+    const regions = detectSpineRegions(image);
+    expect(regions.find(region => region.x === 0)).toMatchObject({ clipped: true, width: 20 });
+  });
+
 });

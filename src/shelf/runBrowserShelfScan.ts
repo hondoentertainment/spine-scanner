@@ -65,7 +65,10 @@ export async function recognizePhotoVariants(
     conflicting ||= next.parsed.conflictingIsbns === true || ids.size > 1;
     if (next.score > result.score) { best = candidate; result = next; bestOrientation = orientation; }
   }
-  return conflicting ? { ...best, conflictingIsbns: true } : best;
+  if (conflicting) return { ...best, conflictingIsbns: true };
+  const [isbn] = ids;
+  // Text and printed identifiers can be readable in different orientations.
+  return isbn && !result.parsed.isbn ? { ...best, text: `${best.text}\nISBN ${isbn}` } : best;
 }
 
 /**

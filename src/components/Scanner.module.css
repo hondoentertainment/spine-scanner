@@ -1244,3 +1244,108 @@
 .liveSpineBoxDim { opacity: .25; }
 
 .shelfCameraPanel video { object-fit: contain; }
+
+/* Camera-first shelf workspace. Keep controls outside the video pixels.
+   Full viewport mode works on iOS without requestFullscreen or new streams. */
+.shelfLayout { align-items: stretch; }
+.shelfLayout .cameraPanel { background: #05080c; min-height: min(65dvh, 540px); }
+.shelfLayout .cameraPanel video { position: absolute; inset: 0; }
+.shelfViewfinder { justify-content: flex-end; padding: .5rem .75rem; }
+.shelfViewfinder .guideHint { margin: 0 0 .35rem; padding: .25rem .6rem; border-radius: .5rem; background: rgba(0,0,0,.72); }
+.shelfCameraPanel .zoomControls { bottom: 2.75rem; }
+.shelfCameraPanel .liveSpineBox { background: transparent; border-width: 1.5px; }
+.shelfCameraPanel .liveSpineBoxRead { border-style: solid; background: transparent; }
+.shelfCameraPanel .liveSpineBoxPending { background: transparent; }
+.liveSpineBoxClipped { border-style: dashed !important; }
+.liveSpineBoxUnreadable { border-style: dotted !important; border-color: #fff !important; }
+.labelGlyph { font-size: .85rem; font-weight: 750; }
+.liveReviewSummary { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: .4rem; }
+.liveReviewSummary p { flex: 1; min-width: 5rem; }
+.reviewAction, .retryAction {
+  display: flex; align-items: center; justify-content: center;
+  min-height: 44px; padding: .4rem .75rem; border: 1px solid #848cf8;
+  border-radius: .65rem; background: #3730a3; color: #fff;
+  font-size: .85rem; font-weight: 700; cursor: pointer;
+}
+.reviewAction:disabled, .retryAction:disabled { opacity: .48; cursor: not-allowed; }
+.retryAction { background: transparent; border-color: #7d8b9b; }
+.coverageSummary { display: flex; justify-content: space-between; align-items: center; gap: .5rem; cursor: pointer; min-height: 40px; font-size: .82rem; color: #e6edf5; list-style: none; }
+.coverageSummary::-webkit-details-marker { display: none; }
+.coverageToggle { color: #b8c4ff; text-decoration: underline; white-space: nowrap; }
+.coverageBody { display: grid; gap: .45rem; padding: .35rem 0; }
+.coverageBody select { color: #f8fafc; background: #121a28; }
+.captureActions { min-width: 0; }
+.immersiveScanner {
+  position: fixed; z-index: 10000; inset: 0; width: 100%; height: 100vh; height: 100dvh;
+  box-sizing: border-box; padding: env(safe-area-inset-top,0px) env(safe-area-inset-right,0px) env(safe-area-inset-bottom,0px) env(safe-area-inset-left,0px);
+  background: #05080c; color: #f8fafc; min-height: 0; gap: 0; overflow: hidden;
+  flex-direction: column-reverse;
+}
+.immersiveScanner .cameraPanel {
+  flex: 1 1 0; width: 100%; min-height: 0; height: auto; max-height: none;
+  border: 0; border-radius: 0; background: #05080c;
+}
+.immersiveScanner .cameraPanel video { position: absolute; inset: 0; }
+.immersiveScanner .controlsPanel {
+  flex: 0 0 auto; width: 100%; max-height: 40dvh; overflow-y: auto; overscroll-behavior: contain;
+  background: #111823; border: 0; border-top: 1px solid #30394a; border-radius: 0;
+  padding: .5rem .65rem; gap: .4rem;
+}
+.immersiveScanner .systemStatus, .immersiveScanner .panelTitle, .immersiveScanner .panelDescription {
+  position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); margin: 0;
+}
+.immersiveScanner .scanModeSelector { grid-template-columns: repeat(4, minmax(0, 1fr)); margin: 0; gap: .25rem; }
+.immersiveScanner .scanModeBtn { min-height: 44px; flex: none; padding: .3rem .15rem; align-items: center; justify-content: center; font-size: .84rem; }
+.immersiveScanner .scanModeDesc, .immersiveScanner .ctaSubtext { display: none; }
+.immersiveScanner .liveReviewPanel { padding: .3rem .4rem; gap: .15rem; border-color: #30394a; }
+.immersiveScanner .liveReviewPanel p { font-size: .78rem; }
+.immersiveScanner .captureActions { display: flex; gap: .4rem; align-items: stretch; }
+.immersiveScanner .primaryBtn { flex: 1; width: auto; min-height: 48px; padding: .4rem .5rem; margin: 0; gap: .3rem; flex-direction: row; font-size: .88rem; border-radius: .7rem; box-shadow: none; }
+.immersiveScanner .ctaIcon { width: 26px; height: 26px; flex: 0 0 26px; }
+.immersiveScanner .ctaIcon svg { width: 16px; height: 16px; }
+.immersiveScanner .secondaryRow { flex: 1.1; flex-wrap: nowrap; gap: .3rem; margin: 0; width: auto; }
+.immersiveScanner .secondaryBtn { min-height: 48px; flex: 1; gap: .15rem; padding: .3rem; font-size: .68rem; }
+.immersiveScanner .secondaryBtnIcon { width: 20px; height: 20px; }
+.immersiveScanner .statusLine { margin: 0; }
+.immersiveScanner .statusHeading { font-size: .82rem; }
+.immersiveScanner .statusText { font-size: .75rem; color: #c6cdd8; }
+.immersiveScanner .panelFooter { display: none; }
+.immersiveScanner .cameraControlBtn { width: 44px; height: 44px; }
+.immersiveScanner .cameraControls { gap: .25rem; top: .5rem; right: .5rem; }
+.immersiveScanner .liveFeedBadge { top: .5rem; left: .5rem; }
+.immersiveScanner .batchModeBadge { max-width: 45%; font-size: .58rem; }
+.immersiveScanner .fallbackActions { width: 100%; }
+.immersiveScanner .cameraPanel:focus-within { outline-offset: -2px; }
+
+@media (max-width: 768px) {
+  .shelfLayout:not(.immersiveScanner) .cameraPanel { height: 62dvh; min-height: 280px; max-height: none; }
+  .shelfLayout:not(.immersiveScanner) .controlsPanel { padding: .75rem; }
+}
+@media (orientation: landscape) and (max-height: 600px) {
+  .immersiveScanner { flex-direction: row; }
+  .immersiveScanner .controlsPanel { flex: 0 0 clamp(235px, 32vw, 315px); max-height: none; border-top: 0; border-left: 1px solid #30394a; }
+  .immersiveScanner .cameraPanel { flex: 1; }
+  .immersiveScanner .scanModeSelector { grid-template-columns: repeat(2, minmax(0,1fr)); }
+  .immersiveScanner .captureActions { flex-direction: column; }
+}
+@media (orientation: landscape) and (max-height: 600px) {
+  .immersiveScanner .cameraPanel { order: -1; }
+}
+.pauseAction {
+  min-height: 44px; padding: .3rem .55rem; border: 1px solid #7d8b9b; border-radius: .65rem;
+  background: transparent; color: #f8fafc; font-size: .78rem; cursor: pointer;
+}
+.pauseAction[aria-pressed="true"] { background: #3730a3; }
+.toolsAction {
+  min-height: 44px; padding: .35rem .65rem; display: flex; align-items: center; justify-content: center; gap: .3rem;
+  color: #f8fafc; background: #202b3d; border: 1px solid #53637b; border-radius: .65rem; font-size: .8rem; font-weight: 650; cursor: pointer;
+}
+.compactShelf .scanModeSelector, .compactShelf .secondaryRow { display: none; }
+.compactShelf .statusHeading { display: none; }
+.compactShelf .controlsPanel { max-height: 33dvh; }
+.compactShelf .captureActions { position: sticky; bottom: 0; background: #111823; z-index: 1; }
+.compactShelf .captureActions .primaryBtn { flex: 1; }
+@media (orientation: landscape) and (max-height: 600px) {
+  .compactShelf .controlsPanel { max-height: none; }
+  .compactShelf .captureActions { flex-direction: row; }
+}

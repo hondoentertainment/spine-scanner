@@ -12,6 +12,8 @@ import {
   recognitionKey,
   titleAuthorExists,
   summarizeVisibleRows,
+  resolveLiveRowFocus,
+  isReviewableLiveRead,
   retryVisibleLiveReads,
   LIVE_UNREADABLE_ATTEMPTS,
 } from '../liveAutoAdd.ts';
@@ -297,6 +299,39 @@ describe('live auto conversion', () => {
     const next = applyLiveOcrAttempt(ready, readLiveRecognition('9780807083697\n9780306406157', 99), 'clockwise', 8);
     expect(next.stableReads).toBe(0);
     expect(isReadyToAutoAdd(next)).toBe(false);
+  });
+
+  it('follows row anchors after renumbering and does not jump to an unrelated row', () => {
+    const a = { ...seedTrack(), trackId: 'a', rowIndex: 2 };
+    const b = { ...seedTrack(), trackId: 'b', rowIndex: 2 };
+    expect(resolveLiveRowFocus([a, b], 2, ['a', 'b'])).toBe(2);
+    expect(resolveLiveRowFocus([{ ...a, rowIndex: 1 }, { ...b, rowIndex: 1 }], 2, ['a', 'b'])).toBe(1);
+    expect(resolveLiveRowFocus([{ ...a, rowIndex: 1 }, { ...b, rowIndex: 3 }], 2, ['a', 'b'])).toBe(0);
+    expect(resolveLiveRowFocus([{ ...a, trackId: 'unrelated' }], 2, ['a', 'b'])).toBe(0);
+    expect(pickNextLiveOcrTrack([a, b], false, 0)).toBeUndefined();
+  });
+  it('recognizes numeric titles for review without treating them as an edition', () => {
+    const track = applyLiveRecognition(seedTrack(), readLiveRecognition('1984\nGeorge Orwell', 90));
+    expect(isReviewableLiveRead(track)).toBe(true);
+    expect(isReadyToAutoAdd(track)).toBe(false);
+  });
+  it('keeps a literal ISBN when complementary title text appears without increasing corroboration', () => {
+    const id = readLiveRecognition('ISBN 9780306406157', 95);
+    const first = applyLiveRecognition(seedTrack(), id);
+    const next = applyLiveOcrAttempt(first, readLiveRecognition('Field Notes\nby Avery North', 95), 'upright', 1);
+    expect(next).toMatchObject({ isbn: '9780306406157', title: 'Field Notes', author: 'Avery North', stableReads: first.stableReads });
+    expect(isReadyToAutoAdd(next)).toBe(false);
+  });
+  it('revokes a provisional accepted row after contradictory edition evidence but preserves explicit user changes', () => {
+    const candidate = { trackId: 'a', title: 'Kindred', author: 'Octavia Butler', isbn: '9780807083697',
+      confidence: 0.9, stableReads: 2, previewUrl: 'crop', rawText: 'Kindred' };
+    const [accepted] = collectLiveReviewRow([], candidate);
+    expect(accepted.decision).toBe('accept');
+    const conflict = { ...candidate, conflictingIsbns: true, isbn: '', confidence: 0, stableReads: 0 };
+    const [review] = collectLiveReviewRow([accepted], conflict);
+    expect(review).toMatchObject({ isbn: '', decision: 'reject', needsReview: true, reviewReason: expect.stringContaining('Conflicting') });
+    const edited = { ...accepted, liveReview: { ...accepted.liveReview!, userEdited: true } };
+    expect(collectLiveReviewRow([edited], conflict)).toEqual([edited]);
   });
 
 });

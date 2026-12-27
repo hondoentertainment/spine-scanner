@@ -243,6 +243,7 @@ export function updateLiveTracks(
       return emptyTrack(`live-${nextTrackNumber.current}`, detection);
     }
     const prior = previous[priorIndex];
+    const fullyReframed = Boolean(prior.clipped && !detection.clipped && !prior.added && !prior.skippedDuplicate);
     return {
       ...prior,
       box: smoothBox(prior.box, detection),
@@ -253,7 +254,8 @@ export function updateLiveTracks(
       detectConfidence: detection.confidence,
       hits: prior.misses ? 1 : prior.hits + 1,
       // A disappeared spine must earn fresh corroboration before any write.
-      stableReads: prior.misses ? 0 : prior.stableReads,
+      stableReads: prior.misses || fullyReframed ? 0 : prior.stableReads,
+      ...(fullyReframed ? { ocrAttempts: 0, lastOcrAt: 0, preferredOrientation: undefined } : {}),
       misses: 0,
     };
   });

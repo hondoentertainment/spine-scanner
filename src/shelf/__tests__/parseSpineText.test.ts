@@ -32,4 +32,21 @@ describe('parseSpineText', () => {
     expect(parseSpineText('9780306406157\n9780441478125')).toMatchObject({ isbn: null, conflictingIsbns: true });
   });
 
+  it.each([
+    ['1984\nGeorge Orwell', '1984', 'George Orwell'],
+    ['1Q84\nby Haruki Murakami', '1Q84', 'Haruki Murakami'],
+    ['V\nby Thomas Pynchon', 'V', 'Thomas Pynchon'],
+  ])('preserves short and numeric titles: %s', (text, title, author) => {
+    expect(parseSpineText(text)).toMatchObject({ title, author });
+  });
+  it.each(['ISBN 9780306406157 90000','2026 9780306406157','ISBN-13: 9780306406157 ISBN-10: 0306406152','ISBN 978 0 306 40615 7 90000'])('extracts complete printed identifiers without merging supplements: %s', text => {
+    expect(parseSpineText(text).isbn).toBe('9780306406157');
+  });
+  it('does not manufacture an ISBN by slicing an uninterrupted invalid EAN', () => {
+    expect(parseSpineText('978030640615790000').isbn).toBeNull();
+  });
+  it('reports conflicting complete same-line identifiers', () => {
+    expect(parseSpineText('9780306406157 9780441478125')).toMatchObject({ isbn: null, conflictingIsbns: true });
+  });
+
 });

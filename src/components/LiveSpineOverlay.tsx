@@ -9,9 +9,10 @@ interface LiveSpineOverlayProps {
   panelRef: React.RefObject<HTMLElement | null>;
   focusedRow?: number | null;
   fit?: 'cover' | 'contain';
+  showLabels?: boolean;
 }
 
-const LiveSpineOverlay: React.FC<LiveSpineOverlayProps> = ({ tracks, sourceSize, panelRef, focusedRow = null, fit = 'cover' }) => {
+const LiveSpineOverlay: React.FC<LiveSpineOverlayProps> = ({ tracks, sourceSize, panelRef, focusedRow = null, fit = 'cover', showLabels = true }) => {
   const [display, setDisplay] = useState({ width: 0, height: 0 });
 
   useEffect(() => {
@@ -39,14 +40,14 @@ const LiveSpineOverlay: React.FC<LiveSpineOverlayProps> = ({ tracks, sourceSize,
       {tracks.filter((track) => track.misses === 0).map((track) => {
         const box = mapCoverBox(track.box, sourceSize, display, fit);
         const title = liveTitleLabel(track);
-        const confident = Boolean(title) && (track.added || track.stableReads >= 2);
+        const confident = !track.clipped && Boolean(title || track.isbn) && (track.added || track.stableReads >= 2);
         const exhausted = !title && hasExhaustedLiveRead(track);
         const dimmed = focusedRow !== null && (track.rowIndex ?? 1) !== focusedRow;
         return (
           <div
             key={track.trackId}
             data-testid={`live-spine-${track.trackId}`}
-            className={`${s.liveSpineBox} ${track.added ? s.liveSpineBoxAdded : ''} ${confident ? s.liveSpineBoxRead : s.liveSpineBoxPending} ${dimmed ? s.liveSpineBoxDim : ''}`}
+            className={`${s.liveSpineBox} ${track.clipped ? s.liveSpineBoxClipped : ''} ${exhausted ? s.liveSpineBoxUnreadable : ''} ${track.added ? s.liveSpineBoxAdded : ''} ${confident ? s.liveSpineBoxRead : s.liveSpineBoxPending} ${dimmed ? s.liveSpineBoxDim : ''}`}
             style={{
               left: `${box.left}px`,
               top: `${box.top}px`,
@@ -54,7 +55,7 @@ const LiveSpineOverlay: React.FC<LiveSpineOverlayProps> = ({ tracks, sourceSize,
               height: `${box.height}px`,
             }}
           >
-            {title || exhausted ? <span className={s.liveSpineTitle}>{title || 'Unreadable'}{track.clipped ? ' · edge' : ''}</span> : null}
+            {showLabels && (title || exhausted || track.clipped) ? <span className={s.liveSpineTitle}>{title || (exhausted ? 'Unreadable' : 'Partial')}{track.clipped ? ' · edge' : ''}</span> : null}
           </div>
         );
       })}

@@ -1,4 +1,4 @@
-import { parseSpineText } from './parseSpineText.ts';
+import { isReadableSpineTitle, parseSpineText } from './parseSpineText.ts';
 import type { LiveSpineTrack, SpineOrientation } from './liveSpineLook.ts';
 import type { ShelfReviewItem } from './types.ts';
 import { validatedCatalogIsbn } from './catalogRanking.ts';
@@ -91,6 +91,22 @@ export function isReadyToAutoAdd(track: LiveSpineTrack): boolean {
 export function hasExhaustedLiveRead(track: LiveSpineTrack): boolean {
   const attempts = track.ocrAttempts ?? 0;
   return attempts >= (track.recognitionKey ? LIVE_MAX_OCR_ATTEMPTS : LIVE_UNREADABLE_ATTEMPTS);
+}
+
+/** An explicitly focused row is anchored to visible track identities. If
+ * the camera reframes or anchors straddle rows, pause rather than scan another
+ * physical row merely because it acquired the same view-relative number. */
+export function resolveLiveRowFocus(tracks: LiveSpineTrack[], focusedRow: number | null, anchors?: readonly string[]): number | null {
+  if (focusedRow == null || !anchors?.length) return focusedRow;
+  const ids = new Set(anchors);
+  const rows = new Map<number, number>();
+  for (const track of tracks) {
+    if (track.misses || !ids.has(track.trackId)) continue;
+    const row = track.rowIndex ?? 1;
+    rows.set(row, (rows.get(row) ?? 0) + 1);
+  }
+  const ranked = [...rows.entries()].sort((a, b) => b[1] - a[1]);
+  return ranked.length && (ranked.length === 1 || ranked[0][1] > ranked[1][1]) ? ranked[0][0] : 0;
 }
 
 export function pickNextLiveOcrTrack(tracks: LiveSpineTrack[], autoAddEnabled = false, rowIndex?: number | null): LiveSpineTrack | undefined {
@@ -196,7 +212,7 @@ export const MAX_LIVE_REVIEW_ROWS = 100;
 
 export function isReviewableLiveRead(track: LiveSpineTrack): boolean {
   return Boolean(track.recognitionKey) && track.readConfidence >= 0.52
-    && (Boolean(track.isbn) || /[\p{L}]{2}/u.test(track.title) && normalizeLiveTitle(track.title) !== UNKNOWN_TITLE);
+    && (Boolean(track.isbn) || isReadableSpineTitle(track.title) && normalizeLiveTitle(track.title) !== UNKNOWN_TITLE);
 }
 
 const isUserOwned = (row: ShelfReviewItem): boolean =>
@@ -244,6 +260,20 @@ export class LiveReviewRejections {
  * identity across separate tracks is one suggestion, not a second copy.
  * User-owned rows take precedence over automatic guesses. */
 export function collectLiveReviewRow(rows: ShelfReviewItem[], candidate: LiveReviewCandidate): ShelfReviewItem[] {
+  if (candidate.conflictingIsbns) {
+    const previous = rows.find(row => row.id === candidate.trackId);
+    if (previous && isUserOwned(previous)) return rows;
+    if (!previous && rows.length >= MAX_LIVE_REVIEW_ROWS) return rows;
+    const next: ShelfReviewItem = {
+      id: candidate.trackId, title: candidate.title || previous?.title || 'Unknown Title',
+      author: candidate.author || previous?.author || 'Unknown Author', isbn: '', pageCount: 0, coverImg: '',
+      previewUrl: candidate.previewUrl || previous?.previewUrl || '', confidence: 0,
+      decision: 'reject', metadataSource: 'manual', detectionMethod: 'ocr', needsReview: true,
+      rawText: candidate.rawText, reviewReason: 'Conflicting printed ISBNs. Rescan the individual spine or verify its barcode.',
+      liveReview: { sourceKey: '' },
+    };
+    return previous ? rows.map(row => row.id === next.id ? next : row) : [...rows, next];
+  }
   const key = recognitionKey(candidate);
   if (!key && !candidate.unreadable) return rows;
   const id = candidate.trackId;
@@ -316,6 +346,18 @@ export function applyLiveOcrResult(track: LiveSpineTrack, recognition: LiveRecog
   if (recognition.conflictingIsbns) return applyLiveRecognition(track, recognition);
   const key = recognitionKey(recognition);
   const priorKey = track.recognitionKey;
+  if (track.isbn && !recognition.isbn && key && recognition.confidence >= 0.68) {
+    // A complementary title/author pass cannot erase a printed ISBN or
+    // corroborate it. Retain the stronger text without counting another ISBN read.
+    return { ...track,
+      title: track.title && normalizeLiveTitle(track.title) !== UNKNOWN_TITLE ? track.title : recognition.title,
+      author: track.author && normalizeLiveTitle(track.author) !== UNKNOWN_AUTHOR ? track.author : recognition.author };
+  }
+  // A different literal ISBN constitutes stronger contradictory evidence
+  // than a score comparison; the next identity must earn fresh reads.
+  if (track.isbn && recognition.isbn && key !== priorKey) {
+    return { ...applyLiveRecognition(track, recognition), stableReads: 1, preferredOrientation: orientation };
+  }
   const keepPrior = Boolean(priorKey) && key !== priorKey && (!key || recognition.confidence < track.readConfidence - 0.05);
   const next = keepPrior ? track : applyLiveRecognition(track, recognition);
   return { ...next, preferredOrientation: keepPrior ? track.preferredOrientation : orientation };

@@ -1002,5 +1002,29 @@ describe('Scanner', () => {
       expect(screen.getByText(/Live matches collect for review/i)).toBeInTheDocument();
       expect(screen.getByRole('button', { name: 'Scan shelf' })).toBeInTheDocument();
     });
+    it('expands shelf mode without remounting the video and makes its fit match the outlines', async () => {
+      const view = renderWithToast(<Scanner onScan={vi.fn()} isScanning={false} />);
+      const video = view.container.querySelector('video');
+      expect(video?.style.objectFit).toBe('cover');
+      fireEvent.click(await screen.findByRole('radio', { name: 'Shelf: A row of books' }));
+      const dialog = screen.getByRole('dialog', { name: 'Expanded book scanner' });
+      expect(dialog).toHaveAttribute('aria-modal', 'true');
+      expect(view.container.querySelector('video')).toBe(video);
+      expect(video?.style.objectFit).toBe('contain');
+      expect(dialog.querySelector('details')).not.toHaveAttribute('open');
+      expect(document.body.style.overflow).toBe('hidden');
+      fireEvent.click(within(dialog).getByRole('button', { name: 'Hide spine labels' }));
+      expect(within(dialog).getByRole('button', { name: 'Show spine labels' })).toHaveAttribute('aria-pressed', 'false');
+      fireEvent.click(within(dialog).getByRole('button', { name: 'Pause' }));
+      expect(observeLiveOptions.mock.calls.at(-1)?.[0].paused).toBe(true);
+      fireEvent.click(within(dialog).getByRole('button', { name: 'Resume' }));
+      expect(observeLiveOptions.mock.calls.at(-1)?.[0].paused).toBe(false);
+      fireEvent.keyDown(document, { key: 'Escape' });
+      expect(screen.queryByRole('dialog', { name: 'Expanded book scanner' })).not.toBeInTheDocument();
+      expect(view.container.querySelector('video')).toBe(video);
+      expect(document.body.style.overflow).not.toBe('hidden');
+      expect(screen.getByRole('button', { name: 'Expand scanner' })).toBeInTheDocument();
+    });
+
   });
 });

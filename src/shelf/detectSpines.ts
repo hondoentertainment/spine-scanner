@@ -392,8 +392,13 @@ export function detectSpineRegions(image: RgbaImage): SpineRegion[] {
   const analyzed = downscale(image, ANALYSIS_MAX_WIDTH);
   const regions: SpineRegion[] = [];
   const rails = persistentOuterEdges(analyzed);
-  findShelfBands(analyzed, rails).forEach((band, bandIndex) => {
-    findSpinesInBand(analyzed, band, rails).forEach((spine, index) => {
+  const bands = findShelfBands(analyzed, rails);
+  // Persistent outer edges alone cannot distinguish shelves from a clipped
+  // book in a tight one-row camera view. Only use rail exclusion when
+  // distinct rows and inter-row gaps establish structural continuity.
+  const structuralRails = bands.length > 1 ? rails : new Set<number>();
+  bands.forEach((band, bandIndex) => {
+    findSpinesInBand(analyzed, band, structuralRails).forEach((spine, index) => {
       regions.push(scaleRegion(spine, image, analyzed, `spine-${bandIndex + 1}-${index + 1}`, bandIndex + 1));
     });
   });

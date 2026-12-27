@@ -139,4 +139,18 @@ describe('live spine outlines', () => {
     }
     expect(tracks).toEqual([]);
   });
+  it('maps boxes into a letterboxed contain preview without cropping the row', () => {
+    expect(mapCoverBox({ x: 0, y: 0, width: 100, height: 100 }, { width: 100, height: 100 }, { width: 200, height: 100 }, 'contain'))
+      .toEqual({ left: 50, top: 0, width: 100, height: 100 });
+  });
+
+  it('automatically retries an exhausted clipped spine when it becomes fully framed', () => {
+    const counter = { current: 0 };
+    const region = { id: 'spine', x: 0, y: 10, width: 22, height: 80, confidence: 0.9, clipped: true, appearance: [50, 60, 70] };
+    const [previous] = updateLiveTracks([], [region], counter);
+    const exhausted = { ...previous, ocrAttempts: 6, lastOcrAt: 10, stableReads: 2 };
+    const [next] = updateLiveTracks([exhausted], [{ ...region, x: 2, clipped: false }], counter);
+    expect(next).toMatchObject({ trackId: previous.trackId, ocrAttempts: 0, lastOcrAt: 0, stableReads: 0, clipped: false });
+  });
+
 });

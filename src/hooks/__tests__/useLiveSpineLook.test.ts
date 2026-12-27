@@ -233,4 +233,44 @@ describe('useLiveSpineLook', () => {
     }
   });
 
+  it('surfaces an unreadable region when capture or OCR repeatedly fails', async () => {
+    vi.useFakeTimers();
+    const runOcr = vi.fn().mockRejectedValue(new Error('read failure'));
+    const onReviewCandidate = vi.fn();
+    const video = document.createElement('video');
+    Object.defineProperty(video, 'readyState', { value: 4 });
+    const videoRef = { current: video };
+    const { result, unmount } = renderHook(() => useLiveSpineLook({
+      enabled: true, cameraReady: true, cameraError: null, videoRef, runOcr, onReviewCandidate,
+    }));
+    await act(async () => { await vi.advanceTimersByTimeAsync(8 * LIVE_OCR_INTERVAL_MS); });
+    expect(runOcr).toHaveBeenCalledTimes(6);
+    expect(onReviewCandidate).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ unreadable: true, trackId: 'live-1' }));
+    act(() => result.current.retryUnresolved());
+    await act(async () => { await vi.advanceTimersByTimeAsync(LIVE_OCR_INTERVAL_MS); });
+    expect(runOcr).toHaveBeenCalledTimes(7);
+    unmount();
+  });
+  it('drops an in-flight result when paused and resumed, even if the old crop returns', async () => {
+    vi.useFakeTimers();
+    let resolveRead!: (value: { text: string; confidence: number }) => void;
+    const runOcr = vi.fn().mockImplementationOnce(() => new Promise(resolve => { resolveRead = resolve; }))
+      .mockResolvedValue({ text: 'Kindred\nby Octavia Butler', confidence: 90 });
+    const onReviewCandidate = vi.fn();
+    const video = document.createElement('video');
+    Object.defineProperty(video, 'readyState', { value: 4 });
+    const videoRef = { current: video };
+    const { rerender, unmount } = renderHook(({ paused }) => useLiveSpineLook({
+      enabled: true, cameraReady: true, cameraError: null, videoRef, paused, runOcr, onReviewCandidate,
+    }), { initialProps: { paused: false } });
+    await act(async () => { await vi.advanceTimersByTimeAsync(LIVE_OCR_INTERVAL_MS); });
+    rerender({ paused: true });
+    rerender({ paused: false });
+    await act(async () => { resolveRead({ text: 'ISBN 9780807083697', confidence: 99 }); });
+    expect(onReviewCandidate).not.toHaveBeenCalled();
+    await act(async () => { await vi.advanceTimersByTimeAsync(LIVE_OCR_INTERVAL_MS); });
+    expect(onReviewCandidate).toHaveBeenCalledWith(expect.objectContaining({ trackId: 'live-2', title: 'Kindred' }));
+    unmount();
+  });
+
 });
