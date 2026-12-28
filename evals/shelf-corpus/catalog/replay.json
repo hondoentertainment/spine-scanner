@@ -1,0 +1,1743 @@
+{
+  "version": 1,
+  "books": {
+    "9780441172719": {
+      "title": "Dune",
+      "author": "Frank Herbert",
+      "isbn": "9780441172719",
+      "google": {
+        "totalItems": 2,
+        "items": [
+          {
+            "volumeInfo": {
+              "title": "Dune Messiah",
+              "authors": [
+                "Frank Herbert"
+              ],
+              "pageCount": 331,
+              "imageLinks": {
+                "thumbnail": "https://books.google.com/cover/9780593098233.jpg"
+              },
+              "industryIdentifiers": [
+                {
+                  "type": "ISBN_13",
+                  "identifier": "9780593098233"
+                }
+              ]
+            }
+          },
+          {
+            "volumeInfo": {
+              "title": "Dune",
+              "authors": [
+                "Frank Herbert"
+              ],
+              "pageCount": 412,
+              "imageLinks": {
+                "thumbnail": "https://books.google.com/cover/9780441172719.jpg"
+              },
+              "industryIdentifiers": [
+                {
+                  "type": "ISBN_13",
+                  "identifier": "9780441172719"
+                }
+              ]
+            }
+          }
+        ]
+      },
+      "openLibrary": {
+        "numFound": 2,
+        "docs": [
+          {
+            "title": "Dune Messiah",
+            "author_name": [
+              "Frank Herbert"
+            ],
+            "number_of_pages_median": 331,
+            "cover_i": 1051,
+            "isbn": [
+              "9780593098233"
+            ]
+          },
+          {
+            "title": "Dune",
+            "author_name": [
+              "Frank Herbert"
+            ],
+            "number_of_pages_median": 412,
+            "cover_i": 1057,
+            "isbn": [
+              "9780441172719"
+            ]
+          }
+        ]
+      },
+      "traps": [
+        {
+          "title": "Dune Messiah",
+          "author": "Frank Herbert",
+          "isbn": "9780593098233"
+        }
+      ]
+    },
+    "9780593098233": {
+      "title": "Dune Messiah",
+      "author": "Frank Herbert",
+      "isbn": "9780593098233",
+      "google": {
+        "totalItems": 2,
+        "items": [
+          {
+            "volumeInfo": {
+              "title": "Dune",
+              "authors": [
+                "Frank Herbert"
+              ],
+              "pageCount": 412,
+              "imageLinks": {
+                "thumbnail": "https://books.google.com/cover/9780441172719.jpg"
+              },
+              "industryIdentifiers": [
+                {
+                  "type": "ISBN_13",
+                  "identifier": "9780441172719"
+                }
+              ]
+            }
+          },
+          {
+            "volumeInfo": {
+              "title": "Dune Messiah",
+              "authors": [
+                "Frank Herbert"
+              ],
+              "pageCount": 331,
+              "imageLinks": {
+                "thumbnail": "https://books.google.com/cover/9780593098233.jpg"
+              },
+              "industryIdentifiers": [
+                {
+                  "type": "ISBN_13",
+                  "identifier": "9780593098233"
+                }
+              ]
+            }
+          }
+        ]
+      },
+      "openLibrary": {
+        "numFound": 2,
+        "docs": [
+          {
+            "title": "Dune",
+            "author_name": [
+              "Frank Herbert"
+            ],
+            "number_of_pages_median": 412,
+            "cover_i": 1057,
+            "isbn": [
+              "9780441172719"
+            ]
+          },
+          {
+            "title": "Dune Messiah",
+            "author_name": [
+              "Frank Herbert"
+            ],
+            "number_of_pages_median": 331,
+            "cover_i": 1051,
+            "isbn": [
+              "9780593098233"
+            ]
+          }
+        ]
+      },
+      "traps": [
+        {
+          "title": "Dune",
+          "author": "Frank Herbert",
+          "isbn": "9780441172719"
+        }
+      ]
+    },
+    "9781586632690": {
+      "title": "The Secrets of Frank Herbert's Dune",
+      "author": "SparkNotes",
+      "isbn": "9781586632690",
+      "google": {
+        "totalItems": 1,
+        "items": [
+          {
+            "volumeInfo": {
+              "title": "The Secrets of Frank Herbert's Dune",
+              "authors": [
+                "SparkNotes"
+              ],
+              "pageCount": 120,
+              "imageLinks": {
+                "thumbnail": "https://books.google.com/cover/9781586632690.jpg"
+              },
+              "industryIdentifiers": [
+                {
+                  "type": "ISBN_13",
+                  "identifier": "9781586632690"
+                }
+              ]
+            }
+          }
+        ]
+      },
+      "openLibrary": {
+        "numFound": 1,
+        "docs": [
+          {
+            "title": "The Secrets of Frank Herbert's Dune",
+            "author_name": [
+              "SparkNotes"
+            ],
+            "number_of_pages_median": 120,
+            "cover_i": 1048,
+            "isbn": [
+              "9781586632690"
+            ]
+          }
+        ]
+      },
+      "traps": []
+    },
+    "9780807083697": {
+      "title": "Kindred",
+      "author": "Octavia E. Butler",
+      "isbn": "9780807083697",
+      "google": {
+        "totalItems": 1,
+        "items": [
+          {
+            "volumeInfo": {
+              "title": "Kindred",
+              "authors": [
+                "Octavia E. Butler"
+              ],
+              "pageCount": 264,
+              "imageLinks": {
+                "thumbnail": "https://books.google.com/cover/9780807083697.jpg"
+              },
+              "industryIdentifiers": [
+                {
+                  "type": "ISBN_13",
+                  "identifier": "9780807083697"
+                }
+              ]
+            }
+          }
+        ]
+      },
+      "openLibrary": {
+        "numFound": 1,
+        "docs": [
+          {
+            "title": "Kindred",
+            "author_name": [
+              "Octavia E. Butler"
+            ],
+            "number_of_pages_median": 264,
+            "cover_i": 1055,
+            "isbn": [
+              "9780807083697"
+            ]
+          }
+        ]
+      },
+      "traps": []
+    },
+    "9780441478125": {
+      "title": "The Left Hand of Darkness",
+      "author": "Ursula K. Le Guin",
+      "isbn": "9780441478125",
+      "google": {
+        "totalItems": 1,
+        "items": [
+          {
+            "volumeInfo": {
+              "title": "The Left Hand of Darkness",
+              "authors": [
+                "Ursula K. Le Guin"
+              ],
+              "pageCount": 304,
+              "imageLinks": {
+                "thumbnail": "https://books.google.com/cover/9780441478125.jpg"
+              },
+              "industryIdentifiers": [
+                {
+                  "type": "ISBN_13",
+                  "identifier": "9780441478125"
+                }
+              ]
+            }
+          }
+        ]
+      },
+      "openLibrary": {
+        "numFound": 1,
+        "docs": [
+          {
+            "title": "The Left Hand of Darkness",
+            "author_name": [
+              "Ursula K. Le Guin"
+            ],
+            "number_of_pages_median": 304,
+            "cover_i": 1053,
+            "isbn": [
+              "9780441478125"
+            ]
+          }
+        ]
+      },
+      "traps": []
+    },
+    "9780141036144": {
+      "title": "Nineteen Eighty-Four",
+      "author": "George Orwell",
+      "isbn": "9780141036144",
+      "google": {
+        "totalItems": 1,
+        "items": [
+          {
+            "volumeInfo": {
+              "title": "Nineteen Eighty-Four",
+              "authors": [
+                "George Orwell"
+              ],
+              "pageCount": 328,
+              "imageLinks": {
+                "thumbnail": "https://books.google.com/cover/9780141036144.jpg"
+              },
+              "industryIdentifiers": [
+                {
+                  "type": "ISBN_13",
+                  "identifier": "9780141036144"
+                }
+              ]
+            }
+          }
+        ]
+      },
+      "openLibrary": {
+        "numFound": 1,
+        "docs": [
+          {
+            "title": "Nineteen Eighty-Four",
+            "author_name": [
+              "George Orwell"
+            ],
+            "number_of_pages_median": 328,
+            "cover_i": 1052,
+            "isbn": [
+              "9780141036144"
+            ]
+          }
+        ]
+      },
+      "traps": []
+    },
+    "9780060850524": {
+      "title": "Brave New World",
+      "author": "Aldous Huxley",
+      "isbn": "9780060850524",
+      "google": {
+        "totalItems": 2,
+        "items": [
+          {
+            "volumeInfo": {
+              "title": "Brave New World SparkNotes",
+              "authors": [
+                "SparkNotes"
+              ],
+              "pageCount": 96,
+              "imageLinks": {
+                "thumbnail": "https://books.google.com/cover/9781586633512.jpg"
+              },
+              "industryIdentifiers": [
+                {
+                  "type": "ISBN_13",
+                  "identifier": "9781586633512"
+                }
+              ]
+            }
+          },
+          {
+            "volumeInfo": {
+              "title": "Brave New World",
+              "authors": [
+                "Aldous Huxley"
+              ],
+              "pageCount": 288,
+              "imageLinks": {
+                "thumbnail": "https://books.google.com/cover/9780060850524.jpg"
+              },
+              "industryIdentifiers": [
+                {
+                  "type": "ISBN_13",
+                  "identifier": "9780060850524"
+                }
+              ]
+            }
+          }
+        ]
+      },
+      "openLibrary": {
+        "numFound": 2,
+        "docs": [
+          {
+            "title": "Brave New World SparkNotes",
+            "author_name": [
+              "SparkNotes"
+            ],
+            "number_of_pages_median": 96,
+            "cover_i": 1050,
+            "isbn": [
+              "9781586633512"
+            ]
+          },
+          {
+            "title": "Brave New World",
+            "author_name": [
+              "Aldous Huxley"
+            ],
+            "number_of_pages_median": 288,
+            "cover_i": 1052,
+            "isbn": [
+              "9780060850524"
+            ]
+          }
+        ]
+      },
+      "traps": [
+        {
+          "title": "Brave New World SparkNotes",
+          "author": "SparkNotes",
+          "isbn": "9781586633512"
+        }
+      ]
+    },
+    "9781586633512": {
+      "title": "Brave New World SparkNotes",
+      "author": "SparkNotes",
+      "isbn": "9781586633512",
+      "google": {
+        "totalItems": 1,
+        "items": [
+          {
+            "volumeInfo": {
+              "title": "Brave New World SparkNotes",
+              "authors": [
+                "SparkNotes"
+              ],
+              "pageCount": 96,
+              "imageLinks": {
+                "thumbnail": "https://books.google.com/cover/9781586633512.jpg"
+              },
+              "industryIdentifiers": [
+                {
+                  "type": "ISBN_13",
+                  "identifier": "9781586633512"
+                }
+              ]
+            }
+          }
+        ]
+      },
+      "openLibrary": {
+        "numFound": 1,
+        "docs": [
+          {
+            "title": "Brave New World SparkNotes",
+            "author_name": [
+              "SparkNotes"
+            ],
+            "number_of_pages_median": 96,
+            "cover_i": 1050,
+            "isbn": [
+              "9781586633512"
+            ]
+          }
+        ]
+      },
+      "traps": []
+    },
+    "9780743273565": {
+      "title": "The Great Gatsby",
+      "author": "F. Scott Fitzgerald",
+      "isbn": "9780743273565",
+      "google": {
+        "totalItems": 2,
+        "items": [
+          {
+            "volumeInfo": {
+              "title": "CliffsNotes on Fitzgerald's The Great Gatsby",
+              "authors": [
+                "CliffsNotes"
+              ],
+              "pageCount": 104,
+              "imageLinks": {
+                "thumbnail": "https://books.google.com/cover/9780764586172.jpg"
+              },
+              "industryIdentifiers": [
+                {
+                  "type": "ISBN_13",
+                  "identifier": "9780764586172"
+                }
+              ]
+            }
+          },
+          {
+            "volumeInfo": {
+              "title": "The Great Gatsby",
+              "authors": [
+                "F. Scott Fitzgerald"
+              ],
+              "pageCount": 180,
+              "imageLinks": {
+                "thumbnail": "https://books.google.com/cover/9780743273565.jpg"
+              },
+              "industryIdentifiers": [
+                {
+                  "type": "ISBN_13",
+                  "identifier": "9780743273565"
+                }
+              ]
+            }
+          }
+        ]
+      },
+      "openLibrary": {
+        "numFound": 2,
+        "docs": [
+          {
+            "title": "CliffsNotes on Fitzgerald's The Great Gatsby",
+            "author_name": [
+              "CliffsNotes"
+            ],
+            "number_of_pages_median": 104,
+            "cover_i": 1050,
+            "isbn": [
+              "9780764586172"
+            ]
+          },
+          {
+            "title": "The Great Gatsby",
+            "author_name": [
+              "F. Scott Fitzgerald"
+            ],
+            "number_of_pages_median": 180,
+            "cover_i": 1053,
+            "isbn": [
+              "9780743273565"
+            ]
+          }
+        ]
+      },
+      "traps": [
+        {
+          "title": "CliffsNotes on Fitzgerald's The Great Gatsby",
+          "author": "CliffsNotes",
+          "isbn": "9780764586172"
+        }
+      ]
+    },
+    "9780764586172": {
+      "title": "CliffsNotes on Fitzgerald's The Great Gatsby",
+      "author": "CliffsNotes",
+      "isbn": "9780764586172",
+      "google": {
+        "totalItems": 1,
+        "items": [
+          {
+            "volumeInfo": {
+              "title": "CliffsNotes on Fitzgerald's The Great Gatsby",
+              "authors": [
+                "CliffsNotes"
+              ],
+              "pageCount": 104,
+              "imageLinks": {
+                "thumbnail": "https://books.google.com/cover/9780764586172.jpg"
+              },
+              "industryIdentifiers": [
+                {
+                  "type": "ISBN_13",
+                  "identifier": "9780764586172"
+                }
+              ]
+            }
+          }
+        ]
+      },
+      "openLibrary": {
+        "numFound": 1,
+        "docs": [
+          {
+            "title": "CliffsNotes on Fitzgerald's The Great Gatsby",
+            "author_name": [
+              "CliffsNotes"
+            ],
+            "number_of_pages_median": 104,
+            "cover_i": 1050,
+            "isbn": [
+              "9780764586172"
+            ]
+          }
+        ]
+      },
+      "traps": []
+    },
+    "9780141439518": {
+      "title": "Pride and Prejudice",
+      "author": "Jane Austen",
+      "isbn": "9780141439518",
+      "google": {
+        "totalItems": 1,
+        "items": [
+          {
+            "volumeInfo": {
+              "title": "Pride and Prejudice",
+              "authors": [
+                "Jane Austen"
+              ],
+              "pageCount": 435,
+              "imageLinks": {
+                "thumbnail": "https://books.google.com/cover/9780141439518.jpg"
+              },
+              "industryIdentifiers": [
+                {
+                  "type": "ISBN_13",
+                  "identifier": "9780141439518"
+                }
+              ]
+            }
+          }
+        ]
+      },
+      "openLibrary": {
+        "numFound": 1,
+        "docs": [
+          {
+            "title": "Pride and Prejudice",
+            "author_name": [
+              "Jane Austen"
+            ],
+            "number_of_pages_median": 435,
+            "cover_i": 1056,
+            "isbn": [
+              "9780141439518"
+            ]
+          }
+        ]
+      },
+      "traps": []
+    },
+    "9780547928227": {
+      "title": "The Hobbit",
+      "author": "J.R.R. Tolkien",
+      "isbn": "9780547928227",
+      "google": {
+        "totalItems": 1,
+        "items": [
+          {
+            "volumeInfo": {
+              "title": "The Hobbit",
+              "authors": [
+                "J.R.R. Tolkien"
+              ],
+              "pageCount": 300,
+              "imageLinks": {
+                "thumbnail": "https://books.google.com/cover/9780547928227.jpg"
+              },
+              "industryIdentifiers": [
+                {
+                  "type": "ISBN_13",
+                  "identifier": "9780547928227"
+                }
+              ]
+            }
+          }
+        ]
+      },
+      "openLibrary": {
+        "numFound": 1,
+        "docs": [
+          {
+            "title": "The Hobbit",
+            "author_name": [
+              "J.R.R. Tolkien"
+            ],
+            "number_of_pages_median": 300,
+            "cover_i": 1055,
+            "isbn": [
+              "9780547928227"
+            ]
+          }
+        ]
+      },
+      "traps": []
+    },
+    "9780441569595": {
+      "title": "Neuromancer",
+      "author": "William Gibson",
+      "isbn": "9780441569595",
+      "google": {
+        "totalItems": 1,
+        "items": [
+          {
+            "volumeInfo": {
+              "title": "Neuromancer",
+              "authors": [
+                "William Gibson"
+              ],
+              "pageCount": 271,
+              "imageLinks": {
+                "thumbnail": "https://books.google.com/cover/9780441569595.jpg"
+              },
+              "industryIdentifiers": [
+                {
+                  "type": "ISBN_13",
+                  "identifier": "9780441569595"
+                }
+              ]
+            }
+          }
+        ]
+      },
+      "openLibrary": {
+        "numFound": 1,
+        "docs": [
+          {
+            "title": "Neuromancer",
+            "author_name": [
+              "William Gibson"
+            ],
+            "number_of_pages_median": 271,
+            "cover_i": 1053,
+            "isbn": [
+              "9780441569595"
+            ]
+          }
+        ]
+      },
+      "traps": []
+    },
+    "9780553293357": {
+      "title": "Foundation",
+      "author": "Isaac Asimov",
+      "isbn": "9780553293357",
+      "google": {
+        "totalItems": 2,
+        "items": [
+          {
+            "volumeInfo": {
+              "title": "Foundation and Empire",
+              "authors": [
+                "Isaac Asimov"
+              ],
+              "pageCount": 247,
+              "imageLinks": {
+                "thumbnail": "https://books.google.com/cover/9780553293371.jpg"
+              },
+              "industryIdentifiers": [
+                {
+                  "type": "ISBN_13",
+                  "identifier": "9780553293371"
+                }
+              ]
+            }
+          },
+          {
+            "volumeInfo": {
+              "title": "Foundation",
+              "authors": [
+                "Isaac Asimov"
+              ],
+              "pageCount": 244,
+              "imageLinks": {
+                "thumbnail": "https://books.google.com/cover/9780553293357.jpg"
+              },
+              "industryIdentifiers": [
+                {
+                  "type": "ISBN_13",
+                  "identifier": "9780553293357"
+                }
+              ]
+            }
+          }
+        ]
+      },
+      "openLibrary": {
+        "numFound": 2,
+        "docs": [
+          {
+            "title": "Foundation and Empire",
+            "author_name": [
+              "Isaac Asimov"
+            ],
+            "number_of_pages_median": 247,
+            "cover_i": 1049,
+            "isbn": [
+              "9780553293371"
+            ]
+          },
+          {
+            "title": "Foundation",
+            "author_name": [
+              "Isaac Asimov"
+            ],
+            "number_of_pages_median": 244,
+            "cover_i": 1055,
+            "isbn": [
+              "9780553293357"
+            ]
+          }
+        ]
+      },
+      "traps": [
+        {
+          "title": "Foundation and Empire",
+          "author": "Isaac Asimov",
+          "isbn": "9780553293371"
+        }
+      ]
+    },
+    "9780553293371": {
+      "title": "Foundation and Empire",
+      "author": "Isaac Asimov",
+      "isbn": "9780553293371",
+      "google": {
+        "totalItems": 2,
+        "items": [
+          {
+            "volumeInfo": {
+              "title": "Foundation",
+              "authors": [
+                "Isaac Asimov"
+              ],
+              "pageCount": 244,
+              "imageLinks": {
+                "thumbnail": "https://books.google.com/cover/9780553293357.jpg"
+              },
+              "industryIdentifiers": [
+                {
+                  "type": "ISBN_13",
+                  "identifier": "9780553293357"
+                }
+              ]
+            }
+          },
+          {
+            "volumeInfo": {
+              "title": "Foundation and Empire",
+              "authors": [
+                "Isaac Asimov"
+              ],
+              "pageCount": 247,
+              "imageLinks": {
+                "thumbnail": "https://books.google.com/cover/9780553293371.jpg"
+              },
+              "industryIdentifiers": [
+                {
+                  "type": "ISBN_13",
+                  "identifier": "9780553293371"
+                }
+              ]
+            }
+          }
+        ]
+      },
+      "openLibrary": {
+        "numFound": 2,
+        "docs": [
+          {
+            "title": "Foundation",
+            "author_name": [
+              "Isaac Asimov"
+            ],
+            "number_of_pages_median": 244,
+            "cover_i": 1055,
+            "isbn": [
+              "9780553293357"
+            ]
+          },
+          {
+            "title": "Foundation and Empire",
+            "author_name": [
+              "Isaac Asimov"
+            ],
+            "number_of_pages_median": 247,
+            "cover_i": 1049,
+            "isbn": [
+              "9780553293371"
+            ]
+          }
+        ]
+      },
+      "traps": [
+        {
+          "title": "Foundation",
+          "author": "Isaac Asimov",
+          "isbn": "9780553293357"
+        }
+      ]
+    },
+    "9781400033416": {
+      "title": "Beloved",
+      "author": "Toni Morrison",
+      "isbn": "9781400033416",
+      "google": {
+        "totalItems": 1,
+        "items": [
+          {
+            "volumeInfo": {
+              "title": "Beloved",
+              "authors": [
+                "Toni Morrison"
+              ],
+              "pageCount": 324,
+              "imageLinks": {
+                "thumbnail": "https://books.google.com/cover/9781400033416.jpg"
+              },
+              "industryIdentifiers": [
+                {
+                  "type": "ISBN_13",
+                  "identifier": "9781400033416"
+                }
+              ]
+            }
+          }
+        ]
+      },
+      "openLibrary": {
+        "numFound": 1,
+        "docs": [
+          {
+            "title": "Beloved",
+            "author_name": [
+              "Toni Morrison"
+            ],
+            "number_of_pages_median": 324,
+            "cover_i": 1054,
+            "isbn": [
+              "9781400033416"
+            ]
+          }
+        ]
+      },
+      "traps": []
+    },
+    "9780316769488": {
+      "title": "The Catcher in the Rye",
+      "author": "J.D. Salinger",
+      "isbn": "9780316769488",
+      "google": {
+        "totalItems": 1,
+        "items": [
+          {
+            "volumeInfo": {
+              "title": "The Catcher in the Rye",
+              "authors": [
+                "J.D. Salinger"
+              ],
+              "pageCount": 277,
+              "imageLinks": {
+                "thumbnail": "https://books.google.com/cover/9780316769488.jpg"
+              },
+              "industryIdentifiers": [
+                {
+                  "type": "ISBN_13",
+                  "identifier": "9780316769488"
+                }
+              ]
+            }
+          }
+        ]
+      },
+      "openLibrary": {
+        "numFound": 1,
+        "docs": [
+          {
+            "title": "The Catcher in the Rye",
+            "author_name": [
+              "J.D. Salinger"
+            ],
+            "number_of_pages_median": 277,
+            "cover_i": 1056,
+            "isbn": [
+              "9780316769488"
+            ]
+          }
+        ]
+      },
+      "traps": []
+    },
+    "9780061120084": {
+      "title": "To Kill a Mockingbird",
+      "author": "Harper Lee",
+      "isbn": "9780061120084",
+      "google": {
+        "totalItems": 1,
+        "items": [
+          {
+            "volumeInfo": {
+              "title": "To Kill a Mockingbird",
+              "authors": [
+                "Harper Lee"
+              ],
+              "pageCount": 336,
+              "imageLinks": {
+                "thumbnail": "https://books.google.com/cover/9780061120084.jpg"
+              },
+              "industryIdentifiers": [
+                {
+                  "type": "ISBN_13",
+                  "identifier": "9780061120084"
+                }
+              ]
+            }
+          }
+        ]
+      },
+      "openLibrary": {
+        "numFound": 1,
+        "docs": [
+          {
+            "title": "To Kill a Mockingbird",
+            "author_name": [
+              "Harper Lee"
+            ],
+            "number_of_pages_median": 336,
+            "cover_i": 1052,
+            "isbn": [
+              "9780061120084"
+            ]
+          }
+        ]
+      },
+      "traps": []
+    },
+    "9781451673319": {
+      "title": "Fahrenheit 451",
+      "author": "Ray Bradbury",
+      "isbn": "9781451673319",
+      "google": {
+        "totalItems": 1,
+        "items": [
+          {
+            "volumeInfo": {
+              "title": "Fahrenheit 451",
+              "authors": [
+                "Ray Bradbury"
+              ],
+              "pageCount": 194,
+              "imageLinks": {
+                "thumbnail": "https://books.google.com/cover/9781451673319.jpg"
+              },
+              "industryIdentifiers": [
+                {
+                  "type": "ISBN_13",
+                  "identifier": "9781451673319"
+                }
+              ]
+            }
+          }
+        ]
+      },
+      "openLibrary": {
+        "numFound": 1,
+        "docs": [
+          {
+            "title": "Fahrenheit 451",
+            "author_name": [
+              "Ray Bradbury"
+            ],
+            "number_of_pages_median": 194,
+            "cover_i": 1057,
+            "isbn": [
+              "9781451673319"
+            ]
+          }
+        ]
+      },
+      "traps": []
+    },
+    "9780385490818": {
+      "title": "The Handmaid's Tale",
+      "author": "Margaret Atwood",
+      "isbn": "9780385490818",
+      "google": {
+        "totalItems": 1,
+        "items": [
+          {
+            "volumeInfo": {
+              "title": "The Handmaid's Tale",
+              "authors": [
+                "Margaret Atwood"
+              ],
+              "pageCount": 311,
+              "imageLinks": {
+                "thumbnail": "https://books.google.com/cover/9780385490818.jpg"
+              },
+              "industryIdentifiers": [
+                {
+                  "type": "ISBN_13",
+                  "identifier": "9780385490818"
+                }
+              ]
+            }
+          }
+        ]
+      },
+      "openLibrary": {
+        "numFound": 1,
+        "docs": [
+          {
+            "title": "The Handmaid's Tale",
+            "author_name": [
+              "Margaret Atwood"
+            ],
+            "number_of_pages_median": 311,
+            "cover_i": 1056,
+            "isbn": [
+              "9780385490818"
+            ]
+          }
+        ]
+      },
+      "traps": []
+    },
+    "9780061054884": {
+      "title": "The Dispossessed",
+      "author": "Ursula K. Le Guin",
+      "isbn": "9780061054884",
+      "google": {
+        "totalItems": 1,
+        "items": [
+          {
+            "volumeInfo": {
+              "title": "The Dispossessed",
+              "authors": [
+                "Ursula K. Le Guin"
+              ],
+              "pageCount": 387,
+              "imageLinks": {
+                "thumbnail": "https://books.google.com/cover/9780061054884.jpg"
+              },
+              "industryIdentifiers": [
+                {
+                  "type": "ISBN_13",
+                  "identifier": "9780061054884"
+                }
+              ]
+            }
+          }
+        ]
+      },
+      "openLibrary": {
+        "numFound": 1,
+        "docs": [
+          {
+            "title": "The Dispossessed",
+            "author_name": [
+              "Ursula K. Le Guin"
+            ],
+            "number_of_pages_median": 387,
+            "cover_i": 1052,
+            "isbn": [
+              "9780061054884"
+            ]
+          }
+        ]
+      },
+      "traps": []
+    },
+    "9780553283686": {
+      "title": "Hyperion",
+      "author": "Dan Simmons",
+      "isbn": "9780553283686",
+      "google": {
+        "totalItems": 1,
+        "items": [
+          {
+            "volumeInfo": {
+              "title": "Hyperion",
+              "authors": [
+                "Dan Simmons"
+              ],
+              "pageCount": 482,
+              "imageLinks": {
+                "thumbnail": "https://books.google.com/cover/9780553283686.jpg"
+              },
+              "industryIdentifiers": [
+                {
+                  "type": "ISBN_13",
+                  "identifier": "9780553283686"
+                }
+              ]
+            }
+          }
+        ]
+      },
+      "openLibrary": {
+        "numFound": 1,
+        "docs": [
+          {
+            "title": "Hyperion",
+            "author_name": [
+              "Dan Simmons"
+            ],
+            "number_of_pages_median": 482,
+            "cover_i": 1054,
+            "isbn": [
+              "9780553283686"
+            ]
+          }
+        ]
+      },
+      "traps": []
+    },
+    "9780812550702": {
+      "title": "Ender's Game",
+      "author": "Orson Scott Card",
+      "isbn": "9780812550702",
+      "google": {
+        "totalItems": 1,
+        "items": [
+          {
+            "volumeInfo": {
+              "title": "Ender's Game",
+              "authors": [
+                "Orson Scott Card"
+              ],
+              "pageCount": 324,
+              "imageLinks": {
+                "thumbnail": "https://books.google.com/cover/9780812550702.jpg"
+              },
+              "industryIdentifiers": [
+                {
+                  "type": "ISBN_13",
+                  "identifier": "9780812550702"
+                }
+              ]
+            }
+          }
+        ]
+      },
+      "openLibrary": {
+        "numFound": 1,
+        "docs": [
+          {
+            "title": "Ender's Game",
+            "author_name": [
+              "Orson Scott Card"
+            ],
+            "number_of_pages_median": 324,
+            "cover_i": 1050,
+            "isbn": [
+              "9780812550702"
+            ]
+          }
+        ]
+      },
+      "traps": []
+    },
+    "9780345391803": {
+      "title": "The Hitchhiker's Guide to the Galaxy",
+      "author": "Douglas Adams",
+      "isbn": "9780345391803",
+      "google": {
+        "totalItems": 1,
+        "items": [
+          {
+            "volumeInfo": {
+              "title": "The Hitchhiker's Guide to the Galaxy",
+              "authors": [
+                "Douglas Adams"
+              ],
+              "pageCount": 193,
+              "imageLinks": {
+                "thumbnail": "https://books.google.com/cover/9780345391803.jpg"
+              },
+              "industryIdentifiers": [
+                {
+                  "type": "ISBN_13",
+                  "identifier": "9780345391803"
+                }
+              ]
+            }
+          }
+        ]
+      },
+      "openLibrary": {
+        "numFound": 1,
+        "docs": [
+          {
+            "title": "The Hitchhiker's Guide to the Galaxy",
+            "author_name": [
+              "Douglas Adams"
+            ],
+            "number_of_pages_median": 193,
+            "cover_i": 1051,
+            "isbn": [
+              "9780345391803"
+            ]
+          }
+        ]
+      },
+      "traps": []
+    },
+    "9780385333849": {
+      "title": "Slaughterhouse-Five",
+      "author": "Kurt Vonnegut",
+      "isbn": "9780385333849",
+      "google": {
+        "totalItems": 1,
+        "items": [
+          {
+            "volumeInfo": {
+              "title": "Slaughterhouse-Five",
+              "authors": [
+                "Kurt Vonnegut"
+              ],
+              "pageCount": 275,
+              "imageLinks": {
+                "thumbnail": "https://books.google.com/cover/9780385333849.jpg"
+              },
+              "industryIdentifiers": [
+                {
+                  "type": "ISBN_13",
+                  "identifier": "9780385333849"
+                }
+              ]
+            }
+          }
+        ]
+      },
+      "openLibrary": {
+        "numFound": 1,
+        "docs": [
+          {
+            "title": "Slaughterhouse-Five",
+            "author_name": [
+              "Kurt Vonnegut"
+            ],
+            "number_of_pages_median": 275,
+            "cover_i": 1057,
+            "isbn": [
+              "9780385333849"
+            ]
+          }
+        ]
+      },
+      "traps": []
+    },
+    "9781400033423": {
+      "title": "Song of Solomon",
+      "author": "Toni Morrison",
+      "isbn": "9781400033423",
+      "google": {
+        "totalItems": 1,
+        "items": [
+          {
+            "volumeInfo": {
+              "title": "Song of Solomon",
+              "authors": [
+                "Toni Morrison"
+              ],
+              "pageCount": 337,
+              "imageLinks": {
+                "thumbnail": "https://books.google.com/cover/9781400033423.jpg"
+              },
+              "industryIdentifiers": [
+                {
+                  "type": "ISBN_13",
+                  "identifier": "9781400033423"
+                }
+              ]
+            }
+          }
+        ]
+      },
+      "openLibrary": {
+        "numFound": 1,
+        "docs": [
+          {
+            "title": "Song of Solomon",
+            "author_name": [
+              "Toni Morrison"
+            ],
+            "number_of_pages_median": 337,
+            "cover_i": 1051,
+            "isbn": [
+              "9781400033423"
+            ]
+          }
+        ]
+      },
+      "traps": []
+    },
+    "9780451419439": {
+      "title": "Les Misérables",
+      "author": "Victor Hugo",
+      "isbn": "9780451419439",
+      "google": {
+        "totalItems": 1,
+        "items": [
+          {
+            "volumeInfo": {
+              "title": "Les Misérables",
+              "authors": [
+                "Victor Hugo"
+              ],
+              "pageCount": 1463,
+              "imageLinks": {
+                "thumbnail": "https://books.google.com/cover/9780451419439.jpg"
+              },
+              "industryIdentifiers": [
+                {
+                  "type": "ISBN_13",
+                  "identifier": "9780451419439"
+                }
+              ]
+            }
+          }
+        ]
+      },
+      "openLibrary": {
+        "numFound": 1,
+        "docs": [
+          {
+            "title": "Les Misérables",
+            "author_name": [
+              "Victor Hugo"
+            ],
+            "number_of_pages_median": 1463,
+            "cover_i": 1057,
+            "isbn": [
+              "9780451419439"
+            ]
+          }
+        ]
+      },
+      "traps": []
+    },
+    "9780060883287": {
+      "title": "One Hundred Years of Solitude",
+      "author": "Gabriel García Márquez",
+      "isbn": "9780060883287",
+      "google": {
+        "totalItems": 1,
+        "items": [
+          {
+            "volumeInfo": {
+              "title": "One Hundred Years of Solitude",
+              "authors": [
+                "Gabriel García Márquez"
+              ],
+              "pageCount": 417,
+              "imageLinks": {
+                "thumbnail": "https://books.google.com/cover/9780060883287.jpg"
+              },
+              "industryIdentifiers": [
+                {
+                  "type": "ISBN_13",
+                  "identifier": "9780060883287"
+                }
+              ]
+            }
+          }
+        ]
+      },
+      "openLibrary": {
+        "numFound": 1,
+        "docs": [
+          {
+            "title": "One Hundred Years of Solitude",
+            "author_name": [
+              "Gabriel García Márquez"
+            ],
+            "number_of_pages_median": 417,
+            "cover_i": 1055,
+            "isbn": [
+              "9780060883287"
+            ]
+          }
+        ]
+      },
+      "traps": []
+    },
+    "9780061148521": {
+      "title": "The Unbearable Lightness of Being",
+      "author": "Milan Kundera",
+      "isbn": "9780061148521",
+      "google": {
+        "totalItems": 1,
+        "items": [
+          {
+            "volumeInfo": {
+              "title": "The Unbearable Lightness of Being",
+              "authors": [
+                "Milan Kundera"
+              ],
+              "pageCount": 314,
+              "imageLinks": {
+                "thumbnail": "https://books.google.com/cover/9780061148521.jpg"
+              },
+              "industryIdentifiers": [
+                {
+                  "type": "ISBN_13",
+                  "identifier": "9780061148521"
+                }
+              ]
+            }
+          }
+        ]
+      },
+      "openLibrary": {
+        "numFound": 1,
+        "docs": [
+          {
+            "title": "The Unbearable Lightness of Being",
+            "author_name": [
+              "Milan Kundera"
+            ],
+            "number_of_pages_median": 314,
+            "cover_i": 1049,
+            "isbn": [
+              "9780061148521"
+            ]
+          }
+        ]
+      },
+      "traps": []
+    },
+    "9780156001311": {
+      "title": "The Name of the Rose",
+      "author": "Umberto Eco",
+      "isbn": "9780156001311",
+      "google": {
+        "totalItems": 1,
+        "items": [
+          {
+            "volumeInfo": {
+              "title": "The Name of the Rose",
+              "authors": [
+                "Umberto Eco"
+              ],
+              "pageCount": 536,
+              "imageLinks": {
+                "thumbnail": "https://books.google.com/cover/9780156001311.jpg"
+              },
+              "industryIdentifiers": [
+                {
+                  "type": "ISBN_13",
+                  "identifier": "9780156001311"
+                }
+              ]
+            }
+          }
+        ]
+      },
+      "openLibrary": {
+        "numFound": 1,
+        "docs": [
+          {
+            "title": "The Name of the Rose",
+            "author_name": [
+              "Umberto Eco"
+            ],
+            "number_of_pages_median": 536,
+            "cover_i": 1049,
+            "isbn": [
+              "9780156001311"
+            ]
+          }
+        ]
+      },
+      "traps": []
+    },
+    "9780486415871": {
+      "title": "Crime and Punishment",
+      "author": "Fyodor Dostoevsky",
+      "isbn": "9780486415871",
+      "google": {
+        "totalItems": 1,
+        "items": [
+          {
+            "volumeInfo": {
+              "title": "Crime and Punishment",
+              "authors": [
+                "Fyodor Dostoevsky"
+              ],
+              "pageCount": 430,
+              "imageLinks": {
+                "thumbnail": "https://books.google.com/cover/9780486415871.jpg"
+              },
+              "industryIdentifiers": [
+                {
+                  "type": "ISBN_13",
+                  "identifier": "9780486415871"
+                }
+              ]
+            }
+          }
+        ]
+      },
+      "openLibrary": {
+        "numFound": 1,
+        "docs": [
+          {
+            "title": "Crime and Punishment",
+            "author_name": [
+              "Fyodor Dostoevsky"
+            ],
+            "number_of_pages_median": 430,
+            "cover_i": 1049,
+            "isbn": [
+              "9780486415871"
+            ]
+          }
+        ]
+      },
+      "traps": []
+    },
+    "9780143035008": {
+      "title": "Anna Karenina",
+      "author": "Leo Tolstoy",
+      "isbn": "9780143035008",
+      "google": {
+        "totalItems": 1,
+        "items": [
+          {
+            "volumeInfo": {
+              "title": "Anna Karenina",
+              "authors": [
+                "Leo Tolstoy"
+              ],
+              "pageCount": 864,
+              "imageLinks": {
+                "thumbnail": "https://books.google.com/cover/9780143035008.jpg"
+              },
+              "industryIdentifiers": [
+                {
+                  "type": "ISBN_13",
+                  "identifier": "9780143035008"
+                }
+              ]
+            }
+          }
+        ]
+      },
+      "openLibrary": {
+        "numFound": 1,
+        "docs": [
+          {
+            "title": "Anna Karenina",
+            "author_name": [
+              "Leo Tolstoy"
+            ],
+            "number_of_pages_median": 864,
+            "cover_i": 1056,
+            "isbn": [
+              "9780143035008"
+            ]
+          }
+        ]
+      },
+      "traps": []
+    }
+  },
+  "queries": {
+    "dune": "9780441172719",
+    "dune frank herbert": "9780441172719",
+    "frank herbert": "9780593098233",
+    "kindred": "9780807083697",
+    "kindred octavia e. butler": "9780807083697",
+    "octavia e. butler": "9780807083697",
+    "the left hand of darkness": "9780441478125",
+    "the left hand of darkness ursula k. le guin": "9780441478125",
+    "ursula k. le guin": "9780441478125",
+    "nineteen eighty-four": "9780141036144",
+    "nineteen eighty-four george orwell": "9780141036144",
+    "george orwell": "9780141036144",
+    "brave new world": "9780060850524",
+    "brave new world aldous huxley": "9780060850524",
+    "aldous huxley": "9780060850524",
+    "the great gatsby": "9780743273565",
+    "the great gatsby f. scott fitzgerald": "9780743273565",
+    "f. scott fitzgerald": "9780743273565",
+    "pride and prejudice": "9780141439518",
+    "pride and prejudice jane austen": "9780141439518",
+    "jane austen": "9780141439518",
+    "the hobbit": "9780547928227",
+    "the hobbit j.r.r. tolkien": "9780547928227",
+    "j.r.r. tolkien": "9780547928227",
+    "neuromancer": "9780441569595",
+    "neuromancer william gibson": "9780441569595",
+    "william gibson": "9780441569595",
+    "foundation": "9780553293357",
+    "foundation isaac asimov": "9780553293357",
+    "isaac asimov": "9780553293371",
+    "beloved": "9781400033416",
+    "beloved toni morrison": "9781400033416",
+    "toni morrison": "9781400033416",
+    "the catcher in the rye": "9780316769488",
+    "the catcher in the rye j.d. salinger": "9780316769488",
+    "j.d. salinger": "9780316769488",
+    "to kill a mockingbird": "9780061120084",
+    "to kill a mockingbird harper lee": "9780061120084",
+    "harper lee": "9780061120084",
+    "fahrenheit 451": "9781451673319",
+    "fahrenheit 451 ray bradbury": "9781451673319",
+    "ray bradbury": "9781451673319",
+    "the handmaid's tale": "9780385490818",
+    "the handmaid's tale margaret atwood": "9780385490818",
+    "margaret atwood": "9780385490818",
+    "the dispossessed": "9780061054884",
+    "the dispossessed ursula k. le guin": "9780061054884",
+    "hyperion": "9780553283686",
+    "hyperion dan simmons": "9780553283686",
+    "dan simmons": "9780553283686",
+    "ender's game": "9780812550702",
+    "ender's game orson scott card": "9780812550702",
+    "orson scott card": "9780812550702",
+    "the hitchhiker's guide to the galaxy": "9780345391803",
+    "the hitchhiker's guide to the galaxy douglas adams": "9780345391803",
+    "douglas adams": "9780345391803",
+    "slaughterhouse-five": "9780385333849",
+    "slaughterhouse-five kurt vonnegut": "9780385333849",
+    "kurt vonnegut": "9780385333849",
+    "song of solomon": "9781400033423",
+    "song of solomon toni morrison": "9781400033423",
+    "crime and punishment": "9780486415871",
+    "crime and punishment fyodor dostoevsky": "9780486415871",
+    "fyodor dostoevsky": "9780486415871",
+    "anna karenina": "9780143035008",
+    "anna karenina leo tolstoy": "9780143035008",
+    "leo tolstoy": "9780143035008",
+    "the name of the rose": "9780156001311",
+    "the name of the rose umberto eco": "9780156001311",
+    "umberto eco": "9780156001311",
+    "les misérables": "9780451419439",
+    "les misérables victor hugo": "9780451419439",
+    "victor hugo": "9780451419439",
+    "one hundred years of solitude": "9780060883287",
+    "one hundred years of solitude gabriel garcía márquez": "9780060883287",
+    "gabriel garcía márquez": "9780060883287",
+    "the unbearable lightness of being": "9780061148521",
+    "the unbearable lightness of being milan kundera": "9780061148521",
+    "milan kundera": "9780061148521",
+    "frank herbert dune frank herbert": "9780441172719",
+    "dune messiah": "9780593098233",
+    "dune messiah frank herbert": "9780593098233",
+    "the great gatsby f scott fitzgerald": "9780743273565",
+    "kindred octaviabutler": "9780807083697",
+    "foundation and empire": "9780553293371",
+    "foundation and empire isaac asimov": "9780553293371"
+  }
+}

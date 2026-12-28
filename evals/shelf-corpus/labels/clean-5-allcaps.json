@@ -1,0 +1,84 @@
+{
+  "id": "clean-5-allcaps",
+  "bucket": "clean",
+  "image": "images/clean-5-allcaps.png",
+  "width": 720,
+  "height": 500,
+  "spines": [
+    {
+      "id": "clean-5-allcaps-spine-1",
+      "box": {
+        "x": 16,
+        "y": 22,
+        "width": 118,
+        "height": 452
+      },
+      "title": "Neuromancer",
+      "author": "William Gibson",
+      "isbn": "9780441569595",
+      "spineText": "NEUROMANCER\nWILLIAM GIBSON",
+      "legible": true,
+      "trap": null
+    },
+    {
+      "id": "clean-5-allcaps-spine-2",
+      "box": {
+        "x": 140,
+        "y": 22,
+        "width": 117,
+        "height": 452
+      },
+      "title": "Foundation",
+      "author": "Isaac Asimov",
+      "isbn": "9780553293357",
+      "spineText": "FOUNDATION\nISAAC ASIMOV",
+      "legible": true,
+      "trap": null
+    },
+    {
+      "id": "clean-5-allcaps-spine-3",
+      "box": {
+        "x": 263,
+        "y": 22,
+        "width": 118,
+        "height": 452
+      },
+      "title": "Hyperion",
+      "author": "Dan Simmons",
+      "isbn": "9780553283686",
+      "spineText": "HYPERION\nDAN SIMMONS",
+      "legible": true,
+      "trap": null
+    },
+    {
+      "id": "clean-5-allcaps-spine-4",
+      "box": {
+        "x": 387,
+        "y": 22,
+        "width": 115,
+        "height": 452
+      },
+      "title": "Ender's Game",
+      "author": "Orson Scott Card",
+      "isbn": "9780812550702",
+      "spineText": "ENDER'S GAME\nORSON SCOTT CARD",
+      "legible": true,
+      "trap": null
+    },
+    {
+      "id": "clean-5-allcaps-spine-5",
+      "box": {
+        "x": 508,
+        "y": 22,
+        "width": 112,
+        "height": 452
+      },
+      "title": "The Hitchhiker's Guide to the Galaxy",
+      "author": "Douglas Adams",
+      "isbn": "9780345391803",
+      "spineText": "THE HITCHHIKER'S GUIDE TO THE GALAXY\nDOUGLAS ADAMS",
+      "legible": true,
+      "trap": null
+    }
+  ]
+}

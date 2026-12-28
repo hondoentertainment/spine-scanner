@@ -1,0 +1,189 @@
+{
+  "id": "clean-12-colors",
+  "bucket": "clean",
+  "image": "images/clean-12-colors.png",
+  "width": 792,
+  "height": 500,
+  "spines": [
+    {
+      "id": "clean-12-colors-spine-1",
+      "box": {
+        "x": 16,
+        "y": 22,
+        "width": 52,
+        "height": 452
+      },
+      "title": "Dune",
+      "author": "Frank Herbert",
+      "isbn": "9780441172719",
+      "spineText": "Dune\nFrank Herbert",
+      "legible": true,
+      "trap": null
+    },
+    {
+      "id": "clean-12-colors-spine-2",
+      "box": {
+        "x": 74,
+        "y": 22,
+        "width": 55,
+        "height": 452
+      },
+      "title": "Kindred",
+      "author": "Octavia E. Butler",
+      "isbn": "9780807083697",
+      "spineText": "Kindred\nOctavia E. Butler",
+      "legible": true,
+      "trap": null
+    },
+    {
+      "id": "clean-12-colors-spine-3",
+      "box": {
+        "x": 135,
+        "y": 22,
+        "width": 55,
+        "height": 452
+      },
+      "title": "The Left Hand of Darkness",
+      "author": "Ursula K. Le Guin",
+      "isbn": "9780441478125",
+      "spineText": "The Left Hand of Darkness\nUrsula K. Le Guin",
+      "legible": true,
+      "trap": null
+    },
+    {
+      "id": "clean-12-colors-spine-4",
+      "box": {
+        "x": 196,
+        "y": 22,
+        "width": 56,
+        "height": 452
+      },
+      "title": "Nineteen Eighty-Four",
+      "author": "George Orwell",
+      "isbn": "9780141036144",
+      "spineText": "Nineteen Eighty-Four\nGeorge Orwell",
+      "legible": true,
+      "trap": null
+    },
+    {
+      "id": "clean-12-colors-spine-5",
+      "box": {
+        "x": 258,
+        "y": 22,
+        "width": 51,
+        "height": 452
+      },
+      "title": "Brave New World",
+      "author": "Aldous Huxley",
+      "isbn": "9780060850524",
+      "spineText": "Brave New World\nAldous Huxley",
+      "legible": true,
+      "trap": null
+    },
+    {
+      "id": "clean-12-colors-spine-6",
+      "box": {
+        "x": 315,
+        "y": 22,
+        "width": 60,
+        "height": 452
+      },
+      "title": "The Great Gatsby",
+      "author": "F. Scott Fitzgerald",
+      "isbn": "9780743273565",
+      "spineText": "The Great Gatsby\nF. Scott Fitzgerald",
+      "legible": true,
+      "trap": null
+    },
+    {
+      "id": "clean-12-colors-spine-7",
+      "box": {
+        "x": 381,
+        "y": 22,
+        "width": 66,
+        "height": 452
+      },
+      "title": "Pride and Prejudice",
+      "author": "Jane Austen",
+      "isbn": "9780141439518",
+      "spineText": "Pride and Prejudice\nJane Austen",
+      "legible": true,
+      "trap": null
+    },
+    {
+      "id": "clean-12-colors-spine-8",
+      "box": {
+        "x": 453,
+        "y": 22,
+        "width": 53,
+        "height": 452
+      },
+      "title": "The Hobbit",
+      "author": "J.R.R. Tolkien",
+      "isbn": "9780547928227",
+      "spineText": "The Hobbit\nJ.R.R. Tolkien",
+      "legible": true,
+      "trap": null
+    },
+    {
+      "id": "clean-12-colors-spine-9",
+      "box": {
+        "x": 512,
+        "y": 22,
+        "width": 48,
+        "height": 452
+      },
+      "title": "Neuromancer",
+      "author": "William Gibson",
+      "isbn": "9780441569595",
+      "spineText": "Neuromancer\nWilliam Gibson",
+      "legible": true,
+      "trap": null
+    },
+    {
+      "id": "clean-12-colors-spine-10",
+      "box": {
+        "x": 566,
+        "y": 22,
+        "width": 55,
+        "height": 452
+      },
+      "title": "Foundation",
+      "author": "Isaac Asimov",
+      "isbn": "9780553293357",
+      "spineText": "Foundation\nIsaac Asimov",
+      "legible": true,
+      "trap": null
+    },
+    {
+      "id": "clean-12-colors-spine-11",
+      "box": {
+        "x": 627,
+        "y": 22,
+        "width": 54,
+        "height": 452
+      },
+      "title": "Beloved",
+      "author": "Toni Morrison",
+      "isbn": "9781400033416",
+      "spineText": "Beloved\nToni Morrison",
+      "legible": true,
+      "trap": null
+    },
+    {
+      "id": "clean-12-colors-spine-12",
+      "box": {
+        "x": 687,
+        "y": 22,
+        "width": 53,
+        "height": 452
+      },
+      "title": "The Catcher in the Rye",
+      "author": "J.D. Salinger",
+      "isbn": "9780316769488",
+      "spineText": "The Catcher in the Rye\nJ.D. Salinger",
+      "legible": true,
+      "trap": null
+    }
+  ]
+}
