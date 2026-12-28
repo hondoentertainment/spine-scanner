@@ -3,9 +3,21 @@ import { Camera, CameraOff, ChevronDown, Pause, Play, SlidersHorizontal, Loader2
 import { isValidIsbn, formatIsbnForDisplay } from '../utils/isbnValidation.ts';
 import { extractIsbnCandidates } from '../utils/ocr.ts';
 import { runBrowserShelfScan } from '../shelf/runBrowserShelfScan.ts';
+import { probeShelfVisionAssist, requestShelfVisionAssist } from '../shelf/shelfVision.ts';
+import {
+  liveLookLooksDifficult,
+  mergeVerifiedVisionIntoReview,
+  prepareShelfVisionImage,
+  readVisionAssistEnabled,
+  shelfReviewLooksDifficult,
+  verifyVisionBooks,
+  writeVisionAssistEnabled,
+} from '../shelf/visionAssist.ts';
 import { collectLiveReviewRow, hasExhaustedLiveRead, summarizeVisibleRows, resolveLiveRowFocus, hasUserReviewedLiveCandidate, LiveReviewRejections, MAX_LIVE_REVIEW_ROWS, recognitionKey, type LiveReviewCandidate } from '../shelf/liveAutoAdd.ts';
 import type { ShelfPhotoCoverage, ShelfReviewItem } from '../shelf/types.ts';
+import { useAuthStore } from '../store/useAuthStore.ts';
 import ShelfScanReview from './ShelfScanReview.tsx';
+import VisionAssistControls from './VisionAssistControls.tsx';
 import LiveShelfReadout from './LiveShelfReadout.tsx';
 import { cropVideoSpineToDataUrl, type LiveSpineTrack } from '../shelf/liveSpineLook.ts';
 import LiveSpineOverlay from './LiveSpineOverlay.tsx';
@@ -222,6 +234,10 @@ const Scanner: React.FC<ScannerProps> = ({
     const liveRejections = useRef(new LiveReviewRejections());
     const [liveAdds, setLiveAdds] = useState<LiveSessionAdd[]>([]);
     const [liveFix, setLiveFix] = useState<LiveFixTarget | null>(null);
+    const [visionAssistEnabled, setVisionAssistEnabled] = useState(() => readVisionAssistEnabled());
+    const [visionNotice, setVisionNotice] = useState('');
+    const [visionBoosting, setVisionBoosting] = useState(false);
+    const accessToken = useAuthStore((state) => state.session?.access_token ?? null);
     const [handledFile, setHandledFile] = useState<File | null>(null);
     const pendingFile = shelfFile && shelfFile !== handledFile ? shelfFile : null;
     const [uploadingFile, setUploadingFile] = useState(false);
@@ -241,6 +257,7 @@ const Scanner: React.FC<ScannerProps> = ({
     } = useCameraStream(videoRef, facingMode, previewActive && !readingPhoto && !photoOnly);
 
     const abortControllerRef = useRef<AbortController | null>(null);
+    const shelfReviewSessionRef = useRef(0);
     useEffect(() => {
         abortControllerRef.current = new AbortController();
         return () => { abortControllerRef.current?.abort(); };
@@ -249,6 +266,7 @@ const Scanner: React.FC<ScannerProps> = ({
     useEffect(() => {
         const seeded = readE2EShelfReview(e2eHooksEnabled());
         if (seeded && seeded.length > 0) {
+            shelfReviewSessionRef.current += 1;
             setShelfItems(seeded);
             setShelfPhotoUrl(readE2EShelfPhoto(e2eHooksEnabled()));
         }
@@ -426,6 +444,7 @@ const Scanner: React.FC<ScannerProps> = ({
     const reviewLiveResults = () => {
         if (!liveReviewRows.length || processingRef.current) return;
         reviewingLive.current = true;
+        shelfReviewSessionRef.current += 1;
         setShelfPhotoUrl(null);
         setShelfItems(liveReviewRows);
     };
@@ -444,6 +463,77 @@ const Scanner: React.FC<ScannerProps> = ({
         onAutoAdd: shelfMode ? undefined : handleLiveCandidate,
     });
     markLiveTrackAddedRef.current = markLiveTrackAdded;
+
+    const toggleVisionAssist = useCallback((enabled: boolean) => {
+        setVisionAssistEnabled(enabled);
+        writeVisionAssistEnabled(enabled);
+        if (!enabled) {
+            setVisionNotice('');
+            return;
+        }
+        setVisionNotice('When you use Vision Assist, the captured shelf frame is sent to the server for AI reading.');
+        void probeShelfVisionAssist().then((probe) => {
+            if (!probe.configured) setVisionNotice(probe.message);
+        });
+    }, []);
+
+    const captureLiveFrame = useCallback((): string | null => {
+        const video = videoRef.current;
+        const canvas = canvasRef.current;
+        if (!video || !canvas || video.readyState < 2) return null;
+        canvas.width = video.videoWidth || 1280;
+        canvas.height = video.videoHeight || 720;
+        const ctx = canvas.getContext('2d');
+        if (!ctx) return null;
+        ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
+        return canvas.toDataURL('image/jpeg', 0.86);
+    }, []);
+
+    const boostWithVision = useCallback(async (imageSrc: string | null, mode: 'live' | 'review') => {
+        if (!visionAssistEnabled) {
+            setVisionNotice('Turn on Vision Assist first. The shelf frame is sent to the server only after you opt in.');
+            return;
+        }
+        if (!imageSrc) {
+            setVisionNotice('Capture a shelf photo first, then boost with AI Vision.');
+            return;
+        }
+        const reviewSession = shelfReviewSessionRef.current;
+        setVisionBoosting(true);
+        setVisionNotice('Sending the captured shelf frame to the server for AI reading…');
+        try {
+            const prepared = await prepareShelfVisionImage(imageSrc);
+            const result = await requestShelfVisionAssist(prepared, {
+                accessToken,
+            });
+            if (mode === 'review' && shelfReviewSessionRef.current !== reviewSession) return;
+            if (!result.ok) {
+                setVisionNotice(result.message);
+                return;
+            }
+            const verified = await verifyVisionBooks(result.books);
+            if (mode === 'review') {
+                if (shelfReviewSessionRef.current !== reviewSession) return;
+                setShelfItems((current) => (
+                    current ? mergeVerifiedVisionIntoReview(current, verified) : current
+                ));
+                const confirmed = verified.filter((book) => book.hit).length;
+                setVisionNotice(confirmed > 0
+                    ? `Vision Assist confirmed ${confirmed === 1 ? '1 book' : `${confirmed} books`} in the catalog. Review each row before adding.`
+                    : 'Vision Assist finished. Catalog lookup could not confirm those reads, so they stay marked for review.');
+                return;
+            }
+            setLiveReviewRows((rows) => mergeVerifiedVisionIntoReview(rows, verified));
+            const confirmed = verified.filter((book) => book.hit).length;
+            setVisionNotice(confirmed > 0
+                ? `Vision Assist confirmed ${confirmed === 1 ? '1 book' : `${confirmed} books`} in the catalog. Review live results before adding.`
+                : 'Vision Assist finished. Catalog lookup could not confirm those reads, so they stay marked for review.');
+        } catch {
+            setVisionNotice('Vision Assist could not read that photo. On-device scan is unchanged.');
+        } finally {
+            setVisionBoosting(false);
+        }
+    }, [accessToken, visionAssistEnabled]);
 
     const visibleRows = summarizeVisibleRows(liveTracks);
     const activeRowFocus = resolveLiveRowFocus(liveTracks, focusedRow, focusedTrackIds);
@@ -658,11 +748,19 @@ const Scanner: React.FC<ScannerProps> = ({
             }
             if (items.length === 0) {
                 hapticFailure();
+                if (visionAssistEnabled) {
+                    shelfReviewSessionRef.current += 1;
+                    setShelfPhotoUrl(imageSrc);
+                    setShelfItems([]);
+                    setStatus('On-device scan found no books. Boost with AI Vision, or scan another photo.');
+                    return;
+                }
                 setStatus('No books in that photo. Move closer, or scan one book.');
                 toast('No books in that photo.', 'warning');
                 return;
             }
             hapticSuccess();
+            shelfReviewSessionRef.current += 1;
             reviewingLive.current = false;
             setShelfPhotoUrl(imageSrc);
             setShelfItems(items);
@@ -682,7 +780,7 @@ const Scanner: React.FC<ScannerProps> = ({
             processingRef.current = false;
             setProcessing(false);
         }
-    }, [addLog, isScanning, runOcr, toast]);
+    }, [addLog, isScanning, runOcr, toast, visionAssistEnabled]);
 
     const capture = useCallback(async () => {
         const video = videoRef.current;
@@ -1141,14 +1239,22 @@ const Scanner: React.FC<ScannerProps> = ({
                 coverage={reviewingLive.current ? undefined : shelfCoverage ?? undefined}
                 photoUrl={shelfPhotoUrl ?? undefined}
                 onChange={setShelfItems}
+                visionAssistEnabled={visionAssistEnabled}
+                onVisionAssistToggle={toggleVisionAssist}
+                visionBoosting={visionBoosting}
+                visionNotice={visionNotice}
+                showVisionBoost={visionAssistEnabled && (shelfReviewLooksDifficult(shelfItems) || shelfItems.length === 0)}
+                onBoostVision={() => { void boostWithVision(shelfPhotoUrl, 'review'); }}
                 onRemove={(item) => {
                     if (reviewingLive.current) liveRejections.current.remember(item);
                 }}
                 onCancel={() => {
+                    shelfReviewSessionRef.current += 1;
                     if (reviewingLive.current) setLiveReviewRows(shelfItems);
                     reviewingLive.current = false;
                     setShelfItems(null);
                     setShelfPhotoUrl(null);
+                    setVisionNotice('');
                     setStatus(SCAN_GUIDANCE.shelf.ready);
                     if (photoReview.current) onExitShelf?.();
                     photoReview.current = false;
@@ -1156,6 +1262,7 @@ const Scanner: React.FC<ScannerProps> = ({
                 onConfirm={(items) => {
                     const accepted = onShelfImport?.(items);
                     if (accepted !== false) {
+                        shelfReviewSessionRef.current += 1;
                         if (reviewingLive.current) {
                             // A confirmed batch closes its review queue, not the
                             // skipped rows the user left out of that confirmed batch.
@@ -1210,6 +1317,17 @@ const Scanner: React.FC<ScannerProps> = ({
                         </button>
                     ))}
                 </div>
+
+                {!compactShelf && !shelfTools && !unavailableShelf && (
+                    <VisionAssistControls
+                        enabled={visionAssistEnabled}
+                        onToggle={toggleVisionAssist}
+                        showBoost={visionAssistEnabled && liveLookEnabled && liveLookLooksDifficult(liveTracks)}
+                        boosting={visionBoosting}
+                        notice={visionNotice}
+                        onBoost={() => { void boostWithVision(captureLiveFrame(), 'live'); }}
+                    />
+                )}
 
                 {compactShelf && (
                     <LiveShelfReadout spines={numbered} activeId={activeTrackId} latest={latestRead}
