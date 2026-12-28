@@ -113,7 +113,7 @@ const fromVisionBook = (book: VisionShelfBook, index: number): ShelfReviewItem =
     title: book.title.trim() || 'Unknown Title',
     author: book.author.trim() || 'Unknown Author',
     isbn: '',
-    confidence: 0.62,
+    confidence: typeof book.confidence === 'number' ? book.confidence : 0.62,
     decision: 'reject',
     detectionMethod: 'vision',
     needsReview: true,

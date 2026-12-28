@@ -186,3 +186,18 @@ describe('ReadNextFromShelf', () => {
     expect(screen.getByRole('button', { name: 'Surprise me' })).toHaveAttribute('aria-pressed', 'false');
   });
 });
+
+it('narrows recommendations by estimated completion time and omits loaned copies', () => {
+  useBookStore.setState({ books: [
+    makeBook({ id: 'short', title: 'Short available', pageCount: 100 }),
+    makeBook({ id: 'long', title: 'Long available', pageCount: 500 }),
+    makeBook({ id: 'lent', title: 'Loaned short', pageCount: 50, loan: { borrowerName: 'Reader', lentAt: '2026-12-01' } }),
+  ], shelves: [] });
+  useReadingSessionStore.setState({ sessions: [] });
+  renderPicker();
+  expect(screen.queryByRole('button', { name: 'Start reading: Loaned short' })).not.toBeInTheDocument();
+  expect(screen.getByRole('button', { name: 'Start reading: Long available' })).toBeInTheDocument();
+  fireEvent.change(screen.getByLabelText('Time to finish'), { target: { value: '3' } });
+  expect(screen.getByRole('button', { name: 'Start reading: Short available' })).toBeInTheDocument();
+  expect(screen.queryByRole('button', { name: 'Start reading: Long available' })).not.toBeInTheDocument();
+});

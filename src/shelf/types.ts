@@ -74,6 +74,10 @@ export interface ShelfReviewItem {
   status?: BookEntry['status'];
   /** Named shelves applied on import. */
   shelfIds?: string[];
+  /** Physical position assigned before import. */
+  locationRoom?: string;
+  locationCase?: string;
+  locationShelf?: string;
 }
 
 /** Work-level catalog evidence; confidence is a heuristic, not a probability. */
@@ -95,9 +99,20 @@ export interface ShelfMetadataHit {
   match?: ShelfCatalogMatch;
 }
 
+/** Pixel box on the captured shelf photo, when the vision reader placed one. */
+export interface VisionShelfBox {
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+}
+
 /** Book proposed by an optional external vision endpoint. */
 export interface VisionShelfBook {
   title: string;
   author: string;
   isbn: string;
+  /** 0–1, when the vision reader supplied one. */
+  confidence?: number;
+  box?: VisionShelfBox;
 }

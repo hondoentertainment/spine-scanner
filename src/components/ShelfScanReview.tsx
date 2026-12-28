@@ -16,8 +16,10 @@ import { normalizeCatalogText, validatedCatalogIsbn } from '../shelf/catalogRank
 import type { ShelfMetadataHit, ShelfPhotoCoverage, ShelfReviewItem } from '../shelf/types.ts';
 import { useBookStore } from '../store/useBookStore.ts';
 import type { BookEntry, Shelf } from '../types.ts';
+import { formatPhysicalLocation, normalizePhysicalLocation, hasPhysicalLocation } from '../utils/physicalLocation.ts';
 import { normalizeToIsbn13 } from '../utils/isbnValidation.ts';
 import IsbnBarcodeFallback from './IsbnBarcodeFallback.tsx';
+import VisionAssistControls from './VisionAssistControls.tsx';
 import s from './ShelfScanReview.module.css';
 
 interface ShelfScanReviewProps {
@@ -39,6 +41,12 @@ interface ShelfScanReviewProps {
   lookupIsbn?: (isbn: string) => Promise<ShelfMetadataHit | null>;
   /** Test seam for a decoded barcode. Production leaves this unset and uses the camera. */
   readBarcode?: () => Promise<string | null>;
+  visionAssistEnabled?: boolean;
+  onVisionAssistToggle?: (enabled: boolean) => void;
+  onBoostVision?: () => void;
+  visionBoosting?: boolean;
+  visionNotice?: string;
+  showVisionBoost?: boolean;
 }
 
 const STATUS_OPTIONS: { value: BookEntry['status']; label: string }[] = [
@@ -141,6 +149,12 @@ const ShelfScanReview: React.FC<ShelfScanReviewProps> = ({
   searchMatches,
   lookupIsbn = lookupReplacementByIsbn,
   readBarcode,
+  visionAssistEnabled = false,
+  onVisionAssistToggle,
+  onBoostVision,
+  visionBoosting = false,
+  visionNotice = '',
+  showVisionBoost = false,
 }) => {
   const headingRef = useRef<HTMLHeadingElement>(null);
   const photoFrameRef = useRef<HTMLDivElement>(null);
@@ -167,6 +181,8 @@ const ShelfScanReview: React.FC<ShelfScanReviewProps> = ({
   const [batchShelfId, setBatchShelfId] = useState('');
   const [organizing, setOrganizing] = useState(false);
   const [batchStatus, setBatchStatus] = useState<BookEntry['status'] | ''>('');
+  const [batchLocation, setBatchLocation] = useState({ locationRoom: '', locationCase: '', locationShelf: '' });
+  const hasBatchLocation = hasPhysicalLocation(batchLocation);
   const importPlan = useMemo(() => planShelfImport(items, storeBooks), [items, storeBooks]);
   const addable = importPlan.filter((row) => row.decision === 'add').length;
   const duplicates = importPlan.filter((row) => row.decision === 'in-library' || row.decision === 'in-photo').length;
@@ -219,18 +235,23 @@ const ShelfScanReview: React.FC<ShelfScanReviewProps> = ({
   };
 
   const organizeBooks = () => {
-    if (!batchShelf && !batchStatus) return;
+    if (!batchShelf && !batchStatus && !hasBatchLocation) return;
     const addIds = new Set(importPlan.filter((row) => row.decision === 'add').map((row) => row.item.id));
+    const location = normalizePhysicalLocation(batchLocation);
     onChange(items.map((item) => {
       if (!addIds.has(item.id)) return item;
       return markLiveReviewed({
         ...item,
         ...(batchStatus ? { status: batchStatus } : {}),
         ...(batchShelf ? { shelfIds: [...new Set([...(item.shelfIds ?? []), batchShelf.id])] } : {}),
+        ...(location.locationRoom ? { locationRoom: location.locationRoom } : {}),
+        ...(location.locationCase ? { locationCase: location.locationCase } : {}),
+        ...(location.locationShelf ? { locationShelf: location.locationShelf } : {}),
       });
     }));
     setBatchShelfId('');
     setBatchStatus('');
+    setBatchLocation({ locationRoom: '', locationCase: '', locationShelf: '' });
     setLiveNote(`Organized ${addable} ${addable === 1 ? 'book' : 'books'} to add.`);
   };
 
@@ -393,6 +414,17 @@ const ShelfScanReview: React.FC<ShelfScanReviewProps> = ({
         <p className={s.tally} role="status">
           {kept} kept · {skipped} skipped
         </p>
+        {onVisionAssistToggle ? (
+          <VisionAssistControls
+            compact
+            enabled={visionAssistEnabled}
+            onToggle={onVisionAssistToggle}
+            showBoost={showVisionBoost}
+            boosting={visionBoosting}
+            notice={visionNotice}
+            onBoost={onBoostVision}
+          />
+        ) : null}
         {coverage && (coverage.deferred > 0 || coverage.omitted > 0) && (
           <p className={s.duplicateSummary} role="status">
             {coverage.detected} spine regions detected; {coverage.plannedReads} selected for reading.
@@ -447,10 +479,23 @@ const ShelfScanReview: React.FC<ShelfScanReviewProps> = ({
                 {STATUS_OPTIONS.map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}
               </select>
             </label>
-            <button type="button" className={s.choice} disabled={!batchShelf && !batchStatus} onClick={organizeBooks}>
+            <button type="button" className={s.choice} disabled={!batchShelf && !batchStatus && !hasBatchLocation} onClick={organizeBooks}>
               Apply to {addable} {addable === 1 ? 'book' : 'books'}
             </button>
           </div>
+          <details className={s.locationDetails}>
+            <summary>Set physical shelf location</summary>
+            <div className={s.batchControls}>
+              {([
+                ['locationRoom', 'Room'], ['locationCase', 'Bookcase'], ['locationShelf', 'Shelf number or name'],
+              ] as const).map(([field, label]) => (
+                <label key={field}>{label}
+                  <input value={batchLocation[field]} onChange={(event) => setBatchLocation((current) => ({ ...current, [field]: event.target.value }))} />
+                </label>
+              ))}
+            </div>
+            <p className={s.note}>Enter any part of the location, then Apply. Blank fields leave previous assignments unchanged. Only books to add are affected.</p>
+          </details>
           <p className={s.note}>Existing shelf assignments stay. Skipped and duplicate rows are not changed.</p>
         </fieldset>
       )}
@@ -551,9 +596,10 @@ const ShelfScanReview: React.FC<ShelfScanReviewProps> = ({
             const bookName = item.title || 'this book';
             const searchableTitle = normalizeCatalogText(item.title);
             const shelfId = item.shelfIds?.[0] ?? '';
-            const importDecision = importPlan[index].decision;
+            const { decision: importDecision, possibleEditions } = importPlan[index];
             const duplicate = importDecision === 'in-library' || importDecision === 'in-photo';
             const hint = confidenceHint(item);
+            const physicalLocation = formatPhysicalLocation(item);
             const assignedShelves = shelves.filter((shelf) => item.shelfIds?.includes(shelf.id)).map((shelf) => shelf.name);
             const statusLabel = STATUS_OPTIONS.find((option) => option.value === item.status)?.label;
             return (
@@ -598,6 +644,10 @@ const ShelfScanReview: React.FC<ShelfScanReviewProps> = ({
                     ) : (skippedRow || item.reviewReason && hint === item.reviewReason) && (
                       <span className={s.hint}>{hint}</span>
                     )}
+                    {possibleEditions.length > 0 && (
+                      <span className={s.duplicateSummary}>Possible other edition in library ({possibleEditions.length}). Keep or skip this copy.</span>
+                    )}
+                    {physicalLocation && <span className={s.assignment}>{physicalLocation}</span>}
                     {(statusLabel || assignedShelves.length > 0) && (
                       <span className={s.assignment}>{[statusLabel, ...assignedShelves].filter(Boolean).join(' · ')}</span>
                     )}
@@ -624,6 +674,10 @@ const ShelfScanReview: React.FC<ShelfScanReviewProps> = ({
                       <span className={s.hint}>{hint}</span>
                       {importDecision === 'in-library' && <span className={s.duplicateSummary}>ISBN already in library</span>}
                       {importDecision === 'in-photo' && <span className={s.duplicateSummary}>Same ISBN as an earlier kept spine</span>}
+                      {possibleEditions.length > 0 && (
+                        <span className={s.duplicateSummary}>Possible other edition in library ({possibleEditions.length}). Keep or skip this copy.</span>
+                      )}
+                      {physicalLocation && <span className={s.assignment}>{physicalLocation}</span>}
                       {(statusLabel || assignedShelves.length > 0) && (
                         <span className={s.assignment}>{[statusLabel, ...assignedShelves].filter(Boolean).join(' · ')}</span>
                       )}

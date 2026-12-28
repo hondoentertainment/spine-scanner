@@ -1,7 +1,10 @@
 import type { BookEntry } from '../types.ts';
 import { generateAmazonLink } from '../utils/amazonLink.ts';
 import { isValidIsbn, normalizeToIsbn13 } from '../utils/isbnValidation.ts';
-import { isbnExistsInLibrary } from '../utils/libraryUtils.ts';
+import { normalizeForMatching } from '../utils/editionDuplicates.ts';
+import { normalizePhysicalLocation, hasPhysicalLocation, type PhysicalLocation } from '../utils/physicalLocation.ts';
+import { isbnExistsInLibrary, isBookPhotoOnly } from '../utils/libraryUtils.ts';
+import { stampPhysicalLocation } from '../utils/scanShelfLocations.ts';
 import type { ShelfReviewItem } from './types.ts';
 
 export interface ShelfImportResult {
@@ -12,6 +15,7 @@ export interface ShelfImportResult {
 export interface ShelfImportOptions {
   now?: string;
   createId?: () => string;
+  location?: Partial<PhysicalLocation> | null;
 }
 
 const createBookId = (): string => (
@@ -28,6 +32,8 @@ export interface ShelfImportPlanRow {
   item: ShelfReviewItem;
   isbn13: string | null;
   decision: ShelfImportDecision;
+  /** Title/author matches at other ISBNs: advisory only, never deduplicated. */
+  possibleEditions: BookEntry[];
 }
 
 /** Preview exactly the same ISBN deduplication that import will perform.
@@ -39,6 +45,18 @@ export function planShelfImport(
   existing: BookEntry[] = [],
 ): ShelfImportPlanRow[] {
   const seen = new Set<string>();
+  const editionKey = (title: string, author: string) => {
+    if (/^unknown(?: title| author)?$/i.test(title.trim()) || /^unknown(?: title| author)?$/i.test(author.trim())) return '';
+    const t = normalizeForMatching(title);
+    const a = normalizeForMatching(author);
+    return t && a ? `${t}|${a}` : '';
+  };
+  const editions = new Map<string, BookEntry[]>();
+  for (const book of existing) {
+    if (isBookPhotoOnly(book) || !isValidIsbn(book.isbn)) continue;
+    const key = editionKey(book.title, book.author);
+    if (key) editions.set(key, [...(editions.get(key) ?? []), book]);
+  }
   return items.map((item) => {
     const isbn = cleanIsbn(item.isbn);
     const isbn13 = (isbn.length === 10 || isbn.length === 13) && isValidIsbn(isbn)
@@ -49,7 +67,11 @@ export function planShelfImport(
     else if (isbn13 && isbnExistsInLibrary(isbn13, existing)) decision = 'in-library';
     else if (isbn13 && seen.has(isbn13)) decision = 'in-photo';
     else if (isbn13) seen.add(isbn13);
-    return { item, isbn13, decision };
+    const possibleEditions = decision === 'add' && isbn13
+      ? (editions.get(editionKey(item.title, item.author)) ?? [])
+        .filter((book) => normalizeToIsbn13(book.isbn) !== isbn13)
+      : [];
+    return { item, isbn13, decision, possibleEditions };
   });
 }
 
@@ -93,13 +115,14 @@ export function shelfItemsToBooks(
         notes: '',
         dateAdded: now,
         shelfIds: item.shelfIds ?? [],
+        ...(hasPhysicalLocation(item) ? normalizePhysicalLocation(item) : {}),
         needsReview,
         reviewReason: needsReview
           ? (item.reviewReason || 'Imported from a shelf photo. Confirm the details.')
           : '',
         metadataSource: needsReview && item.metadataSource === 'manual' ? 'manual' : item.metadataSource,
       };
-      books.push(book);
+      books.push(stampPhysicalLocation(book, options.location));
       continue;
     }
 
@@ -117,11 +140,12 @@ export function shelfItemsToBooks(
       notes: '',
       dateAdded: now,
       shelfIds: item.shelfIds ?? [],
+      ...(hasPhysicalLocation(item) ? normalizePhysicalLocation(item) : {}),
       needsReview: true,
       reviewReason: item.reviewReason || 'Shelf photo had no confirmed ISBN. Add details when you can.',
       metadataSource: 'manual',
     };
-    books.push(book);
+    books.push(stampPhysicalLocation(book, options.location));
   }
 
   return { books, skippedDuplicates };

@@ -615,6 +615,9 @@ const ProfileSettings: React.FC<ProfileSettingsProps> = ({ onClose, onGuide, inl
                 <Library size={16} aria-hidden />
                 Open series shelf
               </button>
+              <button type="button" className={s.optBtn} onClick={() => navigate('/friends')}>
+                Open friends' shelves
+              </button>
               <button
                 type="button"
                 className={s.optBtn}
@@ -707,6 +710,16 @@ const ProfileSettings: React.FC<ProfileSettingsProps> = ({ onClose, onGuide, inl
             </div>
           )}
         </>
+      )}
+
+      {isMvpMode() && (
+        <div className={s.section}>
+          <h3 className={s.sectionTitle}>Friends</h3>
+          <p className={s.sectionHint}>Follow a public share link and browse that shelf on this device.</p>
+          <button type="button" className={s.optBtn} onClick={() => navigate('/friends')}>
+            Open friends' shelves
+          </button>
+        </div>
       )}
 
       {user !== null && (
@@ -856,6 +869,7 @@ const ProfileSettings: React.FC<ProfileSettingsProps> = ({ onClose, onGuide, inl
                   try {
                     const parsed = JSON.parse(lastGoodSnapshot) as import('../types.ts').BookEntry[];
                     useBookStore.getState().setBooks(parsed);
+                    useSyncQueue.getState().forgetBookDeletes(parsed.map((book) => book.id));
                     clearSnapshot();
                     toast('Library restored from snapshot', 'success');
                   } catch {

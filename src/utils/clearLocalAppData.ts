@@ -6,6 +6,7 @@ import { DEFAULT_PREFERENCES } from '../types.ts';
 import { clearOfflineScanQueue, invalidateOfflineScanQueue } from '../offline/scanQueueService.ts';
 import { clearRecommendationCache } from '../recommendations/cache.ts';
 import { useWantStore } from '../store/useWantStore.ts';
+import { FOLLOWED_SHELVES_KEY, clearFollowedShelves } from '../sharing/followedShelves.ts';
 
 /** localStorage keys used by zustand persist (reference for support / diagnostics). */
 export const SPINE_LOCAL_STORAGE_KEYS = [
@@ -14,6 +15,7 @@ export const SPINE_LOCAL_STORAGE_KEYS = [
   'spine-scanner-sync-queue',
   'spine-scanner-analytics',
   'spine-scanner-want',
+  FOLLOWED_SHELVES_KEY,
 ] as const;
 
 /**
@@ -23,10 +25,11 @@ export const SPINE_LOCAL_STORAGE_KEYS = [
 export function clearLocalAppData(): void {
   invalidateOfflineScanQueue();
   clearRecommendationCache();
-  useBookStore.setState({ books: [], shelves: [] });
+  useBookStore.setState({ books: [], shelves: [], ownerId: null, ownerUnassigned: false, librariesByAccount: {} });
   useProfileStore.setState({ preferences: { ...DEFAULT_PREFERENCES } });
   useSyncQueue.getState().reset();
   useAnalyticsStore.getState().clearAll();
   useWantStore.setState({ items: [], ownerId: null, listsByAccount: {} });
+  clearFollowedShelves();
   void clearOfflineScanQueue();
 }

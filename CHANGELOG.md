@@ -2,6 +2,33 @@
 
 ## Unreleased
 
+- Hardened cloud sync after interrupted writes: preserve cloud-only books and unresolved conflict copies, isolate signed-in libraries, and keep edits made during a refresh. Scanner writes now target newly added copies; shelf-location reapply and alternate series-copy selection preserve existing context.
+- Signed-in deletions stay deleted after the next cloud sync, without letting a partial device snapshot erase unseen cloud books. Unresolved conflict copies are parked with the account, and a library saved before account parking stays on this device while signed out and is not adopted by the next sign-in.
+
+### Library intelligence pilot
+
+- **Map a physical shelf while scanning.** Set a room, bookcase and shelf across importable photo-review rows. Matching title/author with a different valid ISBN is advisory; the reader decides whether to keep that edition.
+- **Read within your time window.** Recommendations use the existing reading-pace estimate and a 3, 7, 14 or 30-day window. Loaned copies are not recommended.
+- **Safer cloud reconciliation.** An unavailable shelf pull or failed shelf push cannot report a successful merge.
+- **Intelligence tab.** Review collection quality, group current loans by borrower, confirm a return, record manually verified shelf-scan trials, and export JSON audit and aggregate Hondo reading snapshots. These are private on-device pilot features; no billing or background transfer is configured.
+
+### AI Vision Shelf Assist
+
+- **Opt-in Vision Assist.** Scan has a Vision Assist toggle that stays off by default, so on-device scanning remains fast, private, and free. Turning it on explains that a captured shelf frame is sent to the server for AI reading.
+- **Boost a difficult shelf.** When on-device OCR struggles in Live Look or Shelf Photo Review, Boost with AI Vision reads the frame, checks each result against the catalog, and leaves unlocated or unconfirmed titles unchecked in review.
+- **Works without a vision key.** If `/api/shelf-vision` is not configured, the scanner shows a clear notice and keeps the on-device result. API keys stay on the server.
+
+### Batch shelf tagging and shelf locator
+
+- **Tag a shelf while scanning.** Scan has a sticky Tag shelf control for room, bookcase, and shelf. Existing locations from the library appear as quick-picks, and a new place can be typed in. Live look adds and a shelf-photo review batch pick up that tag automatically. After a batch lands, one tap applies or changes the tag on every just-scanned book.
+- **Locate on shelf.** Library search results and book details show Locate on shelf for a placed copy. It opens the visual bookshelf and physical shelf map, filters to that room, bookcase, and shelf, and briefly highlights the book's spine.
+
+### Friends' shared shelves
+
+- **Follow a public share link.** On `/s/:slug`, Follow shelf saves a friend's public list on this device, with a name you choose. Friends, also reached from Reading, Library, and Profile, lists those shelves. Refresh pulls the latest public share payload, so books hidden from sharing stay off the cached list.
+- **Browse and compare.** Open a followed shelf to search, filter to books in common with your library, and save a title to Want to Read. Matching uses ISBN when both copies have one, otherwise the normalized title and author.
+- **Ask to borrow.** Each book can open a ready-made message such as "Hey Ada, could I borrow Dune by Frank Herbert sometime?" Edit it, then Share, Text, Email, or Copy. Track as requested or borrowed keeps a local note so you remember you asked. Nothing is uploaded.
+
 ### Shelf scan eval
 
 - **Offline shelf scorecard.** `npm run eval:shelf` replays a labeled shelf corpus through the current on-device detector, OCR, catalog ranking, and live auto-add. Nightly OCR checks run the same gate.
@@ -14,6 +41,7 @@
 
 - **Outlines on the live camera.** In Auto and Shelf, the scanner finds book spines in the live video and draws a box around each one. The boxes follow the spines as the camera moves. After a spine is read, its title sits on the outline.
 - **Adds confident books automatically.** A spine is added to the library once the read is stable and confident. A weak read stays outlined and is not added yet. The same spine is not added again while it stays in view, and a book already in the library is skipped. The scanner shows what was just added, with Undo.
+- **Keeps a titled spine as one book.** When lettering splits a spine into two same-colored halves, the scanner joins them again so the read covers the whole book. Neighboring books stay separate, including matching copies, a thin book between two others, and a tight live crop.
 - **Tap a spine to fix it.** Auto outlines can open a match sheet with the cropped spine, the top five matches, a title or author search, and Add this book or Replace. Shelf mode keeps tap-to-inspect; Pick match on the inspected spine opens the same sheet. A live write still needs a confirmed ISBN.
 - **Undo from the live toast.** An automatic add shows a toast with the title and Undo. Undo removes that book and skips the spine for the rest of the Live Look session so it is not added again immediately.
 - **Session review tray.** In Auto, a compact tray counts books added and spines still to review. Shelf mode keeps the existing live collection and Review action.
