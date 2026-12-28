@@ -13,9 +13,10 @@ const EMPTY_LOCATION: PhysicalLocation = {
 interface ScanShelfTagStore {
   location: PhysicalLocation;
   lastBatchIds: string[];
+  scanSession: number;
   setLocation: (location: Partial<PhysicalLocation>) => void;
   clearLocation: () => void;
-  rememberBatch: (ids: string[], mode?: 'append' | 'replace') => void;
+  rememberBatch: (ids: string[], mode?: 'append' | 'replace', session?: number) => void;
   forgetBook: (id: string) => void;
   clearLastBatch: () => void;
   applyToLastBatch: (location?: Partial<PhysicalLocation>) => number;
@@ -24,9 +25,11 @@ interface ScanShelfTagStore {
 export const useScanShelfTagStore = create<ScanShelfTagStore>((set, get) => ({
   location: { ...EMPTY_LOCATION },
   lastBatchIds: [],
+  scanSession: 0,
   setLocation: (location) => set({ location: trimmedScanLocation(location) }),
   clearLocation: () => set({ location: { ...EMPTY_LOCATION } }),
-  rememberBatch: (ids, mode = 'append') => set((state) => {
+  rememberBatch: (ids, mode = 'append', session) => set((state) => {
+    if (session !== undefined && session !== state.scanSession) return state;
     const next = ids.filter(Boolean);
     if (mode === 'replace') return { lastBatchIds: [...new Set(next)] };
     return { lastBatchIds: [...new Set([...state.lastBatchIds, ...next])] };
@@ -34,7 +37,10 @@ export const useScanShelfTagStore = create<ScanShelfTagStore>((set, get) => ({
   forgetBook: (id) => set((state) => ({
     lastBatchIds: state.lastBatchIds.filter((bookId) => bookId !== id),
   })),
-  clearLastBatch: () => set({ lastBatchIds: [] }),
+  clearLastBatch: () => set((state) => ({
+    lastBatchIds: [],
+    scanSession: state.scanSession + 1,
+  })),
   applyToLastBatch: (location) => {
     const ids = get().lastBatchIds;
     const next = trimmedScanLocation(location ?? get().location);
@@ -57,5 +63,6 @@ export function resetScanShelfTagStore(): void {
   useScanShelfTagStore.setState({
     location: { ...EMPTY_LOCATION },
     lastBatchIds: [],
+    scanSession: 0,
   });
 }

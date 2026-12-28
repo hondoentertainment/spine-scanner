@@ -93,4 +93,14 @@ describe('scan shelf tag store', () => {
       locationShelf: '1',
     });
   });
+
+  it('ignores a late remember from a scan session that already ended', () => {
+    const ended = useScanShelfTagStore.getState().scanSession;
+    useScanShelfTagStore.getState().rememberBatch(['old'], 'append', ended);
+    useScanShelfTagStore.getState().clearLastBatch();
+    useScanShelfTagStore.getState().rememberBatch(['new']);
+    useScanShelfTagStore.getState().rememberBatch(['late'], 'append', ended);
+
+    expect(useScanShelfTagStore.getState().lastBatchIds).toEqual(['new']);
+  });
 });

@@ -70,10 +70,11 @@ export function useScanCapture(online: boolean) {
   const batchBooksAddedRef = useRef(0);
 
   const handlePhotoCapture = useCallback((imageDataUrl: string) => {
+    const session = useScanShelfTagStore.getState().scanSession;
     const id = typeof crypto.randomUUID === 'function' ? crypto.randomUUID() : Math.random().toString(36).substring(2);
     const newBook = withActiveScanShelfLocation(createPhotoOnlyBook({ id, coverImg: imageDataUrl }));
     addBook(newBook);
-    useScanShelfTagStore.getState().rememberBatch([newBook.id]);
+    useScanShelfTagStore.getState().rememberBatch([newBook.id], 'append', session);
     track('book_added', { method: 'photo' });
     setRecentAdd({ title: newBook.title, isbn: newBook.isbn });
     toast(`Added ${newBook.title}`, 'success', 6000, undefined, {
@@ -86,12 +87,13 @@ export function useScanCapture(online: boolean) {
   }, [addBook, books, user, online, toast, track, navigate]);
 
   const handleShelfImport = useCallback((items: ShelfReviewItem[]) => {
+    const session = useScanShelfTagStore.getState().scanSession;
     const current = useBookStore.getState().books;
     const { added, skippedDuplicates } = importShelfBooks(items, current, addBook, {
       location: activeScanShelfLocation(),
     });
     if (added.length > 0) {
-      useScanShelfTagStore.getState().rememberBatch(added.map((book) => book.id), 'replace');
+      useScanShelfTagStore.getState().rememberBatch(added.map((book) => book.id), 'replace', session);
     }
     if (added.length === 0) {
       toast(skippedDuplicates > 0
@@ -117,6 +119,7 @@ export function useScanCapture(online: boolean) {
   }, [addBook, navigate, online, toast, track, user]);
 
   const handleLiveAutoAdd = useCallback(async (request: LiveAutoAddRequest): Promise<LiveAutoAddResult> => {
+    const session = useScanShelfTagStore.getState().scanSession;
     const current = libraryForLiveAdd(useBookStore.getState().books, request.replaceBookId);
     const validIsbn = validatedCatalogIsbn(request.isbn);
 
@@ -145,7 +148,7 @@ export function useScanCapture(online: boolean) {
         removeBook(request.replaceBookId);
         useScanShelfTagStore.getState().forgetBook(request.replaceBookId);
       }
-      useScanShelfTagStore.getState().rememberBatch([placed.id]);
+      useScanShelfTagStore.getState().rememberBatch([placed.id], 'append', session);
       track('book_added', { method: 'live_spine', isbn: placed.isbn });
       if (batchMode) batchBooksAddedRef.current += 1;
       setRecentAdd({ title: placed.title, isbn: placed.isbn });
@@ -282,10 +285,10 @@ export function useScanCapture(online: boolean) {
     }
   }, [location.pathname, toast]);
 
-  const addBookAndOpen = useCallback((newBook: BookEntry, trackMethod: string) => {
+  const addBookAndOpen = useCallback((newBook: BookEntry, trackMethod: string, session: number) => {
     const placed = withActiveScanShelfLocation(newBook);
     addBook(placed);
-    useScanShelfTagStore.getState().rememberBatch([placed.id]);
+    useScanShelfTagStore.getState().rememberBatch([placed.id], 'append', session);
     track('book_added', { method: trackMethod, isbn: placed.isbn });
     if (batchMode) batchBooksAddedRef.current += 1;
     setRecentAdd({ title: placed.title, isbn: placed.isbn });
@@ -326,6 +329,7 @@ export function useScanCapture(online: boolean) {
   };
 
   const handleScan = async (isbn: string, options: ScanRequestOptions = {}): Promise<ScanHandlerResult> => {
+    const session = useScanShelfTagStore.getState().scanSession;
     const normalizedInput = isbn.replace(/[^0-9Xx]/g, '').replace(/x$/i, 'X') || isbn;
     const isChecksumValid = isValidIsbn(normalizedInput);
     const canReviewInvalid = options.allowReview === true && !isChecksumValid;
@@ -370,7 +374,7 @@ export function useScanCapture(online: boolean) {
         metadataSource: 'manual',
       };
 
-      addBookAndOpen(reviewBook, 'manual_review');
+      addBookAndOpen(reviewBook, 'manual_review', session);
       return;
     }
 
@@ -396,7 +400,7 @@ export function useScanCapture(online: boolean) {
           shelfIds: [],
           metadataSource: metadata.source,
         };
-        addBookAndOpen(newBook, options.source === 'manual' ? 'manual' : 'scan');
+        addBookAndOpen(newBook, options.source === 'manual' ? 'manual' : 'scan', session);
       } else if (takeLookupMiss() === 'network' || !isOnline()) {
         return saveForLater(normalizedInput, options, true);
       } else {
@@ -424,7 +428,7 @@ export function useScanCapture(online: boolean) {
             reviewReason: 'Metadata not found. Add details manually.',
             metadataSource: 'manual',
           };
-          addBookAndOpen(newBook, options.source === 'manual' ? 'manual_no_metadata' : 'scan_no_metadata');
+          addBookAndOpen(newBook, options.source === 'manual' ? 'manual_no_metadata' : 'scan_no_metadata', session);
         } else {
           toast('No metadata found for that ISBN.', 'error');
         }
