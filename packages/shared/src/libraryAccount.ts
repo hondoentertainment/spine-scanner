@@ -38,6 +38,15 @@ function hasLibraryRows(state: Pick<AccountLibraryState, 'books' | 'shelves'>): 
 }
 
 /**
+ * Keep a pre-parking library on screen for the account that is already signed in.
+ * A later sign-in still goes through `switchLibraryAccount`, which parks it.
+ */
+export function bindRestoredLibrary<T extends AccountLibraryState>(state: T, userId: string): T {
+  if (!state.ownerUnassigned || state.ownerId) return state;
+  return { ...state, ownerId: userId, ownerUnassigned: false };
+}
+
+/**
  * Point the visible library at `userId`.
  * A previous account's rows are parked and are not left in the visible list.
  * Signed-out scans (ownerId null, owner assigned) stay visible and are adopted

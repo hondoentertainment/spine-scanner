@@ -4,7 +4,7 @@ import { getCloudLinkDecision, setCloudLinkDecision, shouldOfferLocalMerge } fro
 import { addBreadcrumb, captureException } from '../lib/errorMonitoring.ts';
 import { mergeSync, type LibraryMergeResult } from '../lib/syncBooks.ts';
 import { reconcileInFlightLibrary, type LibrarySnapshot } from '../lib/reconcileInFlightLibrary.ts';
-import { LEGACY_UNOWNED_LIBRARY_ID } from '../../packages/shared/src/libraryAccount.ts';
+import { bindRestoredLibrary, LEGACY_UNOWNED_LIBRARY_ID } from '../../packages/shared/src/libraryAccount.ts';
 import { useAuthStore } from '../store/useAuthStore.ts';
 import { useBookStore } from '../store/useBookStore.ts';
 import { useSyncQueue } from '../store/useSyncQueue.ts';
@@ -28,6 +28,7 @@ export function useLibrarySync() {
   const prevBooksRef = useRef(books);
   const prevShelvesRef = useRef(shelves);
   const epoch = useRef(0);
+  const signedOutThisSession = useRef(false);
   const isActive = useCallback((id: string, requestEpoch: number) =>
     epoch.current === requestEpoch && useAuthStore.getState().user?.id === id, []);
 
@@ -56,7 +57,22 @@ export function useLibrarySync() {
     setMergeOffer(null);
     setMergeError(null);
     const library = useBookStore.getState();
-    if (library.ownerId !== (userId ?? null) || library.ownerUnassigned) {
+    if (!userId) signedOutThisSession.current = true;
+    if (
+      userId
+      && !signedOutThisSession.current
+      && library.ownerUnassigned
+      && !library.ownerId
+    ) {
+      // Session restore: this account was already signed in when the unowned library loaded.
+      useBookStore.setState(bindRestoredLibrary({
+        books: library.books,
+        shelves: library.shelves,
+        ownerId: library.ownerId,
+        ownerUnassigned: library.ownerUnassigned,
+        librariesByAccount: library.librariesByAccount,
+      }, userId));
+    } else if (library.ownerId !== (userId ?? null) || library.ownerUnassigned) {
       // Park a previous account's library rather than uploading it under a new ID.
       if (library.ownerId) useSyncQueue.getState().parkAccountSyncState(library.ownerId);
       library.claimAccount(userId ?? null);
