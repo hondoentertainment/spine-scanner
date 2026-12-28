@@ -34,12 +34,20 @@ describe('parseSpineText', () => {
     expect(parsed.author).toBe('Unknown Author');
     expect(parsed.isbn).toBeNull();
     expect(parseSpineText('Brave New World')).toMatchObject({ title: 'Brave New World', author: 'Unknown Author' });
+    expect(parseSpineText('One Hundred Years of Solitude')).toMatchObject({
+      title: 'One Hundred Years of Solitude',
+      author: 'Unknown Author',
+    });
   });
 
-  it('splits a single OCR line when a personal name is followed by a multi-word title', () => {
-    expect(parseSpineText('Jane Austen Pride and Prejudice')).toMatchObject({
-      title: 'Pride and Prejudice',
-      author: 'Jane Austen',
+  it('keeps the author when the title contains digits', () => {
+    expect(parseSpineText('Ray Bradbury\nFahrenheit 451')).toMatchObject({
+      title: 'Fahrenheit 451',
+      author: 'Ray Bradbury',
+    });
+    expect(parseSpineText('Haruki Murakami\n1Q84')).toMatchObject({
+      title: '1Q84',
+      author: 'Haruki Murakami',
     });
   });
   it('rejects product EANs and checksum-invalid literal ISBNs', () => {

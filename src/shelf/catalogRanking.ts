@@ -150,7 +150,7 @@ export function chooseShelfCatalogWork(ranked: ShelfMetadataHit[]): ShelfMetadat
   if (top?.match?.level !== 'strong') return null;
   const near = ranked.filter((hit) => hit.match
     && top.match!.score - hit.match.score < AMBIGUITY_MARGIN
-    && hit.match.titleScore >= 0.82 && (hit.match.authorScore ?? 0) >= 0.80);
+    && hit.match.titleScore >= 0.64 && (hit.match.authorScore ?? 0) >= 0.80);
   // Check pairwise: an initial omitted in one record must not bridge two
   // contradictory author identities into one work.
   if (near.some((hit, index) => near.slice(index + 1).some((other) => !sameCatalogWork(hit, other)))) return null;

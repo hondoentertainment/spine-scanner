@@ -119,8 +119,11 @@ export function parseSpineText(raw: string): ParsedSpineText {
       const nameWords = nameLines[0].split(/\s+/).filter(Boolean);
       const shortTitle = otherWords.length <= 1 || /^\d/.test(other);
       const otherLooksLikeTitle = /^(the|a|an)\b/i.test(other) || otherWords.length > nameWords.length;
-      // A digit-bearing fragment is not a title, even when it has more words.
-      const numericTitle = /^\d{1,8}$/.test(other.trim());
+      // A readable title may contain digits. A lone trailing digit is OCR noise.
+      const alphanumericTitle = /\p{L}/u.test(other) && other.split(/\s+/).some((word) => (
+        /^\d{2,}$/.test(word) || /^\d+\p{L}/u.test(word) || /\p{L}\d/u.test(word)
+      ));
+      const numericTitle = /^\d{1,8}$/.test(other.trim()) || alphanumericTitle;
       if ((numericTitle || !/\d/.test(other)) && (shortTitle || otherLooksLikeTitle || nameLines[0].length <= other.length)) {
         author = nameLines[0];
       }
@@ -136,21 +139,7 @@ export function parseSpineText(raw: string): ParsedSpineText {
     .filter((line) => line !== byLine && line !== author)
     .map((line) => line.replace(/^by\s+/i, '').trim())
     .filter(Boolean);
-  let title = titlePool.slice().sort((a, b) => b.length - a.length)[0] ?? '';
-  if (!author && title && !/^(the|a|an)\b/i.test(title)) {
-    const words = title.split(/\s+/).filter(Boolean);
-    for (const count of [4, 3, 2]) {
-      if (words.length < count + 2) continue;
-      const prefix = words.slice(0, count).join(' ');
-      const restWords = words.slice(count);
-      if (TITLE_WORD.test(restWords[0] ?? '')) continue;
-      if (looksLikeAuthor(prefix) && restWords.length >= 2) {
-        author = prefix;
-        title = restWords.join(' ');
-        break;
-      }
-    }
-  }
+  const title = titlePool.slice().sort((a, b) => b.length - a.length)[0] ?? '';
 
   let confidence = 0.3;
   if (title) confidence += 0.3;

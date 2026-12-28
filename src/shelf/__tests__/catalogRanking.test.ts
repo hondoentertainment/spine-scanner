@@ -64,6 +64,7 @@ describe('intelligent catalog matching', () => {
       hit('Harbor Field Notes: Summer', 'Avery North', 'open_library'),
     ];
     expect(chooseShelfCatalogWork(rankShelfCatalogMatches({ title: 'Harbor Field Notes', author: 'Avery North' }, variants))).toBeNull();
+    expect(chooseShelfCatalogWork(rankShelfCatalogMatches({ title: 'Harbor Field Notes: Spring', author: 'Avery North' }, variants))).toBeNull();
     expect(chooseShelfCatalogWork(rankShelfCatalogMatches({ title: 'Harbor Field Notes: Winter', author: '' }, variants))).toBeNull();
     const conflicting = [
       hit('Harbor Field Notes', 'Avery North'),

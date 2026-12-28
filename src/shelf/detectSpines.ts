@@ -403,8 +403,9 @@ const findSpinesInBand = (image: RgbaImage, band: Band, rails: ReadonlySet<numbe
     return findSpinesInBand(deskewed, band, rails).map((spine) => {
       const topShift = Math.round(slope * (spine.y - mid));
       const bottomShift = Math.round(slope * (spine.y + spine.height - mid));
-      const left = spine.x - Math.max(topShift, bottomShift);
-      const right = spine.x + spine.width - Math.min(topShift, bottomShift);
+      // Deskew reads original pixels at x + shift, so restore by adding that shift.
+      const left = spine.x + Math.min(topShift, bottomShift);
+      const right = spine.x + spine.width + Math.max(topShift, bottomShift);
       const x = Math.max(0, left);
       return { ...spine, x, width: Math.max(1, Math.min(image.width, right) - x) };
     });
