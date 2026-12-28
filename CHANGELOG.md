@@ -30,6 +30,7 @@
 
 - **Outlines on the live camera.** In Auto and Shelf, the scanner finds book spines in the live video and draws a box around each one. The boxes follow the spines as the camera moves. After a spine is read, its title sits on the outline.
 - **Adds confident books automatically.** A spine is added to the library once the read is stable and confident. A weak read stays outlined and is not added yet. The same spine is not added again while it stays in view, and a book already in the library is skipped. The scanner shows what was just added, with Undo.
+- **Keeps a titled spine as one book.** When lettering splits a spine into two same-colored halves, the scanner joins them again so the read covers the whole book. Neighboring books stay separate, including matching copies, a thin book between two others, and a tight live crop.
 - **Tap a spine to fix it.** Auto outlines can open a match sheet with the cropped spine, the top five matches, a title or author search, and Add this book or Replace. Shelf mode keeps tap-to-inspect; Pick match on the inspected spine opens the same sheet. A live write still needs a confirmed ISBN.
 - **Undo from the live toast.** An automatic add shows a toast with the title and Undo. Undo removes that book and skips the spine for the rest of the Live Look session so it is not added again immediately.
 - **Session review tray.** In Auto, a compact tray counts books added and spines still to review. Shelf mode keeps the existing live collection and Review action.
