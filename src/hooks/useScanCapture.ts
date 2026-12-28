@@ -242,7 +242,7 @@ export function useScanCapture(online: boolean) {
       reviewReason: 'Printed ISBN read repeatedly, but the exact catalog edition could not be verified. Confirm the details.',
       metadataSource: 'manual',
     });
-  }, [addBook, batchMode, lookupByIsbn, online, queueScanWrite, takeLookupMiss, toast, track]);
+  }, [addBook, batchMode, lookupByIsbn, online, queueScanWrite, removeBook, takeLookupMiss, toast, track]);
 
   const handleUndoLiveAdd = useCallback((bookId: string) => {
     const book = useBookStore.getState().books.find((entry) => entry.id === bookId);

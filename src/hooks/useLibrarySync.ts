@@ -67,20 +67,23 @@ export function useLibrarySync() {
     if (queue.conflictAccountId !== userId) queue.restoreAccountSyncState(userId);
     const current = () => isActive(userId, requestEpoch);
     const { books: localBooks, shelves: localShelves } = useBookStore.getState();
-    const legacyBooks = useBookStore.getState().librariesByAccount[LEGACY_UNOWNED_LIBRARY_ID]?.books ?? [];
+    const legacyLibrary = useBookStore.getState().librariesByAccount[LEGACY_UNOWNED_LIBRARY_ID];
+    const legacyBooks = legacyLibrary?.books ?? [];
+    const legacyShelves = legacyLibrary?.shelves ?? [];
+    const legacyCount = legacyBooks.length + legacyShelves.length;
     prevBooksRef.current = localBooks;
     prevShelvesRef.current = localShelves;
     const decision = getCloudLinkDecision(userId);
     const action = shouldOfferLocalMerge({
-      localBookCount: localBooks.length + legacyBooks.length,
+      localBookCount: localBooks.length + legacyCount,
       pendingCloudLink: useAuthStore.getState().pendingCloudLink,
       decision,
     });
-    const offerLegacyLibrary = legacyBooks.length > 0 && decision !== 'later';
+    const offerLegacyLibrary = legacyCount > 0 && decision !== 'later';
 
     if (action === 'offer' || offerLegacyLibrary) {
       if (decision == null) setCloudLinkDecision(userId, 'offer');
-      setMergeOffer({ count: localBooks.length + legacyBooks.length });
+      setMergeOffer({ count: localBooks.length + legacyCount });
       initialSyncDone.current = true;
       prevBooksRef.current = localBooks;
       prevShelvesRef.current = localShelves;
@@ -88,10 +91,20 @@ export function useLibrarySync() {
     }
 
     if (action === 'hold') {
+      // A declined cloud link must not hide a parked pre-account library.
+      // Keep those rows on this device without uploading them.
+      if (legacyCount > 0) {
+        const currentLibrary = useBookStore.getState();
+        setBooks([...legacyBooks, ...currentLibrary.books]);
+        setShelves([...legacyShelves, ...currentLibrary.shelves]);
+        const librariesByAccount = { ...currentLibrary.librariesByAccount };
+        delete librariesByAccount[LEGACY_UNOWNED_LIBRARY_ID];
+        useBookStore.setState({ librariesByAccount, ownerId: userId, ownerUnassigned: false });
+      }
       setMergeOffer(null);
       initialSyncDone.current = true;
-      prevBooksRef.current = localBooks;
-      prevShelvesRef.current = localShelves;
+      prevBooksRef.current = useBookStore.getState().books;
+      prevShelvesRef.current = useBookStore.getState().shelves;
       return;
     }
 
@@ -257,11 +270,24 @@ export function useLibrarySync() {
 
   const declineCloudMerge = useCallback(() => {
     if (user?.id) setCloudLinkDecision(user.id, 'later');
+    const legacy = useBookStore.getState().librariesByAccount[LEGACY_UNOWNED_LIBRARY_ID];
+    if (legacy && (legacy.books.length > 0 || legacy.shelves.length > 0)) {
+      const currentLibrary = useBookStore.getState();
+      setBooks([...legacy.books, ...currentLibrary.books]);
+      setShelves([...legacy.shelves, ...currentLibrary.shelves]);
+      const librariesByAccount = { ...currentLibrary.librariesByAccount };
+      delete librariesByAccount[LEGACY_UNOWNED_LIBRARY_ID];
+      useBookStore.setState({
+        librariesByAccount,
+        ownerId: user?.id ?? currentLibrary.ownerId,
+        ownerUnassigned: false,
+      });
+    }
     useAuthStore.setState({ pendingCloudLink: false });
     setMergeOffer(null);
     setMergeError(null);
     toast('Your books stay on this device. Use Sync when you want them in your account.', 'info');
-  }, [user, toast]);
+  }, [user, setBooks, setShelves, toast]);
 
   const handleSyncNow = useCallback(async () => {
     if (!user) return;
