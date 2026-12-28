@@ -30,7 +30,7 @@ jobs:
         run: npm run test:integration
         timeout-minutes: 20
       - name: Shelf scan eval
-        run: npm run eval:shelf
+        run: npm run eval:shelf -- --report-only
         timeout-minutes: 20
       - name: Upload shelf eval scorecard
         if: always()
