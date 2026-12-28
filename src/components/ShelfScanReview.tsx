@@ -19,6 +19,7 @@ import type { BookEntry, Shelf } from '../types.ts';
 import { formatPhysicalLocation, normalizePhysicalLocation, hasPhysicalLocation } from '../utils/physicalLocation.ts';
 import { normalizeToIsbn13 } from '../utils/isbnValidation.ts';
 import IsbnBarcodeFallback from './IsbnBarcodeFallback.tsx';
+import VisionAssistControls from './VisionAssistControls.tsx';
 import s from './ShelfScanReview.module.css';
 
 interface ShelfScanReviewProps {
@@ -40,6 +41,12 @@ interface ShelfScanReviewProps {
   lookupIsbn?: (isbn: string) => Promise<ShelfMetadataHit | null>;
   /** Test seam for a decoded barcode. Production leaves this unset and uses the camera. */
   readBarcode?: () => Promise<string | null>;
+  visionAssistEnabled?: boolean;
+  onVisionAssistToggle?: (enabled: boolean) => void;
+  onBoostVision?: () => void;
+  visionBoosting?: boolean;
+  visionNotice?: string;
+  showVisionBoost?: boolean;
 }
 
 const STATUS_OPTIONS: { value: BookEntry['status']; label: string }[] = [
@@ -142,6 +149,12 @@ const ShelfScanReview: React.FC<ShelfScanReviewProps> = ({
   searchMatches,
   lookupIsbn = lookupReplacementByIsbn,
   readBarcode,
+  visionAssistEnabled = false,
+  onVisionAssistToggle,
+  onBoostVision,
+  visionBoosting = false,
+  visionNotice = '',
+  showVisionBoost = false,
 }) => {
   const headingRef = useRef<HTMLHeadingElement>(null);
   const photoFrameRef = useRef<HTMLDivElement>(null);
@@ -401,6 +414,17 @@ const ShelfScanReview: React.FC<ShelfScanReviewProps> = ({
         <p className={s.tally} role="status">
           {kept} kept · {skipped} skipped
         </p>
+        {onVisionAssistToggle ? (
+          <VisionAssistControls
+            compact
+            enabled={visionAssistEnabled}
+            onToggle={onVisionAssistToggle}
+            showBoost={showVisionBoost}
+            boosting={visionBoosting}
+            notice={visionNotice}
+            onBoost={onBoostVision}
+          />
+        ) : null}
         {coverage && (coverage.deferred > 0 || coverage.omitted > 0) && (
           <p className={s.duplicateSummary} role="status">
             {coverage.detected} spine regions detected; {coverage.plannedReads} selected for reading.

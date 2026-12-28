@@ -12,6 +12,12 @@
 - **Safer cloud reconciliation.** An unavailable shelf pull or failed shelf push cannot report a successful merge.
 - **Intelligence tab.** Review collection quality, group current loans by borrower, confirm a return, record manually verified shelf-scan trials, and export JSON audit and aggregate Hondo reading snapshots. These are private on-device pilot features; no billing or background transfer is configured.
 
+### AI Vision Shelf Assist
+
+- **Opt-in Vision Assist.** Scan has a Vision Assist toggle that stays off by default, so on-device scanning remains fast, private, and free. Turning it on explains that a captured shelf frame is sent to the server for AI reading.
+- **Boost a difficult shelf.** When on-device OCR struggles in Live Look or Shelf Photo Review, Boost with AI Vision reads the frame, checks each result against the catalog, and leaves unlocated or unconfirmed titles unchecked in review.
+- **Works without a vision key.** If `/api/shelf-vision` is not configured, the scanner shows a clear notice and keeps the on-device result. API keys stay on the server.
+
 ### Batch shelf tagging and shelf locator
 
 - **Tag a shelf while scanning.** Scan has a sticky Tag shelf control for room, bookcase, and shelf. Existing locations from the library appear as quick-picks, and a new place can be typed in. Live look adds and a shelf-photo review batch pick up that tag automatically. After a batch lands, one tap applies or changes the tag on every just-scanned book.
