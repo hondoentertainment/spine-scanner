@@ -50,11 +50,11 @@ const makeBook = (overrides: Partial<BookEntry> = {}): BookEntry => ({
   ...overrides,
 });
 
-function renderProfile(props: { onClose?: () => void; inline?: boolean } = { inline: true }) {
+function renderProfile(props: { onClose?: () => void; onGuide?: () => void; inline?: boolean } = { inline: true }) {
   return render(
     <MemoryRouter>
       <ToastProvider>
-        <ProfileSettings {...props} />
+        <ProfileSettings onGuide={vi.fn()} {...props} />
       </ToastProvider>
     </MemoryRouter>,
   );
@@ -159,7 +159,8 @@ describe('ProfileSettings', () => {
       user: {
         id: 'u1',
         email: 'reader@example.com',
-        created_at: '2024-03-01T00:00:00.000Z',
+        // Use a mid-month instant for the local-format date assertion.
+        created_at: '2024-03-15T12:00:00.000Z',
         user_metadata: { full_name: 'Fallback Name', avatar_url: 'https://example.com/a.png' },
       } as never,
       profile: { username: 'hondo', displayName: 'Hondo', avatarUrl: 'https://example.com/me.png' },
@@ -195,6 +196,23 @@ describe('ProfileSettings', () => {
     expect(await screen.findByRole('dialog')).toBeInTheDocument();
   });
 
+  it('opens live shelf and single-book scanning directly from scanner preferences', () => {
+    renderProfile();
+    fireEvent.click(screen.getByRole('button', { name: 'Live shelf' }));
+    expect(navigate).toHaveBeenLastCalledWith('/scan?mode=shelf', { state: { returnOnShelfExit: true } });
+    fireEvent.click(screen.getByRole('button', { name: 'Single book' }));
+    expect(navigate).toHaveBeenLastCalledWith('/scan');
+  });
+
+  it('replays the guide on demand without resetting onboarding progress', () => {
+    const onGuide = vi.fn();
+    renderProfile({ inline: true, onGuide });
+    expect(onGuide).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole('button', { name: /Replay first-run tour/ }));
+    expect(onGuide).toHaveBeenCalledOnce();
+    expect(useProfileStore.getState().preferences.onboardingCompleted).toBe(true);
+  });
+
   it('updates theme, sort, view, status, and shortcut toggles', () => {
     renderProfile();
     fireEvent.click(screen.getByRole('button', { name: /Light/ }));
@@ -215,8 +233,6 @@ describe('ProfileSettings', () => {
     expect(useProfileStore.getState().preferences.showStatsDefault).toBe(true);
     fireEvent.click(screen.getByRole('button', { name: /Show shelves by default/ }));
     expect(useProfileStore.getState().preferences.showShelvesDefault).toBe(true);
-    fireEvent.click(screen.getByRole('button', { name: /Replay first-run tour/ }));
-    expect(useProfileStore.getState().preferences.onboardingCompleted).toBe(false);
     fireEvent.click(screen.getByRole('button', { name: /Anonymous usage analytics/ }));
     expect(useProfileStore.getState().preferences.analyticsOptIn).toBe(true);
   });

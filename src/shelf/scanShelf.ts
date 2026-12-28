@@ -1,36 +1,57 @@
-import { isValidIsbn, normalizeToIsbn13 } from '../utils/isbnValidation.ts';
-import { tryFixChecksum } from '../utils/ocr.ts';
+import { normalizeToIsbn13 } from '../utils/isbnValidation.ts';
+import { normalizeCatalogText, shelfAuthorSimilarity, validatedCatalogIsbn } from './catalogRanking.ts';
 import { detectSpineRegions } from './detectSpines.ts';
 import { parseSpineText } from './parseSpineText.ts';
 import type {
   RgbaImage,
   ShelfDetectionMethod,
-  ShelfMetadataHit,
+  ShelfMetadataHit, ShelfPhotoCoverage,
   ShelfReviewItem,
   SpineRegion,
   VisionShelfBook,
 } from './types.ts';
 
-const MAX_SPINES = 24;
+/** Bound expensive OCR but never silently discard detections. */
+export const MAX_PHOTO_OCR_REGIONS = 48;
+export const MAX_PHOTO_REVIEW_REGIONS = 160;
+
+/** Fairly allot the OCR budget across visible rows, not just the top row. */
+export function planPhotoReads(regions: SpineRegion[], budget = MAX_PHOTO_OCR_REGIONS): Set<string> {
+  const rows = new Map<number, SpineRegion[]>();
+  for (const region of regions) {
+    const row = region.rowIndex ?? 1;
+    const group = rows.get(row) ?? [];
+    group.push(region); rows.set(row, group);
+  }
+  const selected = new Set<string>();
+  for (let position = 0; selected.size < budget; position++) {
+    let added = false;
+    for (const row of rows.values()) {
+      const region = row[position];
+      if (!region) continue;
+      selected.add(region.id); added = true;
+      if (selected.size >= budget) break;
+    }
+    if (!added) break;
+  }
+  return selected;
+}
 
 export interface ShelfScanDeps {
-  recognizeText: (region: SpineRegion, index: number) => Promise<{ text: string; confidence?: number }>;
+  recognizeText: (region: SpineRegion, index: number) => Promise<{ text: string; confidence?: number; conflictingIsbns?: boolean }>;
   decodeBarcode?: (region: SpineRegion, index: number) => Promise<string | null>;
   lookupByIsbn?: (isbn: string) => Promise<ShelfMetadataHit | null>;
   lookupByQuery?: (title: string, author: string) => Promise<ShelfMetadataHit | null>;
   visionBooks?: VisionShelfBook[] | null;
   onProgress?: (message: string) => void;
+  onCoverage?: (coverage: ShelfPhotoCoverage) => void;
   signal?: AbortSignal;
 }
 
 const clamp01 = (value: number): number => Math.max(0, Math.min(1, value));
 
 export function normalizeDetectedIsbn(raw: string | null | undefined): string | null {
-  if (!raw) return null;
-  const cleaned = raw.replace(/[^0-9Xx]/g, '').replace(/x$/i, 'X');
-  if (cleaned.length !== 10 && cleaned.length !== 13) return null;
-  if (isValidIsbn(cleaned)) return cleaned;
-  return tryFixChecksum(cleaned);
+  return raw ? validatedCatalogIsbn(raw) || null : null;
 }
 
 const reviewReasonFor = (
@@ -39,6 +60,7 @@ const reviewReasonFor = (
   title: string,
   author: string,
 ): string => {
+  if (!isbn && method === 'text-search') return 'Catalog title and author matched. Scan or choose the edition before assigning an ISBN.';
   if (!isbn) return 'No ISBN detected. Confirm the title and author, or reject this spine.';
   if (title === 'Unknown Title' || author === 'Unknown Author') {
     return 'A likely book was found, but the title or author still needs a look.';
@@ -80,22 +102,22 @@ const blankItem = (
       : '',
     rawText: patch.rawText ?? '',
     ...(patch.box ? { box: patch.box } : {}),
+    ...(patch.rowIndex ? { rowIndex: patch.rowIndex } : {}),
     ...(patch.status ? { status: patch.status } : {}),
     ...(patch.shelfIds ? { shelfIds: patch.shelfIds } : {}),
   };
 };
 
 const fromVisionBook = (book: VisionShelfBook, index: number): ShelfReviewItem => {
-  const isbn = normalizeDetectedIsbn(book.isbn) ?? '';
   return blankItem(`vision-${index + 1}`, {
     title: book.title.trim() || 'Unknown Title',
     author: book.author.trim() || 'Unknown Author',
-    isbn,
+    isbn: '',
     confidence: typeof book.confidence === 'number' ? book.confidence : 0.62,
+    decision: 'reject',
     detectionMethod: 'vision',
     needsReview: true,
-    reviewReason: 'Proposed by the optional vision service. Confirm before import.',
-    ...(book.box ? { box: book.box } : {}),
+    reviewReason: 'Unlocated vision suggestion. Check it against the shelf; scan or choose the physical edition.',
   });
 };
 
@@ -117,17 +139,30 @@ const applyHit = (
  * Lookup and vision are optional; a failed lookup leaves the OCR text in place.
  */
 export async function scanShelfPhoto(image: RgbaImage, deps: ShelfScanDeps): Promise<ShelfReviewItem[]> {
-  const regions = detectSpineRegions(image).slice(0, MAX_SPINES);
-  const vision = deps.visionBooks ?? [];
+  const detected = detectSpineRegions(image);
+  const reviewIds = planPhotoReads(detected, MAX_PHOTO_REVIEW_REGIONS);
+  const regions = detected.filter((region) => reviewIds.has(region.id));
+  const selected = planPhotoReads(regions);
+  deps.onCoverage?.({ detected: detected.length, plannedReads: selected.size, deferred: regions.length - selected.size, omitted: detected.length - regions.length });
+  const vision = (deps.visionBooks ?? []).filter((book) => book.title.trim() || book.author.trim()).slice(0, MAX_PHOTO_REVIEW_REGIONS);
+  if (detected.length > regions.length) deps.onProgress?.(`Detected ${detected.length} regions; showing ${regions.length} across the visible rows. Scan smaller sections for the remaining spines.`);
   if (regions.length === 0) {
     return vision.map(fromVisionBook);
   }
 
   const items: ShelfReviewItem[] = [];
+  let readCount = 0;
   for (let index = 0; index < regions.length; index++) {
     if (deps.signal?.aborted) break;
     const region = regions[index];
-    deps.onProgress?.(`Reading book ${index + 1} of ${regions.length}…`);
+    const box = { x: region.x, y: region.y, width: region.width, height: region.height };
+    if (!selected.has(region.id)) {
+      items.push(blankItem(region.id, { title: 'Unknown Title', author: 'Unknown Author',
+        detectionMethod: 'ocr', confidence: 0, decision: 'reject', box, rowIndex: region.rowIndex,
+        reviewReason: 'Detected but not read in this batch. Edit this spine or scan this row closer.' }));
+      continue;
+    }
+    deps.onProgress?.(`Reading book ${++readCount} of ${selected.size} (row ${region.rowIndex ?? 1})…`);
 
     let barcode: string | null = null;
     if (deps.decodeBarcode) {
@@ -140,43 +175,26 @@ export async function scanShelfPhoto(image: RgbaImage, deps: ShelfScanDeps): Pro
 
     let ocrText: string;
     let ocrConfidence: number | undefined;
+    let conflictingVariants = false;
     try {
       const recognized = await deps.recognizeText(region, index);
       ocrText = recognized.text ?? '';
       ocrConfidence = recognized.confidence;
+      conflictingVariants = recognized.conflictingIsbns === true;
     } catch {
       ocrText = '';
     }
 
     const parsed = parseSpineText(ocrText);
-    const visionBook = vision[index];
+    const conflicting = conflictingVariants || parsed.conflictingIsbns
+      || Boolean(barcode && parsed.isbn && barcode !== parsed.isbn);
     const fields = {
-      title: parsed.title,
-      author: parsed.author,
-      isbn: barcode ?? parsed.isbn ?? '',
-      pageCount: 0,
-      coverImg: '',
+      title: parsed.title, author: parsed.author,
+      isbn: conflicting ? '' : barcode ?? parsed.isbn ?? '',
+      pageCount: 0, coverImg: '',
       metadataSource: 'manual' as ShelfReviewItem['metadataSource'],
     };
-
-    if (visionBook) {
-      if ((fields.title === 'Unknown Title' || !fields.title) && visionBook.title.trim()) {
-        fields.title = visionBook.title.trim();
-      }
-      if ((fields.author === 'Unknown Author' || !fields.author) && visionBook.author.trim()) {
-        fields.author = visionBook.author.trim();
-      }
-      if (!fields.isbn) {
-        const visionIsbn = normalizeDetectedIsbn(visionBook.isbn);
-        if (visionIsbn) fields.isbn = visionIsbn;
-      }
-    }
-
-    let detectionMethod: ShelfDetectionMethod = barcode ? 'barcode' : 'ocr';
-    if (!barcode && !parsed.isbn && visionBook?.isbn && fields.isbn) detectionMethod = 'vision';
-    if (!barcode && parsed.title === 'Unknown Title' && visionBook?.title && fields.title !== 'Unknown Title') {
-      detectionMethod = 'vision';
-    }
+    let detectionMethod: ShelfDetectionMethod = barcode && !conflicting ? 'barcode' : 'ocr';
 
     let confidence = barcode ? Math.max(parsed.confidence, region.confidence, 0.9) : parsed.confidence;
     if (!barcode && typeof ocrConfidence === 'number') {
@@ -186,23 +204,26 @@ export async function scanShelfPhoto(image: RgbaImage, deps: ShelfScanDeps): Pro
     if (fields.isbn && deps.lookupByIsbn) {
       try {
         const hit = await deps.lookupByIsbn(fields.isbn);
-        if (hit) {
+        if (hit && normalizeDetectedIsbn(hit.isbn) === fields.isbn) {
           applyHit(hit, fields);
           confidence = Math.min(0.97, confidence + 0.06);
         }
       } catch {
         /* Keep the on-device read when metadata is unreachable. */
       }
-    } else if (fields.title !== 'Unknown Title' && deps.lookupByQuery) {
+    } else if (!conflicting && fields.title !== 'Unknown Title' && deps.lookupByQuery) {
       try {
         const hit = await deps.lookupByQuery(
           fields.title,
           fields.author === 'Unknown Author' ? '' : fields.author,
         );
         if (hit) {
-          const hadIsbn = Boolean(fields.isbn);
-          applyHit(hit, fields);
-          if (!hadIsbn && fields.isbn) detectionMethod = 'text-search';
+          // Title/author evidence identifies a work, not a particular physical
+          // edition. Keep ISBN, page count and cover unset until explicit review.
+          if (hit.title) fields.title = hit.title;
+          if (hit.author) fields.author = hit.author;
+          fields.metadataSource = hit.source;
+          detectionMethod = 'text-search';
           confidence = Math.min(0.9, confidence + 0.05);
         }
       } catch {
@@ -215,17 +236,23 @@ export async function scanShelfPhoto(image: RgbaImage, deps: ShelfScanDeps): Pro
       confidence,
       detectionMethod,
       rawText: ocrText,
-      box: {
-        x: region.x,
-        y: region.y,
-        width: region.width,
-        height: region.height,
-      },
+      box, rowIndex: region.rowIndex,
+      ...(conflicting ? { decision: 'reject' as const, needsReview: true,
+        reviewReason: 'Conflicting printed identifiers. Scan an individual barcode or verify this spine manually.' } : {}),
+      ...(region.clipped && !conflicting ? { decision: 'reject' as const, needsReview: true,
+        reviewReason: 'Spine touches the image boundary. Move closer or verify the complete book.' } : {}),
     }));
   }
 
-  for (let index = regions.length; index < vision.length; index++) {
-    items.push(fromVisionBook(vision[index], index));
+  // Vision returns a list without reliable coordinates. Never zip it to
+  // detected boxes: a single missed book would shift every subsequent title.
+  for (const [index, book] of vision.entries()) {
+    if (items.length >= MAX_PHOTO_REVIEW_REGIONS || deps.signal?.aborted) break;
+    const visionIsbn = normalizeDetectedIsbn(book.isbn);
+    const verified = items.some((item) => (visionIsbn && normalizeDetectedIsbn(item.isbn) === visionIsbn)
+      || (normalizeCatalogText(item.title) === normalizeCatalogText(book.title)
+        && (shelfAuthorSimilarity(item.author, book.author) ?? 0) >= 0.92));
+    if (!verified) items.push(fromVisionBook(book, index));
   }
 
   const seen = new Set<string>();

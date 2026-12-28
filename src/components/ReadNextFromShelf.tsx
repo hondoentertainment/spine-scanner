@@ -1,8 +1,8 @@
 import { useMemo, useState } from 'react';
-import { BookOpen, Shuffle } from 'lucide-react';
+import { Shuffle } from 'lucide-react';
 import { useBookStore } from '../store/useBookStore.ts';
 import { useReadingSessionStore } from '../store/useReadingSessionStore.ts';
-import { getBookCoverSrc } from '../utils/bookPresentation.ts';
+import BookCover from './BookCover.tsx';
 import { formatLocaleDate } from '../utils/formatDate.ts';
 import { pluralize } from '../utils/plural.ts';
 import {
@@ -13,6 +13,7 @@ import {
 } from '../shelf/readNext.ts';
 import type { BookEntry } from '../types.ts';
 import { useToast } from './Toast.tsx';
+import layout from './ReadingLayout.module.css';
 import s from './ReadNextFromShelf.module.css';
 
 const FILTERS: Array<{ id: ReadNextFilter; label: string }> = [
@@ -78,21 +79,13 @@ export default function ReadNextFromShelf({
   };
 
   return (
-    <section className={`glass ${s.wrap}`} aria-labelledby="read-next-heading">
-      <div className={s.head}>
-        <div>
-          <p className={s.eyebrow}>
-            <BookOpen size={14} aria-hidden />
-            From books you already own
-          </p>
-          <h2 id="read-next-heading" className={s.title}>Read next from your shelf</h2>
-          <p className={s.lede}>
-            Picks from unread copies already in your library. Suggestions for books you do not own stay on the recommendations page.
-          </p>
-        </div>
+    <section className={layout.section} aria-labelledby="read-next-heading">
+      <div className={layout.header}>
+        <h2 id="read-next-heading" className={layout.heading}>Read next from your shelf</h2>
+        <p className={layout.lede}>Pick a book you already own.</p>
       </div>
 
-      <p className={s.live} role="status" aria-live="polite">{announcement}</p>
+      <p className="sr-only" role="status" aria-live="polite">{announcement}</p>
 
       {insights.unreadCount === 0 ? (
         <div className={s.empty} data-testid="read-next-empty">
@@ -149,7 +142,7 @@ export default function ReadNextFromShelf({
             </div>
             <button
               type="button"
-              className={s.shuffle}
+              className={layout.link}
               onClick={() => setShuffleNonce((value) => value + 1)}
               disabled={insights.unreadCount < 2}
             >
@@ -166,8 +159,10 @@ export default function ReadNextFromShelf({
             <ul className={s.list} aria-label="Read next from your shelf">
               {picks.map((pick) => (
                 <li key={pick.book.id} className={s.card}>
-                  <img
-                    src={getBookCoverSrc(pick.book.coverImg)}
+                  <BookCover
+                    coverImg={pick.book.coverImg}
+                    title={pick.book.title}
+                    author={pick.book.author}
                     alt=""
                     className={s.cover}
                     loading="lazy"
@@ -193,7 +188,7 @@ export default function ReadNextFromShelf({
                   </div>
                   <button
                     type="button"
-                    className={s.start}
+                    className={layout.primary}
                     onClick={() => startReading(pick.book.id, pick.book.title)}
                     aria-label={`Start reading: ${pick.book.title}`}
                   >

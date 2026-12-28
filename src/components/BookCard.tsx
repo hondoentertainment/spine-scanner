@@ -4,7 +4,7 @@ import { useBookStore } from '../store/useBookStore.ts';
 import { useReadingSessionStore } from '../store/useReadingSessionStore.ts';
 import { useToast } from './Toast.tsx';
 import type { BookEntry } from '../types.ts';
-import { Trash2, ExternalLink, BookOpen, CheckCircle, Clock, XCircle, Pencil, X, Save, Tag, Share2, Square, Play, MapPin } from 'lucide-react';
+import { ChevronDown, Trash2, ExternalLink, BookOpen, CheckCircle, Clock, XCircle, Pencil, X, Save, Tag, Share2, Square, Play, MapPin } from 'lucide-react';
 import { generateAmazonLink } from '../utils/amazonLink.ts';
 import { shareBook } from '../utils/shareBook.ts';
 import BookCover from './BookCover.tsx';
@@ -240,29 +240,29 @@ const BookCardInner: React.FC<BookCardProps> = ({ book, searchQuery = '', onClic
                 <div className={s.editForm} onKeyDown={handleKeyDown}>
                     <div>
                         <div className={s.fieldLabel}>Title</div>
-                        <input className={s.input} type="text" value={draft.title}
+                        <input className={s.input} type="text" aria-label="Title" value={draft.title}
                             onChange={(e) => setDraft({ ...draft, title: e.target.value })} autoFocus />
                     </div>
                     <div>
                         <div className={s.fieldLabel}>Author</div>
-                        <input className={s.input} type="text" value={draft.author}
+                        <input className={s.input} type="text" aria-label="Author" value={draft.author}
                             onChange={(e) => setDraft({ ...draft, author: e.target.value })} />
                     </div>
                     <div className={s.isbnRow}>
                         <div style={{ flex: 1 }}>
                             <div className={s.fieldLabel}>ISBN</div>
-                            <input className={s.input} type="text" value={draft.isbn}
+                            <input className={s.input} type="text" aria-label="ISBN" value={draft.isbn}
                                 onChange={(e) => setDraft({ ...draft, isbn: e.target.value })} />
                         </div>
                         <div style={{ width: '90px' }}>
                             <div className={s.fieldLabel}>Pages</div>
-                            <input className={s.input} type="number" value={draft.pageCount || ''}
+                            <input className={s.input} type="number" aria-label="Pages" value={draft.pageCount || ''}
                                 onChange={(e) => setDraft({ ...draft, pageCount: parseInt(e.target.value) || 0 })} min={0} />
                         </div>
                     </div>
                     <div>
                         <div className={s.fieldLabel}>Cover Image URL</div>
-                        <input className={s.input} type="url" value={draft.coverImg}
+                        <input className={s.input} type="url" aria-label="Cover Image URL" value={draft.coverImg}
                             onChange={(e) => setDraft({ ...draft, coverImg: e.target.value })} placeholder="https://..." />
                     </div>
                     <fieldset className={s.locationFields}>
@@ -348,19 +348,19 @@ const BookCardInner: React.FC<BookCardProps> = ({ book, searchQuery = '', onClic
             </span>
             </button>
             {/* Shelf chips */}
-            <div className={s.shelfRow} onClick={(e) => e.stopPropagation()}>
+            {(shelves.length > 0 || bookShelves.length > 0) && <div className={s.shelfRow} onClick={(e) => e.stopPropagation()}>
                 {bookShelves.map((shelf) => (
                     <span key={shelf.id} className={s.shelfChip}
-                          style={{ background: `${shelf.color}20`, color: shelf.color }}>
+                          style={{ borderInlineStartColor: shelf.color }}>
                         {shelf.name}
                         <button onClick={() => unassignShelf(book.id, shelf.id)}
                                 aria-label={`Remove from ${shelf.name}`}
-                                className={s.chipRemove} style={{ color: shelf.color }}>
+                                className={s.chipRemove}>
                             <X size={10} />
                         </button>
                     </span>
                 ))}
-                {shelves.length > 0 && (
+                {availableShelves.length > 0 && (
                     <div ref={shelfAnchorRef} className={s.shelfPickerWrap}>
                         <button
                             ref={shelfTriggerRef}
@@ -370,7 +370,7 @@ const BookCardInner: React.FC<BookCardProps> = ({ book, searchQuery = '', onClic
                             aria-expanded={showShelfPicker}
                             className={s.shelfPickerBtn}
                         >
-                            <Tag size={10} /> +
+                            <Tag size={14} aria-hidden /> Shelf
                         </button>
                         {showShelfPicker && availableShelves.length > 0 && (
                             <div className={s.shelfPickerDrop} role="listbox" aria-label="Choose shelf">
@@ -380,7 +380,6 @@ const BookCardInner: React.FC<BookCardProps> = ({ book, searchQuery = '', onClic
                                         type="button"
                                         onClick={() => { assignShelf(book.id, shelf.id); setShowShelfPicker(false); }}
                                         className={s.shelfPickerItem}
-                                        style={{ color: shelf.color }}
                                     >
                                         <span className={s.shelfDot} style={{ background: shelf.color }} />
                                         {shelf.name}
@@ -390,75 +389,17 @@ const BookCardInner: React.FC<BookCardProps> = ({ book, searchQuery = '', onClic
                         )}
                     </div>
                 )}
-            </div>
+            </div>}
 
-            <div className={s.statusRow} onClick={(e) => e.stopPropagation()}>
+            <div className={s.statusRow} role="group" aria-label={`Reading status for ${book.title}`} onClick={(e) => e.stopPropagation()}>
                 {statusChips.map(({ status, icon, label }) => (
                     <button key={status} onClick={() => updateBookStatus(book.id, status)}
                         className={`status-badge ${book.status === status ? `status-${status}` : ''} ${s.statusBtn}`}
-                        title={label} aria-label={`Set status to ${label}`}>
+                        title={label} aria-label={`Set status to ${label}`} aria-pressed={book.status === status}>
                         {icon}
+                        <span>{status === 'to-read' ? 'To read' : label}</span>
                     </button>
                 ))}
-            </div>
-
-            <div className={s.loanRow} onClick={(e) => e.stopPropagation()}>
-                {onLoan ? (
-                    <>
-                        <button
-                            type="button"
-                            className={s.quickBtn}
-                            aria-label={`Remind borrower about ${book.title}`}
-                            aria-expanded={showReminder}
-                            onClick={() => setShowReminder((open) => !open)}
-                        >
-                            Remind
-                        </button>
-                        <button
-                            type="button"
-                            className={s.quickBtn}
-                            aria-label={`Mark ${book.title} returned`}
-                            onClick={() => {
-                                markBookReturned(book.id);
-                                setShowReminder(false);
-                                toast('Marked as returned', 'success');
-                            }}
-                        >
-                            Mark returned
-                        </button>
-                        {showReminder && (
-                            <LoanReminderPanel book={book} onClose={() => setShowReminder(false)} />
-                        )}
-                    </>
-                ) : showLendForm ? (
-                    <>
-                        <input
-                            type="text"
-                            value={borrowerName}
-                            onChange={(event) => setBorrowerName(event.target.value)}
-                            placeholder="Who has it?"
-                            aria-label={`Borrower for ${book.title}`}
-                            className={s.loanInput}
-                        />
-                        <input
-                            type="date"
-                            value={loanDue}
-                            onChange={(event) => setLoanDue(event.target.value)}
-                            aria-label={`Due date for ${book.title}`}
-                            className={s.loanInput}
-                        />
-                        <button type="button" className={s.quickBtn} aria-label={`Confirm lend ${book.title}`} onClick={confirmLend}>
-                            Lend book
-                        </button>
-                        <button type="button" className={s.quickBtn} onClick={() => setShowLendForm(false)}>
-                            Cancel
-                        </button>
-                    </>
-                ) : (
-                    <button type="button" className={s.quickBtn} aria-label={`Lend ${book.title}`} onClick={() => setShowLendForm(true)}>
-                        Lend
-                    </button>
-                )}
             </div>
 
             {(book.status === 'reading' || activeBookId === book.id) && (
@@ -521,7 +462,7 @@ const BookCardInner: React.FC<BookCardProps> = ({ book, searchQuery = '', onClic
             )}
 
             <details className={s.more}>
-                <summary className={s.moreSummary}>Notes and links</summary>
+                <summary className={s.moreSummary}>Notes and links <ChevronDown size={15} aria-hidden /></summary>
                 <div className={s.links}>
                         {generateAmazonLink(book.isbn) && (
                             <a href={generateAmazonLink(book.isbn)} target="_blank" rel="noopener noreferrer"
@@ -569,19 +510,79 @@ const BookCardInner: React.FC<BookCardProps> = ({ book, searchQuery = '', onClic
                 </div>
             </div>
 
-            <textarea placeholder="Add your notes or quotes..." value={book.notes}
+            <textarea aria-label={`Notes for ${book.title}`} placeholder="Add your notes or quotes..." value={book.notes}
                 onChange={(e) => updateBookNotes(book.id, e.target.value)}
                 className={`glass ${s.notes}`}
                 onClick={(e) => e.stopPropagation()} />
             </details>
 
-            <div className={s.actionsRow} onClick={(e) => e.stopPropagation()}>
-                <button onClick={handleEdit} aria-label={`Edit ${book.title}`} className={s.editBtn}>
-                    <Pencil size={14} /> Edit
-                </button>
-                <button onClick={handleRemove} aria-label={`Remove ${book.title} from library`} className={s.removeBtn}>
-                    <Trash2 size={14} /> Remove
-                </button>
+            <div className={s.cardFooter}>
+                <div className={s.loanRow} onClick={(e) => e.stopPropagation()}>
+                    {onLoan ? (
+                        <>
+                            <button
+                                type="button"
+                                className={s.quickBtn}
+                                aria-label={`Remind borrower about ${book.title}`}
+                                aria-expanded={showReminder}
+                                onClick={() => setShowReminder((open) => !open)}
+                            >
+                                Remind
+                            </button>
+                            <button
+                                type="button"
+                                className={s.quickBtn}
+                                aria-label={`Mark ${book.title} returned`}
+                                onClick={() => {
+                                    markBookReturned(book.id);
+                                    setShowReminder(false);
+                                    toast('Marked as returned', 'success');
+                                }}
+                            >
+                                Mark returned
+                            </button>
+                            {showReminder && (
+                                <LoanReminderPanel book={book} onClose={() => setShowReminder(false)} />
+                            )}
+                        </>
+                    ) : showLendForm ? (
+                        <>
+                            <input
+                                type="text"
+                                value={borrowerName}
+                                onChange={(event) => setBorrowerName(event.target.value)}
+                                placeholder="Who has it?"
+                                aria-label={`Borrower for ${book.title}`}
+                                className={s.loanInput}
+                            />
+                            <input
+                                type="date"
+                                value={loanDue}
+                                onChange={(event) => setLoanDue(event.target.value)}
+                                aria-label={`Due date for ${book.title}`}
+                                className={s.loanInput}
+                            />
+                            <button type="button" className={s.quickBtn} aria-label={`Confirm lend ${book.title}`} onClick={confirmLend}>
+                                Lend book
+                            </button>
+                            <button type="button" className={s.quickBtn} onClick={() => setShowLendForm(false)}>
+                                Cancel
+                            </button>
+                        </>
+                    ) : (
+                        <button type="button" className={s.quickBtn} aria-label={`Lend ${book.title}`} onClick={() => setShowLendForm(true)}>
+                            Lend
+                        </button>
+                    )}
+                </div>
+                <div className={s.actionsRow} onClick={(e) => e.stopPropagation()}>
+                    <button onClick={handleEdit} aria-label={`Edit ${book.title}`} className={s.editBtn}>
+                        <Pencil size={14} /> Edit
+                    </button>
+                    <button onClick={handleRemove} aria-label={`Remove ${book.title} from library`} className={s.removeBtn}>
+                        <Trash2 size={14} /> Remove
+                    </button>
+                </div>
             </div>
         </div>
     );

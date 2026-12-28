@@ -1,4 +1,4 @@
-export type MainViewKey = 'home' | 'scan' | 'library' | 'profile';
+export type MainViewKey = 'want' | 'home' | 'scan' | 'library' | 'profile';
 
 export const uiContracts = {
   navTabTestId: (view: MainViewKey) => `nav-tab-${view}`,

@@ -62,6 +62,7 @@ test.describe('Scan page without a camera', () => {
 
     await page.getByTestId(uiContracts.navTabTestId('library')).click();
     await page.getByTestId(uiContracts.navTabTestId('scan')).click();
+    await page.getByRole('link', { name: /Scan barcode/ }).click();
     await expect(page.getByText(/camera access is blocked/i).first()).toBeVisible();
     await expect(page.getByText(/something went wrong/i)).toHaveCount(0);
   });

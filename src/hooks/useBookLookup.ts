@@ -18,8 +18,8 @@ export const clearLookupCache = () => cache.clear();
 const delay = (ms: number) => new Promise(resolve => setTimeout(resolve, ms));
 
 /** Fetch fresh metadata for an ISBN, querying both sources for conflict detection. */
-export const fetchBookMetadata = async (isbn: string): Promise<BookMetadata | null> => {
-  const result = await fetchSharedBookMetadata(isbn);
+export const fetchBookMetadata = async (isbn: string, strictIsbn = false): Promise<BookMetadata | null> => {
+  const result = await fetchSharedBookMetadata(isbn, strictIsbn);
   if (result?.metadataConflicts && result.metadataConflicts.length > 0) {
     useAnalyticsStore.getState().track('metadata_conflict', {
       isbnLength: isbn.length,
@@ -37,9 +37,10 @@ export const useBookLookup = () => {
     const lastCallTime = useRef(0);
     const lastMiss = useRef<LookupMiss | null>(null);
 
-    const lookupByIsbn = async (isbn: string): Promise<BookMetadata | null> => {
+    const lookupByIsbn = async (isbn: string, strictIsbn = false): Promise<BookMetadata | null> => {
         lastMiss.current = null;
-        const cached = cache.get(isbn);
+        const cacheKey = strictIsbn ? `verified:${isbn}` : isbn;
+        const cached = cache.get(cacheKey);
         if (cached) {
             addBreadcrumb('metadata', 'Lookup cache hit', { isbnLength: isbn.length });
             return cached;
@@ -58,13 +59,13 @@ export const useBookLookup = () => {
         try {
             addBreadcrumb('metadata', 'Lookup started', { isbnLength: isbn.length });
 
-            let result = await fetchBookMetadata(isbn);
+            let result = await fetchBookMetadata(isbn, strictIsbn);
 
             // Try alternate ISBN format (13↔10) — some APIs have better coverage for one format
             if (!result) {
                 const alt = isbn.length === 13 ? isbn13To10(isbn) : isbn10To13(isbn);
                 if (alt) {
-                    result = await fetchBookMetadata(alt);
+                    result = await fetchBookMetadata(alt, strictIsbn);
                     if (result) {
                         result = { ...result, isbn };
                     }
@@ -78,7 +79,7 @@ export const useBookLookup = () => {
                 return null;
             }
 
-            cache.set(isbn, result);
+            cache.set(cacheKey, result);
             addBreadcrumb('metadata', 'Lookup succeeded', {
                 isbnLength: isbn.length,
                 pageCount: result.pageCount,

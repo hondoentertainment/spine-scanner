@@ -1,49 +1,7 @@
-.wrap {
-  display: flex;
-  flex-direction: column;
-  gap: 1.1rem;
-  margin-top: 0.5rem;
-  padding-bottom: 1rem;
-}
-
-.hero {
-  padding: 1.35rem 1.25rem;
-  background:
-    radial-gradient(circle at 18% 20%, rgba(56, 189, 248, 0.16), transparent 42%),
-    radial-gradient(circle at 82% 70%, rgba(99, 102, 241, 0.18), transparent 40%),
-    var(--glass-bg);
-}
-
-.eyebrow {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.4rem;
-  font-size: 0.72rem;
-  font-weight: 700;
-  text-transform: uppercase;
-  letter-spacing: 0.14em;
-  color: var(--accent-blue);
-  margin-bottom: 0.5rem;
-}
-
-.title {
-  font-size: clamp(1.75rem, 4vw, 2.35rem);
-  font-weight: 800;
-  letter-spacing: -0.03em;
-  line-height: 1.05;
-  margin: 0 0 0.5rem;
-}
-
-.lede {
-  margin: 0;
-  color: var(--text-muted);
-  line-height: 1.5;
-  max-width: 58ch;
-}
-
 .calendarCard,
 .detailCard {
-  padding: 1rem 0.9rem 1.1rem;
+  border-top: 1px solid var(--glass-border);
+  padding-top: 1rem;
 }
 
 .monthBar {
@@ -61,8 +19,7 @@
 
 .monthTitle {
   margin: 0;
-  font-size: 1.15rem;
-  font-weight: 800;
+  font: 500 1.4rem/1.1 var(--font-display);
   letter-spacing: -0.02em;
 }
 
@@ -82,7 +39,7 @@
   justify-content: center;
   border-radius: var(--radius-md);
   color: var(--text-main);
-  background: rgba(255, 255, 255, 0.06);
+  background: var(--surface-solid);
   border: 1px solid var(--glass-border);
   touch-action: manipulation;
 }
@@ -98,7 +55,7 @@
 .grid {
   display: grid;
   grid-template-columns: repeat(7, minmax(0, 1fr));
-  gap: 0.3rem;
+  gap: clamp(.125rem, .55vw, .3rem);
 }
 
 .weekday {
@@ -121,7 +78,7 @@
   padding: 0.3rem 0.15rem 0.35rem;
   border-radius: 0.7rem;
   border: 1px solid transparent;
-  background: rgba(255, 255, 255, 0.04);
+  background: var(--surface-solid);
   color: var(--text-main);
   touch-action: manipulation;
 }
@@ -135,8 +92,10 @@
 }
 
 .daySelected {
-  background: rgba(99, 102, 241, 0.18);
-  border-color: var(--primary);
+  outline: 2px solid var(--accent-blue);
+  outline-offset: -2px;
+  background: color-mix(in srgb, var(--accent-blue) 14%, var(--surface-solid));
+  opacity: 1;
 }
 
 .dayNumber {
@@ -167,13 +126,14 @@
 }
 
 .sessionMark {
-  color: #082f49;
-  background: var(--accent-blue);
+  color: #133430;
+  background: #afe4d8;
 }
 
 .finishedMark {
-  color: #1e1b4b;
-  background: #a5b4fc;
+  color: var(--on-gold);
+  background: var(--gold);
+  border-radius: .15rem;
 }
 
 .legend {
@@ -206,12 +166,6 @@
   justify-content: space-between;
   gap: 0.75rem;
   margin-bottom: 0.75rem;
-}
-
-.detailTitle {
-  margin: 0;
-  font-size: 1.05rem;
-  font-weight: 800;
 }
 
 .todayPill {
@@ -267,7 +221,7 @@
   padding: 0.45rem 0.55rem;
   border-radius: var(--radius-md);
   border: 1px solid var(--glass-border);
-  background: rgba(255, 255, 255, 0.04);
+  background: var(--surface-solid);
   color: inherit;
   text-align: left;
   touch-action: manipulation;
@@ -284,7 +238,7 @@
   object-fit: cover;
   border-radius: 0.3rem;
   flex: 0 0 auto;
-  background: rgba(255, 255, 255, 0.08);
+  background: var(--surface-solid);
 }
 
 .eventBody {
@@ -307,11 +261,6 @@
 }
 
 @media (min-width: 760px) {
-  .calendarCard,
-  .detailCard {
-    padding: 1.2rem 1.15rem 1.25rem;
-  }
-
   .day {
     min-height: 4.4rem;
     padding: 0.45rem 0.25rem 0.5rem;
@@ -322,34 +271,6 @@
   }
 }
 
-[data-theme="light"] .day {
-  background: rgba(15, 23, 42, 0.04);
-}
-
-[data-theme="light"] .daySelected {
-  background: rgba(99, 102, 241, 0.12);
-}
-
-[data-theme="light"] .navBtn,
-[data-theme="light"] .todayBtn,
-[data-theme="light"] .eventBtn {
-  background: rgba(15, 23, 42, 0.04);
-}
-
-[data-theme="light"] .sessionMark {
-  color: #ffffff;
-}
-
-[data-theme="high-contrast"] .day,
-[data-theme="high-contrast"] .navBtn,
-[data-theme="high-contrast"] .todayBtn,
-[data-theme="high-contrast"] .eventBtn {
-  background: #000000;
-  border-color: #ffffff;
-}
-
-[data-theme="high-contrast"] .sessionMark,
-[data-theme="high-contrast"] .finishedMark {
-  color: #000000;
-  background: #ffeb3b;
+[data-theme="high-contrast"] .day {
+  border-color: var(--glass-border);
 }

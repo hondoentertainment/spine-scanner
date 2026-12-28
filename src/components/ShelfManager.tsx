@@ -119,7 +119,7 @@ const ShelfManager: React.FC = () => {
                             </>
                         ) : (
                             <>
-                                <span className={s.shelfName} style={{ color: shelf.color }}>{shelf.name}</span>
+                                <span className={s.shelfName}>{shelf.name}</span>
                                 <span className={s.shelfCount}>{countBooks(shelf.id)}</span>
                                 <button onClick={() => { setEditingId(shelf.id); setEditName(shelf.name); }}
                                     className={s.shelfEditBtn} aria-label={`Rename ${shelf.name}`}>

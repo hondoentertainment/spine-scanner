@@ -128,12 +128,17 @@ export default defineConfig({
       manifest: {
         name: 'SpineScanner',
         short_name: 'SpineScanner',
-        description: 'Digitize and manage your book library with OCR and barcode scanning',
-        theme_color: '#0f172a',
-        background_color: '#0f172a',
+        description: 'Scan a shelf, spine, or barcode and keep track of your books.',
+        theme_color: '#0b1016',
+        background_color: '#0b1016',
         display: 'standalone',
         scope: base,
         start_url: base,
+        shortcuts: [
+          { name: 'Live shelf', url: base + 'scan?mode=shelf' },
+          { name: 'Scan barcode', url: base + 'scan?mode=barcode' },
+          { name: 'Read a spine', url: base + 'scan?mode=ocr' },
+        ],
         icons: [
           { src: 'icon-192.png', sizes: '192x192', type: 'image/png', purpose: 'any' },
           { src: 'icon-512.png', sizes: '512x512', type: 'image/png', purpose: 'any maskable' },
@@ -144,7 +149,7 @@ export default defineConfig({
         cleanupOutdatedCaches: true,
         skipWaiting: true,
         clientsClaim: true,
-        globPatterns: ['**/*.{js,css,html,svg,png,woff2}'],
+        globPatterns: ['**/*.{js,css,html,svg,png,webp,woff2}'],
         // Exclude WASM core files from precache because they are large and browser caching is enough.
         globIgnores: ['**/tesseract/*.wasm.js', '**/scan-queue-sync.js'],
         importScripts: ['scan-queue-sync.js'],

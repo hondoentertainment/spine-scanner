@@ -39,7 +39,7 @@ const statusLabels: Record<BookEntry['status'], string> = {
 };
 
 const statusShort: Record<BookEntry['status'], string> = {
-  'to-read': 'Want',
+  'to-read': 'To read',
   reading: 'Reading',
   read: 'Read',
   dnf: 'DNF',
@@ -311,6 +311,28 @@ const BookDetail: React.FC<BookDetailProps> = ({ book, onClose }) => {
           <X size={20} />
         </button>
 
+        {/* Actions */}
+        <div className={styles.actions}>
+          {!editing && (
+            <button onClick={handleEdit} className={styles.editBtn}>
+              <Pencil size={14} /> Edit Details
+            </button>
+          )}
+          {!editing && !isBookPhotoOnly(book) && (
+            <button
+              onClick={handleRefreshMetadata}
+              className={styles.refreshBtn}
+              disabled={lookupLoading}
+              aria-label="Refresh metadata from APIs"
+            >
+              <RefreshCw size={14} /> Refresh
+            </button>
+          )}
+          <button onClick={handleRemove} className={styles.removeBtn}>
+            <Trash2 size={14} /> Remove
+          </button>
+        </div>
+
         <div ref={scrollBodyRef} className={styles.scrollBody}>
           {editing ? (
             <div className={styles.editTop}>
@@ -322,31 +344,35 @@ const BookDetail: React.FC<BookDetailProps> = ({ book, onClose }) => {
                 className={styles.coverSmall}
               />
               <div className={styles.editFields}>
-                <label className={styles.label}>Title</label>
+                <label className={styles.label} htmlFor={`book-title-${book.id}`}>Title</label>
                 <input
+                  id={`book-title-${book.id}`}
                   className={styles.input}
                   value={draft.title}
                   onChange={(e) => setDraft({ ...draft, title: e.target.value })}
                   autoFocus
                 />
-                <label className={styles.label}>Author</label>
+                <label className={styles.label} htmlFor={`book-author-${book.id}`}>Author</label>
                 <input
+                  id={`book-author-${book.id}`}
                   className={styles.input}
                   value={draft.author}
                   onChange={(e) => setDraft({ ...draft, author: e.target.value })}
                 />
                 <div className={styles.row}>
                   <div style={{ flex: 1 }}>
-                    <label className={styles.label}>ISBN</label>
+                    <label className={styles.label} htmlFor={`book-isbn-${book.id}`}>ISBN</label>
                     <input
+                      id={`book-isbn-${book.id}`}
                       className={styles.input}
                       value={draft.isbn}
                       onChange={(e) => setDraft({ ...draft, isbn: e.target.value })}
                     />
                   </div>
                   <div style={{ width: '90px' }}>
-                    <label className={styles.label}>Pages</label>
+                    <label className={styles.label} htmlFor={`book-pages-${book.id}`}>Pages</label>
                     <input
+                      id={`book-pages-${book.id}`}
                       className={styles.input}
                       type="number"
                       value={draft.pageCount || ''}
@@ -357,8 +383,9 @@ const BookDetail: React.FC<BookDetailProps> = ({ book, onClose }) => {
                 </div>
                 <div className={styles.row}>
                   <div style={{ flex: 1 }}>
-                    <label className={styles.label}>Series</label>
+                    <label className={styles.label} htmlFor={`book-series-${book.id}`}>Series</label>
                     <input
+                      id={`book-series-${book.id}`}
                       className={styles.input}
                       value={draft.seriesName}
                       onChange={(e) => setDraft({ ...draft, seriesName: e.target.value })}
@@ -366,8 +393,9 @@ const BookDetail: React.FC<BookDetailProps> = ({ book, onClose }) => {
                     />
                   </div>
                   <div style={{ width: '90px' }}>
-                    <label className={styles.label}>Vol.#</label>
+                    <label className={styles.label} htmlFor={`book-volume-${book.id}`}>Vol.#</label>
                     <input
+                      id={`book-volume-${book.id}`}
                       className={styles.input}
                       inputMode="decimal"
                       value={draft.seriesIndex}
@@ -412,8 +440,9 @@ const BookDetail: React.FC<BookDetailProps> = ({ book, onClose }) => {
                   onClearOwnPhoto={clearOwnCoverPhoto}
                   onError={(message) => toast(message, 'error')}
                 />
-                <label className={styles.label}>Cover URL</label>
+                <label className={styles.label} htmlFor={`book-cover-${book.id}`}>Cover URL</label>
                 <input
+                  id={`book-cover-${book.id}`}
                   className={styles.input}
                   type="url"
                   value={draft.coverImg.startsWith('data:') ? '' : draft.coverImg}
@@ -455,128 +484,69 @@ const BookDetail: React.FC<BookDetailProps> = ({ book, onClose }) => {
                   <span>{formatLentSince(book)}{formatLoanDue(book) ? ` · ${formatLoanDue(book)}` : ''}</span>
                 </p>
               )}
-              <div className={styles.coverHero}>
-                <BookCover
-                  coverImg={book.coverImg}
-                  title={book.title}
-                  author={book.author}
-                  alt={book.title}
-                  className={styles.coverHeroImg}
-                />
-                <CoverPhotoControls
-                  coverImg={book.coverImg}
-                  onCoverPhoto={persistCoverPhoto}
-                  onClearOwnPhoto={clearOwnCoverPhoto}
-                  onError={(message) => toast(message, 'error')}
-                />
-              </div>
-              <div className={styles.metaBelow}>
-                <h2 className={styles.title}>{book.title}</h2>
-                <p className={styles.author}>{book.author}</p>
-                {(book.seriesName || book.seriesIndex != null) && (
-                  <p className={styles.seriesLine}>
-                    {book.seriesName}
-                    {book.seriesName && book.seriesIndex != null ? ' · ' : ''}
-                    {book.seriesIndex != null ? `Book ${book.seriesIndex}` : ''}
-                  </p>
-                )}
-                {formatPhysicalLocation(book) && (
-                  <p className={styles.locationLine}>
-                    <MapPin size={13} aria-hidden />
-                    <span>{formatPhysicalLocation(book)}</span>
-                  </p>
-                )}
-                <div className={styles.details}>
-                  {!isBookPhotoOnly(book) && <span>ISBN: {book.isbn}</span>}
-                  {book.pageCount > 0 && <span>{book.pageCount} pages</span>}
-                  <span>Added {formatLocaleDate(book.dateAdded)}</span>
-                  {book.startedAt && <span>Started {formatLocaleDate(book.startedAt)}</span>}
-                  {book.finishedAt && <span>Finished {formatLocaleDate(book.finishedAt)}</span>}
-                  {book.metadataSource && (
-                    <span className={styles.sourceBadge}>
-                      via {sourceLabels[book.metadataSource] ?? book.metadataSource}
-                    </span>
-                  )}
-                </div>
-                {book.metadataConflicts && book.metadataConflicts.length > 0 && (
-                  <div className={styles.conflictWarning} role="status" aria-label="Metadata conflict">
-                    <AlertTriangle size={13} />
-                    <span>Sources disagree on {book.metadataConflicts.map(c => c.field).join(', ')}</span>
-                  </div>
-                )}
-                {book.status === 'reading' && book.pageCount > 0 && (
-                  <p className={styles.progressLine}>
-                    {progressValue} of {book.pageCount} pages ({progressPercent}%)
-                  </p>
-                )}
-                <div className={styles.hideShare}>
-                  <HideFromShareSwitch
-                    title={liveBook.title}
-                    hidden={liveBook.hideFromShare === true}
-                    onChange={(hidden) => {
-                      void applyShareHideChange({ hidden, ownedBook: liveBook }).then((result) => {
-                        if (result.message) toast(result.message, result.revoked ? 'warning' : 'error');
-                      });
-                    }}
+              <div className={styles.bookIntro}>
+                <div className={styles.coverHero}>
+                  <BookCover
+                    coverImg={book.coverImg}
+                    title={book.title}
+                    author={book.author}
+                    alt={book.title}
+                    className={styles.coverHeroImg}
                   />
                 </div>
-                <div className={styles.linkRow}>
-                  {generateAmazonLink(book.isbn) && (
-                    <a
-                      href={generateAmazonLink(book.isbn)}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className={styles.amazonLink}
-                    >
-                      <ExternalLink size={12} /> View on Amazon
-                    </a>
+                <div className={styles.metaBelow}>
+                  <h2 className={styles.title}>{book.title}</h2>
+                  <p className={styles.author}>{book.author}</p>
+                  {(book.seriesName || book.seriesIndex != null) && (
+                    <p className={styles.seriesLine}>
+                      {book.seriesName}
+                      {book.seriesName && book.seriesIndex != null ? ' · ' : ''}
+                      {book.seriesIndex != null ? `Book ${book.seriesIndex}` : ''}
+                    </p>
                   )}
-                  <button
-                    type="button"
-                    onClick={async () => {
-                      const ok = await shareBook(book.isbn, book.title, book.author, () => toast('Link copied to clipboard', 'success'));
-                      if (!ok) toast('Could not share', 'error');
-                    }}
-                    className={styles.shareBtn}
-                    aria-label={`Share ${book.title}`}
-                  >
-                    <Share2 size={12} /> Share
-                  </button>
-                </div>
-                {!isBookPhotoOnly(book) && (
-                  <div className={styles.sourceRow}>
+                  {formatPhysicalLocation(book) && (
+                    <p className={styles.locationLine}>
+                      <MapPin size={13} aria-hidden />
+                      <span>{formatPhysicalLocation(book)}</span>
+                    </p>
+                  )}
+                  <div className={styles.details}>
+                    {!isBookPhotoOnly(book) && <span>ISBN: {book.isbn}</span>}
+                    {book.pageCount > 0 && <span>{book.pageCount} pages</span>}
+                    <span>Added {formatLocaleDate(book.dateAdded)}</span>
+                    {book.startedAt && <span>Started {formatLocaleDate(book.startedAt)}</span>}
+                    {book.finishedAt && <span>Finished {formatLocaleDate(book.finishedAt)}</span>}
                     {book.metadataSource && (
-                      <span
-                        className={styles.sourceBadge}
-                        title={`Metadata from ${METADATA_SOURCE_LABEL[book.metadataSource]}`}
-                        aria-label={`Metadata source: ${METADATA_SOURCE_LABEL[book.metadataSource]}`}
-                      >
-                        {METADATA_SOURCE_LABEL[book.metadataSource]}
+                      <span className={styles.sourceBadge}>
+                        via {sourceLabels[book.metadataSource] ?? book.metadataSource}
                       </span>
                     )}
-                    <button
-                      type="button"
-                      onClick={handleRefreshMetadata}
-                      disabled={lookupLoading}
-                      className={styles.refreshBtn}
-                      aria-label="Refresh metadata from provider"
-                    >
-                      <RefreshCw size={12} /> {lookupLoading ? 'Refreshing…' : 'Refresh metadata'}
-                    </button>
                   </div>
-                )}
+                  {book.metadataConflicts && book.metadataConflicts.length > 0 && (
+                    <div className={styles.conflictWarning} role="status" aria-label="Metadata conflict">
+                      <AlertTriangle size={13} />
+                      <span>Sources disagree on {book.metadataConflicts.map(c => c.field).join(', ')}</span>
+                    </div>
+                  )}
+                  {book.status === 'reading' && book.pageCount > 0 && (
+                    <p className={styles.progressLine}>
+                      {progressValue} of {book.pageCount} pages ({progressPercent}%)
+                    </p>
+                  )}
+                </div>
               </div>
             </>
           )}
 
           <div className={styles.stickyStatus}>
-            <div className={styles.statusRow}>
+            <div className={styles.statusRow} role="group" aria-label="Reading status">
               {(['to-read', 'reading', 'read', 'dnf'] as const).map((st) => (
                 <button
                   key={st}
                   type="button"
                   onClick={() => updateBookStatus(book.id, st)}
-                  className={`${styles.statusBtn} ${book.status === st ? styles[`status_${st.replace('-', '_')}`] : ''}`}
+                  className={styles.statusBtn}
+                  aria-pressed={book.status === st}
                   aria-label={`Set status to ${statusLabels[st]}`}
                 >
                   {statusIcons[st]}
@@ -585,6 +555,81 @@ const BookDetail: React.FC<BookDetailProps> = ({ book, onClose }) => {
               ))}
             </div>
           </div>
+
+        <div className={styles.progressSection}>
+          <div className={styles.progressHeader}>
+            <strong>Reading progress</strong>
+            <span>{progressPercent}% complete</span>
+          </div>
+          <div className={styles.progressTrack}>
+            <span className={styles.progressFill} style={{ width: `${progressPercent}%` }} />
+          </div>
+          <div className={styles.progressMeta}>
+            <span>{book.pageCount > 0 ? `${progressValue} / ${book.pageCount} complete` : `${progressValue} logged`}</span>
+            {book.lastProgressAt && <span>Updated {formatLocaleDate(book.lastProgressAt)}</span>}
+          </div>
+          <div className={styles.progressActions}>
+            <button type="button" className={styles.quickBtn} onClick={() => updateBookStatus(book.id, 'reading')}>
+              Start reading
+            </button>
+            <button type="button" className={styles.quickBtn} onClick={() => updateReadingProgress(book.id, progressValue + 25)}>
+              {book.pageCount > 0 ? '+25 pages' : 'Log progress'}
+            </button>
+            <button type="button" className={styles.quickBtn} onClick={() => updateBookStatus(book.id, 'read')}>
+              Finish book
+            </button>
+            <button type="button" className={styles.quickBtn} onClick={() => updateBookStatus(book.id, 'dnf')}>
+              Mark DNF
+            </button>
+            {book.needsReview && (
+              <button type="button" className={styles.quickBtn} onClick={() => markNeedsReview(book.id, false)}>
+                Resolve review
+              </button>
+            )}
+          </div>
+        </div>
+
+        {/* Shelf chips */}
+        <div className={styles.shelves}>
+          {bookShelves.map((shelf) => (
+            <span key={shelf.id} className={styles.shelfChip} style={{ borderInlineStartColor: shelf.color }}>
+              {shelf.name}
+              <button onClick={() => unassignShelf(book.id, shelf.id)} className={styles.chipRemove}
+                aria-label={`Remove from ${shelf.name}`}>
+                <X size={10} />
+              </button>
+            </span>
+          ))}
+          {availableShelves.length > 0 && (
+            <div ref={shelfAnchorRef}>
+              <button
+                type="button"
+                onClick={() => setShowShelfPicker(!showShelfPicker)}
+                className={styles.addShelfBtn}
+                aria-label="Add to shelf"
+                aria-expanded={showShelfPicker}
+              >
+                <Tag size={12} /> + Shelf
+              </button>
+              {showShelfPicker && availableShelves.length > 0 && (
+                <div className={styles.shelfPicker} role="listbox" aria-label="Choose shelf">
+                  {availableShelves.map((shelf) => (
+                    <button
+                      key={shelf.id}
+                      type="button"
+                      onClick={() => { assignShelf(book.id, shelf.id); setShowShelfPicker(false); }}
+                      className={styles.shelfOption}
+                      aria-label={`Add to ${shelf.name}`}
+                    >
+                      <span className={styles.shelfDot} style={{ background: shelf.color }} />
+                      {shelf.name}
+                    </button>
+                  ))}
+                </div>
+              )}
+            </div>
+          )}
+        </div>
 
         <div className={styles.progressSection}>
           <div className={styles.progressHeader}>
@@ -646,82 +691,6 @@ const BookDetail: React.FC<BookDetailProps> = ({ book, onClose }) => {
           )}
         </div>
 
-        <div className={styles.progressSection}>
-          <div className={styles.progressHeader}>
-            <strong>Reading progress</strong>
-            <span>{progressPercent}% complete</span>
-          </div>
-          <div className={styles.progressTrack}>
-            <span className={styles.progressFill} style={{ width: `${progressPercent}%` }} />
-          </div>
-          <div className={styles.progressMeta}>
-            <span>{book.pageCount > 0 ? `${progressValue} / ${book.pageCount} complete` : `${progressValue} logged`}</span>
-            {book.lastProgressAt && <span>Updated {formatLocaleDate(book.lastProgressAt)}</span>}
-          </div>
-          <div className={styles.progressActions}>
-            <button type="button" className={styles.quickBtn} onClick={() => updateBookStatus(book.id, 'reading')}>
-              Start reading
-            </button>
-            <button type="button" className={styles.quickBtn} onClick={() => updateReadingProgress(book.id, progressValue + 25)}>
-              {book.pageCount > 0 ? '+25 pages' : 'Log progress'}
-            </button>
-            <button type="button" className={styles.quickBtn} onClick={() => updateBookStatus(book.id, 'read')}>
-              Finish book
-            </button>
-            <button type="button" className={styles.quickBtn} onClick={() => updateBookStatus(book.id, 'dnf')}>
-              Mark DNF
-            </button>
-            {book.needsReview && (
-              <button type="button" className={styles.quickBtn} onClick={() => markNeedsReview(book.id, false)}>
-                Resolve review
-              </button>
-            )}
-          </div>
-        </div>
-
-        {/* Shelf chips */}
-        <div className={styles.shelves}>
-          {bookShelves.map((shelf) => (
-            <span key={shelf.id} className={styles.shelfChip} style={{ background: `${shelf.color}20`, color: shelf.color }}>
-              {shelf.name}
-              <button onClick={() => unassignShelf(book.id, shelf.id)} className={styles.chipRemove} style={{ color: shelf.color }}
-                aria-label={`Remove from ${shelf.name}`}>
-                <X size={10} />
-              </button>
-            </span>
-          ))}
-          {shelves.length > 0 && (
-            <div ref={shelfAnchorRef} style={{ position: 'relative' }}>
-              <button
-                type="button"
-                onClick={() => setShowShelfPicker(!showShelfPicker)}
-                className={styles.addShelfBtn}
-                aria-label="Add to shelf"
-                aria-expanded={showShelfPicker}
-              >
-                <Tag size={12} /> + Shelf
-              </button>
-              {showShelfPicker && availableShelves.length > 0 && (
-                <div className={styles.shelfPicker} role="listbox" aria-label="Choose shelf">
-                  {availableShelves.map((shelf) => (
-                    <button
-                      key={shelf.id}
-                      type="button"
-                      onClick={() => { assignShelf(book.id, shelf.id); setShowShelfPicker(false); }}
-                      className={styles.shelfOption}
-                      style={{ color: shelf.color }}
-                      aria-label={`Add to ${shelf.name}`}
-                    >
-                      <span className={styles.shelfDot} style={{ background: shelf.color }} />
-                      {shelf.name}
-                    </button>
-                  ))}
-                </div>
-              )}
-            </div>
-          )}
-        </div>
-
         {/* Reading sessions */}
         {showSessionSection && (
           <div className={styles.sessionsSection}>
@@ -755,14 +724,16 @@ const BookDetail: React.FC<BookDetailProps> = ({ book, onClose }) => {
               <div className={styles.logForm}>
                 <input
                   type="date"
+                  aria-label="Session date"
                   value={logDate}
                   onChange={(e) => setLogDate(e.target.value)}
                   className={styles.input}
                 />
                 <div className={styles.row}>
                   <div style={{ flex: 1 }}>
-                    <label className={styles.label}>Duration (min)</label>
+                    <label className={styles.label} htmlFor={`book-duration-${book.id}`}>Duration (min)</label>
                     <input
+                      id={`book-duration-${book.id}`}
                       type="number"
                       min={1}
                       value={logDuration}
@@ -771,8 +742,9 @@ const BookDetail: React.FC<BookDetailProps> = ({ book, onClose }) => {
                     />
                   </div>
                   <div style={{ flex: 1 }}>
-                    <label className={styles.label}>Pages read</label>
+                    <label className={styles.label} htmlFor={`book-session-pages-${book.id}`}>Pages read</label>
                     <input
+                      id={`book-session-pages-${book.id}`}
                       type="number"
                       min={0}
                       value={logPages}
@@ -807,8 +779,76 @@ const BookDetail: React.FC<BookDetailProps> = ({ book, onClose }) => {
           />
         </div>
 
+        {!editing && (
+          <div className={styles.bookTools}>
+            <CoverPhotoControls
+              coverImg={book.coverImg}
+              onCoverPhoto={persistCoverPhoto}
+              onClearOwnPhoto={clearOwnCoverPhoto}
+              onError={(message) => toast(message, 'error')}
+            />
+            <div className={styles.hideShare}>
+              <HideFromShareSwitch
+                title={liveBook.title}
+                hidden={liveBook.hideFromShare === true}
+                onChange={(hidden) => {
+                  void applyShareHideChange({ hidden, ownedBook: liveBook }).then((result) => {
+                    if (result.message) toast(result.message, result.revoked ? 'warning' : 'error');
+                  });
+                }}
+              />
+            </div>
+            <div className={styles.linkRow}>
+              {generateAmazonLink(book.isbn) && (
+                <a
+                  href={generateAmazonLink(book.isbn)}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className={styles.amazonLink}
+                >
+                  <ExternalLink size={12} /> View on Amazon
+                </a>
+              )}
+              <button
+                type="button"
+                onClick={async () => {
+                  const ok = await shareBook(book.isbn, book.title, book.author, () => toast('Link copied to clipboard', 'success'));
+                  if (!ok) toast('Could not share', 'error');
+                }}
+                className={styles.shareBtn}
+                aria-label={`Share ${book.title}`}
+              >
+                <Share2 size={12} /> Share
+              </button>
+            </div>
+            {!isBookPhotoOnly(book) && (
+              <div className={styles.sourceRow}>
+                {book.metadataSource && (
+                  <span
+                    className={styles.sourceBadge}
+                    title={`Metadata from ${METADATA_SOURCE_LABEL[book.metadataSource]}`}
+                    aria-label={`Metadata source: ${METADATA_SOURCE_LABEL[book.metadataSource]}`}
+                  >
+                    {METADATA_SOURCE_LABEL[book.metadataSource]}
+                  </span>
+                )}
+                <button
+                  type="button"
+                  onClick={handleRefreshMetadata}
+                  disabled={lookupLoading}
+                  className={styles.refreshBtn}
+                  aria-label="Refresh metadata from provider"
+                >
+                  <RefreshCw size={12} /> {lookupLoading ? 'Refreshing…' : 'Refresh metadata'}
+                </button>
+              </div>
+            )}
+          </div>
+        )}
+
         {/* Notes */}
         <textarea
+          aria-label="Book notes"
           placeholder="Add your notes or quotes..."
           value={book.notes}
           onChange={(e) => updateBookNotes(book.id, e.target.value)}
@@ -829,27 +869,6 @@ const BookDetail: React.FC<BookDetailProps> = ({ book, onClose }) => {
           className={styles.highlights}
         />
 
-        {/* Actions */}
-        <div className={styles.actions}>
-          {!editing && (
-            <button onClick={handleEdit} className={styles.editBtn}>
-              <Pencil size={14} /> Edit Details
-            </button>
-          )}
-          {!editing && !isBookPhotoOnly(book) && (
-            <button
-              onClick={handleRefreshMetadata}
-              className={styles.refreshBtn}
-              disabled={lookupLoading}
-              aria-label="Refresh metadata from APIs"
-            >
-              <RefreshCw size={14} /> Refresh
-            </button>
-          )}
-          <button onClick={handleRemove} className={styles.removeBtn}>
-            <Trash2 size={14} /> Remove
-          </button>
-        </div>
         </div>
       </div>
     </div>

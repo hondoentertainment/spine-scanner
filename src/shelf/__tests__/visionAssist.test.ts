@@ -98,12 +98,14 @@ describe('vision assist client helpers', () => {
     );
     expect(verified[0].hit?.title).toBe('Kindred');
     const merged = mergeVerifiedVisionIntoReview([item()], verified);
-    expect(merged[0]).toMatchObject({
+    expect(merged).toHaveLength(2);
+    expect(merged[0].title).toBe('Unknown Title');
+    expect(merged[1]).toMatchObject({
       title: 'Kindred',
-      isbn: '9780807083697',
+      isbn: '',
       metadataSource: 'open_library',
-      needsReview: false,
-      decision: 'accept',
+      needsReview: true,
+      decision: 'reject',
     });
   });
 
@@ -136,6 +138,8 @@ describe('vision assist client helpers', () => {
     expect(merged[0].title).toBe('Dune');
     expect(merged[0].isbn).toBe('9780441172719');
     expect(merged[1].title).toBe('Dune Messiah');
+    expect(merged[1].isbn).toBe('');
+    expect(merged[1].decision).toBe('reject');
   });
 
   it('allocates unique vision row ids across successive boosts', () => {

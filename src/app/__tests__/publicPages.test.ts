@@ -34,7 +34,7 @@ describe('public page routing helpers', () => {
     expect(getDocumentTitle('/calendar', null)).toMatch(/Calendar/);
     expect(getDocumentTitle('/data', null)).toMatch(/Data/);
     expect(getDocumentTitle('/profile', null)).toMatch(/Profile/);
-    expect(getDocumentTitle('/home', null)).toMatch(/Home/);
+    expect(getDocumentTitle('/home', null)).toMatch(/Reading/);
     expect(getDocumentTitle('/unknown', null)).toBe('SpineScanner');
     expect(getDocumentTitle('/privacy', 'privacy')).toMatch(/Privacy Policy/);
     expect(getBrandingSubtitle('/home', null)).toMatch(/reading feed/);
