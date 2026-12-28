@@ -1,7 +1,7 @@
 import { decodeSpineBarcode } from './decodeSpineBarcode.ts';
 import { cropSpineToDataUrl, loadImageElement, readImagePixels } from './imageCanvas.ts';
 import { scanShelfPhoto } from './scanShelf.ts';
-import { lookupShelfByIsbn, lookupShelfByTitleAuthor } from './shelfLookup.ts';
+import { lookupShelfByIsbn, lookupShelfByTitleAuthor, lookupShelfFromSpineText } from './shelfLookup.ts';
 import { parseSpineText } from './parseSpineText.ts';
 import type { SpineOrientation } from './liveSpineLook.ts';
 import { fetchShelfVisionBooks } from './shelfVision.ts';
@@ -86,7 +86,11 @@ export async function runBrowserShelfScan(
   const online = canLookupByDefault();
   const lookupByIsbn = hooks.lookupByIsbn ?? (online ? lookupShelfByIsbn : async () => null);
   const lookupByQuery = hooks.lookupByQuery ?? (
-    online ? (title: string, author: string) => lookupShelfByTitleAuthor(title, author) : async () => null
+    online
+      ? (title: string, author: string, raw?: string) => (
+        raw ? lookupShelfFromSpineText(raw, title, author) : lookupShelfByTitleAuthor(title, author)
+      )
+      : async () => null
   );
 
   const img = await loadImage(dataUrl);

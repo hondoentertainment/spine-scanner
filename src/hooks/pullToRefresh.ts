@@ -179,6 +179,7 @@ export async function runLibraryPullRefresh(input: {
   }
 
   if (result.ok) return { tone: 'success', message: 'Library synced' };
+  if (result.reason === 'pending') return { tone: 'info', message: 'Library refreshed. New changes are still pending.' };
   if (result.reason === 'busy') return { tone: 'info', message: 'Sync already in progress' };
   if (result.reason === 'failed') return { tone: 'error', message: SYNC_FAILED };
   if (result.reason === 'signed-out') return reloadLocalLibrary(input.reloadLocal);

@@ -13,6 +13,7 @@ import { useAnalyticsStore } from '../store/useAnalyticsStore';
 import { DEFAULT_PREFERENCES } from '../types';
 import type { BookEntry } from '../types';
 import { uiContracts } from '../testing/uiContracts';
+import { requestLibraryCloudRefresh } from '../hooks/libraryCloudRefresh';
 import { clearOfflineScanQueue } from '../offline/scanQueueService';
 import { resetScanShelfTagStore, useScanShelfTagStore } from '../store/useScanShelfTagStore';
 
@@ -20,6 +21,7 @@ const {
   lookupByIsbn,
   takeLookupMiss,
   mergeSync,
+  pullBooks,
   pushBooks,
   isSupabaseConfigured,
   onlineState,
@@ -27,6 +29,7 @@ const {
   lookupByIsbn: vi.fn(),
   takeLookupMiss: vi.fn(() => null as 'network' | 'not_found' | null),
   mergeSync: vi.fn(),
+  pullBooks: vi.fn(),
   pushBooks: vi.fn(),
   isSupabaseConfigured: vi.fn(() => false),
   onlineState: {
@@ -47,7 +50,9 @@ vi.mock('../hooks/useBookLookup.ts', () => ({
 
 vi.mock('../lib/syncBooks.ts', () => ({
   mergeSync: (...args: unknown[]) => mergeSync(...args),
+  pullBooks: (...args: unknown[]) => pullBooks(...args),
   pushBooks: (...args: unknown[]) => pushBooks(...args),
+  deleteScannedBook: vi.fn().mockResolvedValue(true),
 }));
 
 vi.mock('../lib/supabase.ts', () => ({
@@ -272,7 +277,7 @@ async function clickAndSettle(element: HTMLElement) {
 async function resetStores() {
   localStorage.clear();
   sessionStorage.clear();
-  useBookStore.setState({ books: [], shelves: [] });
+  useBookStore.setState({ books: [], shelves: [], ownerId: null, ownerUnassigned: false, librariesByAccount: {} });
   resetScanShelfTagStore();
   useAuthStore.setState({
     user: null,
@@ -292,18 +297,15 @@ async function resetStores() {
     loadFromCloud: vi.fn().mockResolvedValue(undefined),
     saveToCloud: vi.fn().mockResolvedValue(undefined),
   });
-  useSyncQueue.setState({
-    pendingChanges: 0,
-    lastSyncedAt: null,
-    lastSyncFailedAt: null,
-    flushing: false,
-  });
+  useSyncQueue.getState().reset();
   useAnalyticsStore.setState({ events: [] });
   await clearOfflineScanQueue();
   lookupByIsbn.mockReset();
   takeLookupMiss.mockReset();
   takeLookupMiss.mockReturnValue(null);
   mergeSync.mockReset();
+  pullBooks.mockReset();
+  pullBooks.mockResolvedValue(null);
   pushBooks.mockReset();
   isSupabaseConfigured.mockReturnValue(false);
   onlineState.online = true;
@@ -318,7 +320,7 @@ async function resetStores() {
     source: 'google_books',
   });
   mergeSync.mockResolvedValue(null);
-  pushBooks.mockResolvedValue(undefined);
+  pushBooks.mockResolvedValue(true);
   (globalThis as { __lookupLoading?: boolean }).__lookupLoading = false;
   (globalThis as { __lookupError?: string | null }).__lookupError = null;
 }
@@ -704,7 +706,7 @@ describe('App', () => {
     await waitFor(() => {
       expect(useBookStore.getState().books.map((book) => book.title)).toEqual(['Local only', 'From cloud']);
     });
-    expect(mergeSync).toHaveBeenCalledWith('user-1', expect.any(Array), expect.any(Array));
+    expect(mergeSync).toHaveBeenCalledWith('user-1', expect.any(Array), expect.any(Array), expect.any(Function));
   });
 
   it('pulls the account when first sign-in has no local books', async () => {
@@ -908,8 +910,84 @@ describe('App', () => {
     await screen.findByTestId('mock-scanner');
     fireEvent.click(screen.getByRole('button', { name: 'scan-valid' }));
     await waitFor(() => {
-      expect(pushBooks).toHaveBeenCalled();
+      expect(pushBooks).toHaveBeenCalledWith('user-1', [expect.objectContaining({ title: 'The Great Gatsby' })]);
     });
+  });
+
+  it('drops deleted IDs and uploads current rows from a delayed scan batch', async () => {
+    useAuthStore.setState({ user: fakeUser as never });
+    mergeSync.mockResolvedValue({ books: [], shelves: [] });
+    let finishUpload!: (value: boolean) => void;
+    pushBooks.mockReturnValueOnce(new Promise<boolean>((resolve) => { finishUpload = resolve; }));
+    renderApp('/scan');
+    await screen.findByTestId('mock-scanner');
+    await waitFor(() => expect(useSyncQueue.getState().flushing).toBe(false));
+
+    fireEvent.click(screen.getByRole('button', { name: 'capture-photo' }));
+    await waitFor(() => expect(pushBooks).toHaveBeenCalledTimes(1));
+    fireEvent.click(screen.getByRole('button', { name: 'import-shelf' }));
+    const deleted = useBookStore.getState().books.find((book) => book.title === 'Shelf Title')!;
+    const edited = useBookStore.getState().books.find((book) => book.title === 'Second Shelf')!;
+    act(() => {
+      useBookStore.getState().removeBook(deleted.id);
+      useBookStore.getState().updateBookNotes(edited.id, 'Latest scan notes');
+    });
+
+    // A full merge must wait for earlier targeted writes to finish; its
+    // snapshot must exclude the removed copy and include the latest edit.
+    mergeSync.mockImplementation(async (_userId, books, shelves) => ({ books, shelves }));
+    let refresh!: ReturnType<typeof requestLibraryCloudRefresh>;
+    act(() => { refresh = requestLibraryCloudRefresh(); });
+    const mergesBeforeUploadFinished = mergeSync.mock.calls.length;
+    await act(async () => {
+      finishUpload(true);
+      expect(await refresh).toEqual({ ok: true });
+    });
+    await waitFor(() => expect(pushBooks).toHaveBeenCalledTimes(2));
+    expect(pushBooks.mock.calls[1]).toEqual(['user-1', [
+      expect.objectContaining({ id: edited.id, notes: 'Latest scan notes' }),
+    ]]);
+    expect(mergesBeforeUploadFinished).toBe(1);
+    expect(mergeSync.mock.calls[1][1]).toEqual(expect.arrayContaining([
+      expect.objectContaining({ id: edited.id, notes: 'Latest scan notes' }),
+    ]));
+    expect(mergeSync.mock.calls[1][1]).not.toEqual(expect.arrayContaining([
+      expect.objectContaining({ id: deleted.id }),
+    ]));
+    expect(useBookStore.getState().books.some((book) => book.id === deleted.id)).toBe(false);
+  });
+
+  it('waits for a merge to apply before uploading a scan added during it', async () => {
+    useAuthStore.setState({ user: fakeUser as never });
+    mergeSync.mockResolvedValueOnce({ books: [], shelves: [] });
+    renderApp('/scan');
+    await screen.findByTestId('mock-scanner');
+    await waitFor(() => expect(useSyncQueue.getState().flushing).toBe(false));
+
+    let finishMerge!: (value: unknown) => void;
+    mergeSync.mockReturnValueOnce(new Promise((resolve) => { finishMerge = resolve; }));
+    let refresh!: ReturnType<typeof requestLibraryCloudRefresh>;
+    act(() => { refresh = requestLibraryCloudRefresh(); });
+    fireEvent.click(screen.getByRole('button', { name: 'import-shelf' }));
+    const deleted = useBookStore.getState().books.find((book) => book.title === 'Shelf Title')!;
+    const edited = useBookStore.getState().books.find((book) => book.title === 'Second Shelf')!;
+    act(() => {
+      useBookStore.getState().removeBook(deleted.id);
+      useBookStore.getState().updateBookNotes(edited.id, 'Edited during merge');
+      // A successful merge can already have acknowledged the deletion.
+      useSyncQueue.getState().clearConfirmedDeletes('user-1', [deleted.id], []);
+    });
+    expect(pushBooks).not.toHaveBeenCalled();
+    await act(async () => {
+      finishMerge({ books: [], shelves: [] });
+      expect(await refresh).toEqual({ ok: false, reason: 'pending' });
+    });
+    await waitFor(() => expect(pushBooks).toHaveBeenCalledTimes(1));
+    expect(pushBooks).toHaveBeenCalledWith('user-1', [
+      expect.objectContaining({ id: edited.id, notes: 'Edited during merge' }),
+    ]);
+    expect(useBookStore.getState().books.some((book) => book.id === deleted.id)).toBe(false);
+    expect(useSyncQueue.getState().pendingChanges).toBeGreaterThan(0);
   });
 
   it('warns when pushBooks fails after a normal add', async () => {
@@ -998,6 +1076,136 @@ describe('App', () => {
     expect(useBookStore.getState().books[0]?.title).toBe('Local only');
   });
 
+  it('retains cloud-only books and reports incomplete when a shelf write fails after a merge', async () => {
+    useBookStore.setState({ books: [makeBook({ id: 'local', title: 'Local book' })], shelves: [] });
+    useAuthStore.setState({ user: fakeUser as never, pendingCloudLink: true });
+    useSyncQueue.setState({ pendingChanges: 1 });
+    mergeSync.mockResolvedValue({ books: [makeBook({ id: 'local' }), makeBook({ id: 'cloud', title: 'Cloud copy' })], shelves: [], incomplete: true });
+    renderApp('/home');
+    fireEvent.click(await screen.findByRole('button', { name: /merge and sync/i }));
+    expect(await screen.findByText(/some account updates may have succeeded/i)).toBeInTheDocument();
+    expect(useBookStore.getState().books.map((book) => book.id).sort()).toEqual(['cloud', 'local']);
+    expect(useSyncQueue.getState().lastSyncFailedAt).not.toBeNull();
+    expect(useSyncQueue.getState().pendingChanges).toBeGreaterThan(0);
+    expect(useSyncQueue.getState().lastSyncedAt).toBeNull();
+  });
+
+  it('does not report a concurrent edit as an incomplete cloud merge', async () => {
+    useBookStore.setState({ books: [makeBook({ id: 'local', title: 'Local only' })], shelves: [] });
+    useAuthStore.setState({ user: fakeUser as never, pendingCloudLink: true });
+    let finish!: (value: unknown) => void;
+    mergeSync.mockReturnValueOnce(new Promise((resolve) => { finish = resolve; }));
+    renderApp('/home');
+    fireEvent.click(await screen.findByRole('button', { name: /merge and sync/i }));
+    act(() => useBookStore.getState().updateBookNotes('local', 'edited during merge'));
+    await act(async () => {
+      finish({
+        books: [
+          makeBook({ id: 'local', title: 'Local only' }),
+          makeBook({ id: 'cloud', title: 'Cloud copy', isbn: '9780441172719' }),
+        ],
+        shelves: [],
+      });
+    });
+    await waitFor(() => {
+      expect(screen.queryByRole('dialog', { name: /add this device/i })).not.toBeInTheDocument();
+    });
+    expect(screen.queryByText(/some account updates may have succeeded/i)).not.toBeInTheDocument();
+    expect(useBookStore.getState().books.find((book) => book.id === 'local')?.notes).toBe('edited during merge');
+    expect(useBookStore.getState().books.map((book) => book.id).sort()).toEqual(['cloud', 'local']);
+  });
+
+  it('imports connector books on focus only once, without pushing or marking pending changes synced', async () => {
+    const local = makeBook({ id: 'local', notes: 'Local notes' });
+    const imported = makeBook({ id: `chatgpt-${'a'.repeat(64)}`, title: 'Photo Import', isbn: '9780441172719', hideFromShare: true });
+    useAuthStore.setState({ user: fakeUser as never });
+    useBookStore.setState({ books: [local], ownerId: 'user-1' });
+    localStorage.setItem('spine-scanner.cloud-link', JSON.stringify({ 'user-1': 'merged' }));
+    mergeSync.mockResolvedValue({ books: [local], shelves: [] });
+    renderApp('/home');
+    await waitFor(() => expect(useSyncQueue.getState().flushing).toBe(false));
+    await act(async () => { useBookStore.getState().updateBookNotes('local', 'Edited locally'); });
+    await waitFor(() => expect(useSyncQueue.getState().pendingChanges).toBeGreaterThan(0));
+    const pending = useSyncQueue.getState().pendingChanges;
+    const lastSynced = useSyncQueue.getState().lastSyncedAt;
+    pullBooks.mockResolvedValue([imported, imported, makeBook({ id: 'local', notes: 'Stale remote' }), makeBook({ id: 'unrelated' })]);
+    await act(async () => { window.dispatchEvent(new Event('focus')); });
+    await waitFor(() => expect(useBookStore.getState().books.map((book) => book.id)).toEqual([imported.id, 'local']));
+    expect(useBookStore.getState().books.find((book) => book.id === 'local')?.notes).toBe('Edited locally');
+    expect(useBookStore.getState().books[0].hideFromShare).toBe(true);
+    await act(async () => { window.dispatchEvent(new Event('focus')); });
+    expect(useBookStore.getState().books).toHaveLength(2);
+    expect(useSyncQueue.getState().pendingChanges).toBe(pending);
+    expect(useSyncQueue.getState().lastSyncedAt).toBe(lastSynced);
+    expect(pushBooks).not.toHaveBeenCalled();
+  });
+
+  it('never resurrects a connector import deleted while a foreground pull is outstanding', async () => {
+    const removed = makeBook({ id: `chatgpt-${'b'.repeat(64)}`, hideFromShare: true });
+    useAuthStore.setState({ user: fakeUser as never });
+    useBookStore.setState({ books: [removed], ownerId: 'user-1' });
+    localStorage.setItem('spine-scanner.cloud-link', JSON.stringify({ 'user-1': 'merged' }));
+    mergeSync.mockResolvedValue({ books: [removed], shelves: [] });
+    renderApp('/home');
+    await waitFor(() => expect(useSyncQueue.getState().flushing).toBe(false));
+    let finish!: (value: BookEntry[]) => void;
+    pullBooks.mockReturnValueOnce(new Promise((resolve) => { finish = resolve; }));
+    act(() => window.dispatchEvent(new Event('focus')));
+    await waitFor(() => expect(pullBooks).toHaveBeenCalled());
+    act(() => useBookStore.getState().removeBook(removed.id));
+    await act(async () => { finish([removed]); });
+    expect(useBookStore.getState().books).toEqual([]);
+    expect(useSyncQueue.getState().pendingBookDeletes).toContain(removed.id);
+    pullBooks.mockResolvedValue([removed]);
+    await act(async () => { window.dispatchEvent(new Event('focus')); });
+    expect(useBookStore.getState().books).toEqual([]);
+  });
+
+  it('ignores a connector pull completed after switching accounts', async () => {
+    const imported = makeBook({ id: `chatgpt-${'c'.repeat(64)}`, hideFromShare: true });
+    useAuthStore.setState({ user: fakeUser as never });
+    useBookStore.setState({ books: [], ownerId: 'user-1' });
+    localStorage.setItem('spine-scanner.cloud-link', JSON.stringify({ 'user-1': 'merged' }));
+    mergeSync.mockResolvedValue({ books: [], shelves: [] });
+    renderApp('/home');
+    await waitFor(() => expect(useSyncQueue.getState().flushing).toBe(false));
+    let finish!: (value: BookEntry[]) => void;
+    pullBooks.mockReturnValueOnce(new Promise((resolve) => { finish = resolve; }));
+    act(() => window.dispatchEvent(new Event('focus')));
+    await waitFor(() => expect(pullBooks).toHaveBeenCalled());
+    act(() => useAuthStore.setState({ user: { ...fakeUser, id: 'user-2' } as never }));
+    await waitFor(() => expect(useBookStore.getState().ownerId).toBe('user-2'));
+    await act(async () => { finish([imported]); });
+    expect(useBookStore.getState().books).toEqual([]);
+    expect(useBookStore.getState().librariesByAccount['user-1']?.books ?? []).toEqual([]);
+  });
+
+  it('does not upload a scan before the reader accepts linking this device', async () => {
+    localStorage.setItem('spine-scanner.cloud-link', JSON.stringify({ 'user-1': 'later' }));
+    useAuthStore.setState({ user: fakeUser as never });
+    renderApp('/scan');
+    await screen.findByTestId('mock-scanner');
+    fireEvent.click(screen.getByRole('button', { name: 'capture-photo' }));
+    await waitFor(() => expect(useBookStore.getState().books).toHaveLength(1));
+    expect(pushBooks).not.toHaveBeenCalled();
+  });
+
+  it('parks the previous account and ignores a late sync response after switching accounts', async () => {
+    const first = makeBook({ id: 'a', title: 'Account A' });
+    useAuthStore.setState({ user: fakeUser as never });
+    useBookStore.setState({ books: [first], ownerId: 'user-1' });
+    let finish!: (value: unknown) => void;
+    mergeSync.mockReturnValueOnce(new Promise((resolve) => { finish = resolve; })).mockResolvedValueOnce({ books: [makeBook({ id: 'b', title: 'Account B' })], shelves: [] });
+    renderApp('/home');
+    await waitFor(() => expect(mergeSync).toHaveBeenCalledTimes(1));
+    act(() => useAuthStore.setState({ user: { ...fakeUser, id: 'user-2' } as never }));
+    await waitFor(() => expect(useBookStore.getState().books.map((book) => book.id)).toEqual(['b']));
+    await act(async () => { finish({ books: [makeBook({ id: 'late-a' })], shelves: [] }); });
+    expect(useBookStore.getState().books.map((book) => book.id)).toEqual(['b']);
+    expect(useBookStore.getState().librariesByAccount['user-1']?.books.map((book) => book.id)).toEqual(['a']);
+    expect(mergeSync.mock.calls[1][1]).toEqual([]);
+  });
+
   it('toasts when a manual sync flush fails', async () => {
     isSupabaseConfigured.mockReturnValue(true);
     useAuthStore.setState({ user: fakeUser as never });
@@ -1017,10 +1225,43 @@ describe('App', () => {
     });
     useAuthStore.setState({ user: fakeUser as never });
     useSyncQueue.setState({ pendingChanges: 1, flushing: false });
-    mergeSync.mockResolvedValue({ books: [makeBook({ title: 'From cloud' })], shelves: [] });
+    mergeSync.mockResolvedValueOnce(null).mockResolvedValue({ books: [makeBook({ title: 'From cloud' })], shelves: [] });
     renderApp('/home');
     expect(await screen.findByText('Back online – changes synced')).toBeInTheDocument();
     expect(onlineState.clearReconnected).toHaveBeenCalled();
+  });
+
+  it('does not report reconnect success while a concurrent edit remains pending', async () => {
+    onlineState.justReconnected = true;
+    onlineState.clearReconnected.mockImplementation(() => {
+      onlineState.justReconnected = false;
+    });
+    const original = makeBook({ id: 'reconnect-book', notes: '' });
+    useBookStore.setState({ books: [original], ownerId: 'user-1' });
+    useAuthStore.setState({ user: fakeUser as never });
+    useSyncQueue.setState({ pendingChanges: 1 });
+    let finish!: (value: unknown) => void;
+    mergeSync.mockResolvedValueOnce(null).mockReturnValueOnce(new Promise((resolve) => { finish = resolve; }));
+    renderApp('/home');
+    await waitFor(() => expect(mergeSync).toHaveBeenCalledTimes(2));
+    const failureBefore = useSyncQueue.getState().lastSyncFailedAt;
+    act(() => useBookStore.getState().updateBookNotes(original.id, 'Edited on reconnect'));
+    await act(async () => { finish({ books: [original], shelves: [] }); });
+    await waitFor(() => expect(useSyncQueue.getState().flushing).toBe(false));
+
+    expect(screen.queryByText('Back online – changes synced')).not.toBeInTheDocument();
+    expect(screen.queryByText(/Sync incomplete/)).not.toBeInTheDocument();
+    expect(useBookStore.getState().books[0].notes).toBe('Edited on reconnect');
+    expect(useSyncQueue.getState().pendingChanges).toBeGreaterThan(0);
+    expect(useSyncQueue.getState().lastSyncFailedAt).toBe(failureBefore);
+    expect(useSyncQueue.getState().lastSyncedAt).toBeNull();
+
+    mergeSync.mockImplementation(async (_userId, books, shelves) => ({ books, shelves }));
+    await act(async () => {
+      expect(await requestLibraryCloudRefresh()).toEqual({ ok: true });
+    });
+    expect(useSyncQueue.getState().pendingChanges).toBe(0);
+    expect(useSyncQueue.getState().lastSyncedAt).not.toBeNull();
   });
 
   it('does not flush a reconnect while the reader chose to link later', async () => {
