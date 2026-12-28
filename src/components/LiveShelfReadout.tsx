@@ -12,11 +12,12 @@ interface ReadoutProps {
   paused: boolean;
   hint: string;
   onClear: () => void;
+  onPickMatch?: (track: LiveSpineTrack) => void;
 }
 
 /** Use the same frame-local numbers as the camera. Never pair a pending
  * spine's number with another spine's most recent successful read. */
-export default function LiveShelfReadout({ spines, activeId, latest, selection, paused, hint, onClear }: ReadoutProps) {
+export default function LiveShelfReadout({ spines, activeId, latest, selection, paused, hint, onClear, onPickMatch }: ReadoutProps) {
   const selected = spines.find(track => track.trackId === selection?.id)
     ?? (selection?.retained?.trackId === selection?.id ? selection?.retained : undefined);
   const last = spines.find(track => track.trackId === latest?.trackId);
@@ -40,6 +41,9 @@ export default function LiveShelfReadout({ spines, activeId, latest, selection, 
         <strong>{title || issue || (selected ? track === active ? 'Reading…' : 'Waiting for a read' : hint)}</strong>
         {detail && <span className={s.readoutDetail}>{detail}</span>}
       </div>
+      {selected && onPickMatch && track && (
+        <button className={s.pickMatch} type="button" onClick={() => onPickMatch(track)}>Pick match</button>
+      )}
       {selected && <button className={s.clearSelection} type="button" onClick={onClear} aria-label="Close spine inspection"><X size={19} /></button>}
     </div>
   );
