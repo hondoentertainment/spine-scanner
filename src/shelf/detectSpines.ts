@@ -370,11 +370,10 @@ const findSpinesInBand = (image: RgbaImage, band: Band, rails: ReadonlySet<numbe
     }
   }
   return mergeSandwichedLettering(
-    mergeGappedLettering(spines, colors, maxSpine, image, background),
+    mergeGappedLettering(spines, colors, maxSpine, image),
     colors,
     maxSpine,
     image,
-    background,
   );
 };
 
@@ -404,40 +403,32 @@ const sameSlice = (a: UnscaledSpine, b: UnscaledSpine): boolean => (
   a.y === b.y && a.height === b.height
 );
 
-const widestInSlice = (spines: UnscaledSpine[], slice: UnscaledSpine): number => (
-  spines.reduce((widest, spine) => (
-    sameSlice(spine, slice) ? Math.max(widest, spine.width) : widest
-  ), 0)
-);
-
-/** Half-spines are clearly narrower than a neighboring complete book. */
-const fragmentLike = (spine: UnscaledSpine, spines: UnscaledSpine[]): boolean => {
-  const widest = widestInSlice(spines, spine);
-  return widest > 0 && spine.width < widest * 0.72;
-};
-
-/** Shelf space between books stays background for most of the row height.
- * Partial title ink leaves cloth above and below the letters. */
-const gapLooksLikeShelf = (
+/** Title ink that does not cover the whole spine leaves cloth above and below.
+ * A shelf gap, a thin neighboring book, or a scaled separator does not. */
+const bandLooksLikeLettering = (
   image: RgbaImage,
   spine: UnscaledSpine,
   x: number,
   width: number,
-  background: RGB | null,
+  left: RGB | null,
+  right: RGB | null,
 ): boolean => {
-  if (!background || width <= 0) return false;
-  let hits = 0;
+  if (!left || !right || width <= 0) return false;
+  let cloth = 0;
   let samples = 0;
   const step = Math.max(1, Math.floor(spine.height / 24));
   const x0 = Math.max(0, x);
   const x1 = Math.min(image.width, x + width);
   for (let y = spine.y; y < spine.y + spine.height; y += step) {
     for (let gx = x0; gx < x1; gx++) {
+      const pixel = pixelColor(image, gx, y);
       samples++;
-      if (colorDistance(pixelColor(image, gx, y), background) < BACKGROUND_DISTANCE) hits++;
+      if (colorDistance(pixel, left) < SAME_COLOR_DISTANCE + 10 || colorDistance(pixel, right) < SAME_COLOR_DISTANCE + 10) {
+        cloth++;
+      }
     }
   }
-  return samples > 0 && hits / samples >= 0.9;
+  return samples > 0 && cloth / samples >= 0.18;
 };
 
 /** Rejoin same-colored halves when title ink left a contrasting gap between them.
@@ -447,7 +438,6 @@ const mergeGappedLettering = (
   colors: RGB[],
   maxSpine: number,
   image: RgbaImage,
-  background: RGB | null,
 ): UnscaledSpine[] => {
   if (spines.length < 2) return spines;
   const sorted = spines.slice().sort((a, b) => a.x - b.x || a.y - b.y);
@@ -463,15 +453,21 @@ const mergeGappedLettering = (
     const close = gap > 0 && gap <= Math.max(8, Math.round(Math.min(prev.width, spine.width) * 0.7));
     const gapSpine = { x: prev.x + prev.width, y: prev.y, width: gap, height: prev.height, confidence: prev.confidence };
     const gapContrasts = gap > 0 && !similarSpineColor(gapSpine, prev, colors) && !similarSpineColor(gapSpine, spine, colors);
-    const halvesOfOneBook = fragmentLike(prev, spines) && fragmentLike(spine, spines);
-    const letteringGap = !gapLooksLikeShelf(image, prev, prev.x + prev.width, gap, background);
+    const letteringGap = bandLooksLikeLettering(
+      image,
+      prev,
+      prev.x + prev.width,
+      gap,
+      spineColor(prev, colors),
+      spineColor(spine, colors),
+    );
     if (
       sameSlice(prev, spine)
       && similarSpineColor(prev, spine, colors)
       && close
       && gapContrasts
       && combined <= maxSpine
-      && (halvesOfOneBook || letteringGap)
+      && letteringGap
     ) {
       prev.width = combined;
       prev.confidence = Math.max(prev.confidence, spine.confidence);
@@ -488,7 +484,6 @@ const mergeSandwichedLettering = (
   colors: RGB[],
   maxSpine: number,
   image: RgbaImage,
-  background: RGB | null,
 ): UnscaledSpine[] => {
   if (spines.length < 3) return spines;
   const merged: UnscaledSpine[] = [];
@@ -504,16 +499,21 @@ const mergeSandwichedLettering = (
       const stripeNarrow = stripe.width <= Math.min(left.width, right.width) * 0.65;
       const stripeContrasts = !similarSpineColor(stripe, left, colors)
         && !similarSpineColor(stripe, right, colors);
-      const halvesOfOneBook = fragmentLike(left, spines) && fragmentLike(right, spines);
-      const letteringStripe = !gapLooksLikeShelf(image, stripe, stripe.x, stripe.width, background);
-      const stripeIsBook = stripe.width >= Math.min(left.width, right.width) * 0.5;
+      const letteringStripe = bandLooksLikeLettering(
+        image,
+        stripe,
+        stripe.x,
+        stripe.width,
+        spineColor(left, colors),
+        spineColor(right, colors),
+      );
       if (
         touching
         && stripeNarrow
         && stripeContrasts
         && combined <= maxSpine
         && similarSpineColor(left, right, colors)
-        && (halvesOfOneBook || (letteringStripe && !stripeIsBook))
+        && letteringStripe
       ) {
         merged.push({
           ...left,
