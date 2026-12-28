@@ -100,16 +100,18 @@ Use this when you want to capture a row of books in one photo instead of scannin
 
 Detection runs on the device (color changes between spines, then the existing Tesseract and ZXing pipelines). Metadata lookup needs a network connection. If you are offline, the review list still shows the on-device title and author text.
 
-An optional vision service can fill in spines the on-device pass misses (similar colors, white spines, heavy perspective). It is off unless both variables are set at build time:
+Vision Assist is off by default. On Scan, turn on **Vision Assist** only if you want a captured shelf frame sent to the server. When on-device OCR struggles, **Boost with AI Vision** POSTs that JPEG or WebP frame to `/api/shelf-vision`. Each returned title is checked against the catalog before it is added. If the server has no vision key, the scanner shows a notice and keeps the on-device result.
+
+The server reads provider keys from environment variables (`AI_GATEWAY_API_KEY`, `OPENAI_API_KEY`, `GEMINI_API_KEY`, or `SHELF_VISION_API_KEY`). Those keys never go to the browser. Guests get a small per-IP quota; a signed-in session gets a higher per-user quota.
+
+An optional external vision service can still fill in spines the on-device pass misses. It is off unless both variables are set at build time:
 
 ```
 VITE_SHELF_VISION_API=true
 VITE_SHELF_VISION_ENDPOINT=https://your-vision-endpoint.example/shelf
 ```
 
-The app POSTs `{ "image": "<data-url>" }` and expects `{ "books": [{ "title": "", "author": "", "isbn": "" }] }`. If the flag is unset or the request fails, the free on-device result is used. Single-book barcode and OCR scanning never calls this endpoint.
-
-A Gemini or Firebase vision model is a good fit for that endpoint later. The app does not bundle a paid vision API.
+The app POSTs `{ "image": "<data-url>" }` and expects `{ "books": [{ "title": "", "author": "", "isbn": "", "confidence": 0.0 }] }`. If the flag is unset or the request fails, the free on-device result is used. Single-book barcode and OCR scanning never calls this endpoint.
 
 ### Shelf recommendations
 

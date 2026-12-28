@@ -7,6 +7,17 @@
 - **Rows, tilt, and stacked books.** Live Look keeps a single inset spine at full height, finds a horizontal stack, and deskews a leaning row before splitting spines.
 - **Spine text and catalog checks.** The parser keeps a longer title from being treated as the author, and catalog matching accepts an exact author that includes initials plus ordinary OCR typos when the author is verified.
 
+### AI Vision Shelf Assist
+
+- **Opt-in Vision Assist.** Scan has a Vision Assist toggle that stays off by default, so on-device scanning remains fast, private, and free. Turning it on explains that a captured shelf frame is sent to the server for AI reading.
+- **Boost a difficult shelf.** When on-device OCR struggles in Live Look or Shelf Photo Review, Boost with AI Vision reads the frame, checks each result against the catalog, and leaves unlocated or unconfirmed titles unchecked in review.
+- **Works without a vision key.** If `/api/shelf-vision` is not configured, the scanner shows a clear notice and keeps the on-device result. API keys stay on the server.
+
+### Batch shelf tagging and shelf locator
+
+- **Tag a shelf while scanning.** Scan has a sticky Tag shelf control for room, bookcase, and shelf. Existing locations from the library appear as quick-picks, and a new place can be typed in. Live look adds and a shelf-photo review batch pick up that tag automatically. After a batch lands, one tap applies or changes the tag on every just-scanned book.
+- **Locate on shelf.** Library search results and book details show Locate on shelf for a placed copy. It opens the visual bookshelf and physical shelf map, filters to that room, bookcase, and shelf, and briefly highlights the book's spine.
+
 ### Friends' shared shelves
 
 - **Follow a public share link.** On `/s/:slug`, Follow shelf saves a friend's public list on this device, with a name you choose. Friends, also reached from Reading, Library, and Profile, lists those shelves. Refresh pulls the latest public share payload, so books hidden from sharing stay off the cached list.
