@@ -1,0 +1,24 @@
+{
+  "id": "trap-dune-companion",
+  "bucket": "adversarial",
+  "image": "images/trap-dune-companion.png",
+  "width": 520,
+  "height": 500,
+  "spines": [
+    {
+      "id": "trap-dune-companion-spine-1",
+      "box": {
+        "x": 16,
+        "y": 22,
+        "width": 118,
+        "height": 452
+      },
+      "title": "Dune",
+      "author": "Frank Herbert",
+      "isbn": "9780441172719",
+      "spineText": "FRANK HERBERT DUNE\nFRANK HERBERT",
+      "legible": true,
+      "trap": "companion"
+    }
+  ]
+}

@@ -1,0 +1,24 @@
+{
+  "id": "trap-brave-new-world",
+  "bucket": "adversarial",
+  "image": "images/trap-brave-new-world.png",
+  "width": 420,
+  "height": 500,
+  "spines": [
+    {
+      "id": "trap-brave-new-world-spine-1",
+      "box": {
+        "x": 16,
+        "y": 22,
+        "width": 118,
+        "height": 452
+      },
+      "title": "Brave New World",
+      "author": "Aldous Huxley",
+      "isbn": "9780060850524",
+      "spineText": "BRAVE NEW WORLD\nALDOUS HUXLEY",
+      "legible": true,
+      "trap": "ambiguous"
+    }
+  ]
+}
