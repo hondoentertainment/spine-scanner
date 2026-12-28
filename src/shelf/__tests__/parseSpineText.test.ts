@@ -16,11 +16,87 @@ describe('parseSpineText', () => {
     expect(parsed.author).toBe('Frank Herbert');
   });
 
+  it('keeps a two-word title when the author line is a longer personal name', () => {
+    const parsed = parseSpineText("Orson Scott Card\nEnder's Game");
+    expect(parsed.title).toBe("Ender's Game");
+    expect(parsed.author).toBe('Orson Scott Card');
+  });
+
+  it('does not treat a longer title-shaped line as the author', () => {
+    const parsed = parseSpineText('. George Orwell\nNineteen Eighty-Four');
+    expect(parsed.title).toBe('Nineteen Eighty-Four');
+    expect(parsed.author).toBe('George Orwell');
+  });
+
   it('does not invent an author from a single title line', () => {
     const parsed = parseSpineText('The Dispossessed');
     expect(parsed.title).toBe('The Dispossessed');
     expect(parsed.author).toBe('Unknown Author');
     expect(parsed.isbn).toBeNull();
+    expect(parseSpineText('Brave New World')).toMatchObject({ title: 'Brave New World', author: 'Unknown Author' });
+    expect(parseSpineText('One Hundred Years of Solitude')).toMatchObject({
+      title: 'One Hundred Years of Solitude',
+      author: 'Unknown Author',
+    });
+  });
+
+  it('does not let a longer name-shaped title replace a shorter author', () => {
+    expect(parseSpineText('John Smith\nMary Jane Watson')).toMatchObject({
+      title: 'Mary Jane Watson',
+      author: 'John Smith',
+    });
+  });
+
+  it('keeps the author when the other line is a shorter title or has a stray digit', () => {
+    expect(parseSpineText('Ursula K. Le Guin\nleft hand')).toMatchObject({
+      title: 'left hand',
+      author: 'Ursula K. Le Guin',
+    });
+    expect(parseSpineText('Toni Morrison\nBeloved 1')).toMatchObject({
+      title: 'Beloved 1',
+      author: 'Toni Morrison',
+    });
+  });
+
+  it('keeps an author whose OCR read replaced an interior letter with a digit', () => {
+    expect(parseSpineText('Ursula K. Le Gu1n\nThe Left Hand of Darkness')).toMatchObject({
+      title: 'The Left Hand of Darkness',
+      author: 'Ursula K. Le Gu1n',
+    });
+    expect(parseSpineText('John Sm1th\nMary Jane Watson')).toMatchObject({
+      title: 'Mary Jane Watson',
+      author: 'John Sm1th',
+    });
+    expect(parseSpineText('Mary Jane Watson\nSimone de Beauvoir 1')).toMatchObject({
+      title: 'Mary Jane Watson',
+      author: 'Simone de Beauvoir',
+    });
+    expect(parseSpineText('Jane Austen\nPride Prejudice 1')).toMatchObject({
+      title: 'Pride Prejudice 1',
+      author: 'Jane Austen',
+    });
+  });
+
+  it('keeps a longer author beside a numeric or digit-suffixed title', () => {
+    expect(parseSpineText('Gabriel Garcia Marquez\nLove in the Time 1')).toMatchObject({
+      title: 'Love in the Time 1',
+      author: 'Gabriel Garcia Marquez',
+    });
+    expect(parseSpineText('Jane Austen\nPride Prejudice1')).toMatchObject({
+      title: 'Pride Prejudice1',
+      author: 'Jane Austen',
+    });
+  });
+
+  it('keeps the author when the title contains digits', () => {
+    expect(parseSpineText('Ray Bradbury\nFahrenheit 451')).toMatchObject({
+      title: 'Fahrenheit 451',
+      author: 'Ray Bradbury',
+    });
+    expect(parseSpineText('Haruki Murakami\n1Q84')).toMatchObject({
+      title: '1Q84',
+      author: 'Haruki Murakami',
+    });
   });
   it('rejects product EANs and checksum-invalid literal ISBNs', () => {
     expect(parseSpineText('Plain book\n4006381333931').isbn).toBeNull();
