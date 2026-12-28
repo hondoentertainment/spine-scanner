@@ -40,6 +40,24 @@ describe('parseSpineText', () => {
     });
   });
 
+  it('does not let a longer name-shaped title replace a shorter author', () => {
+    expect(parseSpineText('John Smith\nMary Jane Watson')).toMatchObject({
+      title: 'Mary Jane Watson',
+      author: 'John Smith',
+    });
+  });
+
+  it('keeps the author when the other line is a shorter title or has a stray digit', () => {
+    expect(parseSpineText('Ursula K. Le Guin\nleft hand')).toMatchObject({
+      title: 'left hand',
+      author: 'Ursula K. Le Guin',
+    });
+    expect(parseSpineText('Toni Morrison\nBeloved 1')).toMatchObject({
+      title: 'Beloved 1',
+      author: 'Toni Morrison',
+    });
+  });
+
   it('keeps the author when the title contains digits', () => {
     expect(parseSpineText('Ray Bradbury\nFahrenheit 451')).toMatchObject({
       title: 'Fahrenheit 451',

@@ -13,20 +13,12 @@ const TITLE_WORD = /^(the|a|an|and|of|to|in|on|for|from|with)$/i;
 
 const looksLikeAuthor = (line: string): boolean => {
   if (/^(the|a|an)\b/i.test(line)) return false;
-  if (/\d/.test(line)) return false;
   const words = line.split(/\s+/);
   if (words.length < 2 || words.length > 4) return false;
   if (words.some((word) => TITLE_WORD.test(word))) return false;
-  return words.every((word) => /^[A-Z][a-zA-Z.'’-]*$/.test(word) || /^[A-Z]\.$/.test(word) || /^[A-Z]\.[A-Z]\.?$/.test(word));
-};
-
-const personNameScore = (line: string): number => {
-  if (!looksLikeAuthor(line)) return 0;
-  const words = line.split(/\s+/);
-  let score = 2;
-  if (words.length === 3) score += 1;
-  if (words.some((word) => /^[A-Z]\.$/.test(word) || /^[A-Z]\.[A-Z]\.?$/.test(word))) score += 2;
-  return score;
+  const digitWords = words.filter((word) => /\d/.test(word));
+  if (digitWords.length > 1 || digitWords.some((word) => (word.match(/\d/g) ?? []).length > 1)) return false;
+  return words.every((word) => /^[A-Z][a-zA-Z0-9.'’-]*$/.test(word) || /^[A-Z]\.$/.test(word) || /^[A-Z]\.[A-Z]\.?$/.test(word));
 };
 
 /** Prefer a complete ISBN-13 over an overlapping ISBN-10. Never slice
@@ -117,20 +109,32 @@ export function parseSpineText(raw: string): ParsedSpineText {
       const other = lines.filter((line) => line !== nameLines[0]).sort((a, b) => b.length - a.length)[0] ?? '';
       const otherWords = other.split(/\s+/).filter(Boolean);
       const nameWords = nameLines[0].split(/\s+/).filter(Boolean);
-      const shortTitle = otherWords.length <= 1 || /^\d/.test(other);
-      const otherLooksLikeTitle = /^(the|a|an)\b/i.test(other) || otherWords.length > nameWords.length;
+      const titleWords = other.replace(/\s+\d$/, '').trim();
+      const shortTitle = otherWords.length <= 1 || /^\d/.test(other)
+        || titleWords.split(/\s+/).filter(Boolean).length <= 1;
+      const otherLooksLikeTitle = /^(the|a|an)\b/i.test(other)
+        || (otherWords.length > nameWords.length && !/\d/.test(other))
+        || other === other.toLowerCase();
       // A readable title may contain digits. A lone trailing digit is OCR noise.
-      const alphanumericTitle = /\p{L}/u.test(other) && other.split(/\s+/).some((word) => (
+      const alphanumericTitle = /\p{L}/u.test(titleWords) && titleWords.split(/\s+/).some((word) => (
         /^\d{2,}$/.test(word) || /^\d+\p{L}/u.test(word) || /\p{L}\d/u.test(word)
       ));
-      const numericTitle = /^\d{1,8}$/.test(other.trim()) || alphanumericTitle;
-      if ((numericTitle || !/\d/.test(other)) && (shortTitle || otherLooksLikeTitle || nameLines[0].length <= other.length)) {
+      const numericTitle = /^\d{1,8}$/.test(titleWords) || alphanumericTitle;
+      const strayDigitOnly = /\d/.test(other) && !/\d/.test(titleWords);
+      if ((numericTitle || strayDigitOnly || !/\d/.test(other))
+        && (shortTitle || otherLooksLikeTitle || nameLines[0].length <= other.length)) {
         author = nameLines[0];
       }
     } else if (nameLines.length > 1) {
-      const ranked = nameLines.slice().sort((a, b) => personNameScore(b) - personNameScore(a) || a.length - b.length);
-      if (personNameScore(ranked[0]) > personNameScore(ranked[1]) || ranked[1].length - ranked[0].length >= 3) {
-        author = ranked[0];
+      const possessive = nameLines.filter((line) => /['’]s\b/i.test(line));
+      const initialed = nameLines.filter((line) => line.split(/\s+/).some((word) => /^[A-Z]\.$/.test(word) || /^[A-Z]\.[A-Z]\.?$/.test(word)));
+      if (possessive.length === 1 && nameLines.length === 2) {
+        author = nameLines.find((line) => line !== possessive[0]) ?? '';
+      } else if (initialed.length === 1) {
+        author = initialed[0];
+      } else {
+        const ranked = nameLines.slice().sort((a, b) => a.length - b.length);
+        if (ranked[1].length - ranked[0].length >= 3) author = ranked[0];
       }
     }
   }

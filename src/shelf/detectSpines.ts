@@ -395,12 +395,13 @@ const deskewBand = (image: RgbaImage, band: Band, slope: number): RgbaImage => {
   return { width: image.width, height: image.height, data };
 };
 
-const findSpinesInBand = (image: RgbaImage, band: Band, rails: ReadonlySet<number>): UnscaledSpine[] => {
-  const slope = estimateBandSlope(image, band);
+const findSpinesInBand = (image: RgbaImage, band: Band, rails: ReadonlySet<number>, allowDeskew = true): UnscaledSpine[] => {
+  const slope = allowDeskew ? estimateBandSlope(image, band) : 0;
   if (slope !== 0) {
     const deskewed = deskewBand(image, band, slope);
     const mid = band.y + band.height / 2;
-    return findSpinesInBand(deskewed, band, rails).map((spine) => {
+    // Rail x positions belong to the unsheared frame. Recompute them on the deskewed band.
+    return findSpinesInBand(deskewed, band, persistentOuterEdges(deskewed), false).map((spine) => {
       const topShift = Math.round(slope * (spine.y - mid));
       const bottomShift = Math.round(slope * (spine.y + spine.height - mid));
       // Deskew reads original pixels at x + shift, so restore by adding that shift.

@@ -15,7 +15,7 @@ import { PNG } from 'pngjs';
 import { createWorker, type Worker } from 'tesseract.js';
 import { detectSpineRegions } from '../src/shelf/detectSpines.ts';
 import { parseSpineText } from '../src/shelf/parseSpineText.ts';
-import { lookupShelfByTitleAuthor } from '../src/shelf/shelfLookup.ts';
+import { lookupShelfFromSpineText } from '../src/shelf/shelfLookup.ts';
 import { normalizeCatalogText, shelfTitleSimilarity } from '../src/shelf/catalogRanking.ts';
 import { enhanceLiveOcrPixels, liveOcrCropSize } from '../src/shelf/liveOcrEnhancement.ts';
 import {
@@ -168,7 +168,7 @@ function createReplayFetch(catalog: CatalogReplay): typeof fetch {
       const authorTokens = normalizeCatalogText(book.author).split(' ').filter((token) => token.length >= 3);
       return authorTokens.length > 0 && authorTokens.every((token) => queryTokens.includes(token));
     }).sort((a, b) => normalizeCatalogText(b.author).length - normalizeCatalogText(a.author).length);
-    if (authorHits[0]) return authorHits[0];
+    if (authorHits[0]) return authorHits.sort((a, b) => shelfTitleSimilarity(query, b.title) - shelfTitleSimilarity(query, a.title))[0];
     let best: CatalogBook | null = null;
     let bestScore = 0;
     for (const book of books) {
@@ -184,6 +184,10 @@ function createReplayFetch(catalog: CatalogReplay): typeof fetch {
     return bestScore >= 0.62 ? best : null;
   };
 
+  const authorSiblings = (book: CatalogBook): CatalogBook[] => books.filter((other) => (
+    other.isbn !== book.isbn && normalizeCatalogText(other.author) === normalizeCatalogText(book.author)
+  ));
+
   return (async (input: RequestInfo | URL) => {
     const url = new URL(String(input), 'https://replay.local');
     const q = url.searchParams.get('q') ?? '';
@@ -193,9 +197,12 @@ function createReplayFetch(catalog: CatalogReplay): typeof fetch {
     const inauthor = /inauthor:"([^"]+)"/i.exec(decodeURIComponent(q))?.[1] ?? '';
     const book = findBook([intitle, inauthor, title, author, q].filter(Boolean).join(' '));
     const google = url.hostname.includes('googleapis') || url.pathname.includes('volumes');
-    const body = !book
+    const matched = book ? [book, ...authorSiblings(book)] : [];
+    const body = !matched.length
       ? (google ? { totalItems: 0, items: [] } : { numFound: 0, docs: [] })
-      : (google ? book.google : book.openLibrary);
+      : google
+        ? { totalItems: matched.length, items: matched.flatMap((entry) => (entry.google as { items?: unknown[] }).items ?? []) }
+        : { numFound: matched.length, docs: matched.flatMap((entry) => (entry.openLibrary as { docs?: unknown[] }).docs ?? []) };
     return new Response(JSON.stringify(body), { status: 200, headers: { 'Content-Type': 'application/json' } });
   }) as typeof fetch;
 }
@@ -411,16 +418,8 @@ async function main() {
       const ocr = await recognizeCrop(worker, image, region);
       const parsed = parseSpineText(ocr.text);
       let hit: ShelfMetadataHit | null = null;
-      const attempts = [{ title: parsed.title, author: parsed.author }];
-      const words = ocr.text.replace(/\s+/g, ' ').trim().split(' ').filter(Boolean);
-      for (const count of [2, 3, 4]) {
-        if (words.length <= count) continue;
-        attempts.push({ author: words.slice(0, count).join(' '), title: words.slice(count).join(' ') });
-      }
-      for (const attempt of attempts) {
-        if (!attempt.title || attempt.title === 'Unknown Title' || !attempt.author || attempt.author === 'Unknown Author') continue;
-        hit = await lookupShelfByTitleAuthor(attempt.title, attempt.author, replayFetch);
-        if (hit) break;
+      if (parsed.title && parsed.title !== 'Unknown Title') {
+        hit = await lookupShelfFromSpineText(ocr.text, parsed.title, parsed.author, replayFetch);
       }
       ocrMatchTimes.push(performance.now() - ocrStart);
 

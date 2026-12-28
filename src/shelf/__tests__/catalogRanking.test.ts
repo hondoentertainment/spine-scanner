@@ -37,6 +37,7 @@ describe('intelligent catalog matching', () => {
     expect(shelfAuthorSimilarity('Octavia Butler', 'James Butler')).toBe(0);
     expect(shelfAuthorSimilarity('Butler', 'Butler')).toBeLessThan(0.92);
     expect(shelfAuthorSimilarity('O Butler', 'Octavia Butler')).toBeLessThan(0.92);
+    expect(shelfAuthorSimilarity('Frank Herbert', 'Frank Hervert')).toBe(0);
     expect(shelfAuthorSimilarity('Unknown Author', 'Octavia Butler')).toBeNull();
     expect(shelfAuthorSimilarity('Octavia Butler', 'Unknown Author')).toBe(0);
     expect(shelfAuthorSimilarity('Alice Kim, Bob Jones', 'Alice Kim')).toBe(0);

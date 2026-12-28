@@ -150,6 +150,32 @@ export async function lookupShelfByTitleAuthor(
   return chooseShelfCatalogWork(rankShelfCatalogMatches(query, candidates));
 }
 
+const SPLIT_TITLE_WORD = /^(the|a|an|and|of|to|in|on|for)$/i;
+
+/** When OCR leaves author and title on one line, try a catalog-confirmed split.
+ * A split is used only after the catalog verifies the work. */
+export async function lookupShelfFromSpineText(
+  raw: string,
+  title: string,
+  authorName: string,
+  fetchImpl: typeof fetch = fetch,
+): Promise<ShelfMetadataHit | null> {
+  const direct = await lookupShelfByTitleAuthor(title, authorName, fetchImpl);
+  if (direct || (authorName && authorName !== 'Unknown Author')) return direct;
+  const words = raw.replace(/\s+/g, ' ').trim().split(' ').filter(Boolean);
+  for (const count of [2, 3, 4]) {
+    if (words.length < count + 2) continue;
+    const prefix = words.slice(0, count);
+    const rest = words.slice(count);
+    if (!prefix.every((word) => /^[A-Z][a-zA-Z.'’-]*$/.test(word) || /^[A-Z]\.$/.test(word))) continue;
+    if (prefix.some((word) => SPLIT_TITLE_WORD.test(word))) continue;
+    if (!rest.some((word) => SPLIT_TITLE_WORD.test(word) || /^[a-z]/.test(word) || rest.length >= 3)) continue;
+    const hit = await lookupShelfByTitleAuthor(rest.join(' '), prefix.join(' '), fetchImpl);
+    if (hit) return hit;
+  }
+  return null;
+}
+
 /** Explicit review search: rank against separately supplied title/author,
  * retain alternate results including lower-ranked choices, and never write. */
 export async function searchShelfMatches(

@@ -83,7 +83,7 @@ function singleAuthorSimilarity(want: string, got: string): number {
   const b = got.split(' ');
   if (want === got) return a.length === 1 ? 0.68 : 1;
   if (a.length === 1 || b.length === 1) return a.at(-1) === b.at(-1) ? 0.68 : 0;
-  if (a.at(-1) !== b.at(-1) && textSimilarity(a.at(-1) ?? '', b.at(-1) ?? '') < 0.84) return 0;
+  if (a.at(-1) !== b.at(-1) && textSimilarity(a.at(-1) ?? '', b.at(-1) ?? '') < 0.88) return 0;
   // Initials and surname-only reads can rank a suggestion, but do not verify an author.
   if (a[0] !== b[0]) {
     if ((a[0].length === 1 || b[0].length === 1) && a[0][0] === b[0][0]) return 0.86;
