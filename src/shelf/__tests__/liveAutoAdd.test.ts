@@ -253,6 +253,7 @@ describe('live auto conversion', () => {
     };
     track = applyLiveRecognition(applyLiveRecognition(track, recognition), recognition);
     expect(isReadyToAutoAdd(track)).toBe(true);
+    expect(isReadyToAutoAdd({ ...track, skippedSession: true })).toBe(false);
     expect(guard.has(recognitionKey(track))).toBe(true);
 
     guard.retain([key]);

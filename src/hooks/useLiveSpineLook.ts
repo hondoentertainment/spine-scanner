@@ -18,6 +18,7 @@ import {
   recognitionKey,
   shouldEnhanceLiveOcr,
 } from '../shelf/liveAutoAdd.ts';
+import { LiveSessionSkip } from '../shelf/liveSession.ts';
 import {
   boxIoU,
   cropVideoSpineToDataUrl,
@@ -62,6 +63,8 @@ interface UseLiveSpineLookOptions {
   cameraError: string | null;
   videoRef: RefObject<HTMLVideoElement | null>;
   paused?: boolean;
+  /** Keep current tracks when pausing only to edit a match. */
+  preserveTracksOnPause?: boolean;
   /** View-relative row focus, null reads all visible rows. */
   focusedRow?: number | null;
   focusedTrackIds?: readonly string[];
@@ -82,6 +85,7 @@ export function useLiveSpineLook({
   cameraError,
   videoRef,
   paused = false,
+  preserveTracksOnPause = false,
   focusedRow = null,
   focusedTrackIds,
   runOcr,
@@ -93,6 +97,8 @@ export function useLiveSpineLook({
   activeTrackId: string | null;
   latestRead: LiveReadPreview | null;
   retryUnresolved: () => void;
+  skipLiveTrack: (track: Pick<LiveSpineTrack, 'trackId' | 'recognitionKey' | 'isbn' | 'title' | 'author'>) => void;
+  markLiveTrackAdded: (trackId: string, bookId: string) => void;
 } {
   const autoAddEnabled = Boolean(onAutoAdd);
   const [tracks, setTracks] = useState<LiveSpineTrack[]>([]);
@@ -105,6 +111,10 @@ export function useLiveSpineLook({
   const nextTrackNumber = useRef(0);
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const guardRef = useRef(new LiveAddGuard());
+  const skipRef = useRef(new LiveSessionSkip());
+  const heldAddsRef = useRef(new Map<string, string>());
+  const preserveTracksRef = useRef(preserveTracksOnPause);
+  const preservedPauseRef = useRef(false);
   const onAutoAddRef = useRef(onAutoAdd);
   const onReviewRef = useRef(onReviewCandidate);
   const runOcrRef = useRef(runOcr);
@@ -116,13 +126,17 @@ export function useLiveSpineLook({
   const captureEpochRef = useRef(0);
   const reportedUnreadableRef = useRef(new Set<string>());
   const publishTracks = useCallback((next: LiveSpineTrack[]) => {
-    tracksRef.current = next;
+    const flagged = skipRef.current.apply(next).map((track) => {
+      const held = track.recognitionKey ? heldAddsRef.current.get(track.recognitionKey) : undefined;
+      return held ? { ...track, added: true, addedBookId: held, skippedSession: false } : track;
+    });
+    tracksRef.current = flagged;
     // Retain the OCR key and retry budget for corroboration, but never show
     // disputed text in a pinned inspection, the overlay, or coverage counts.
     const disputed = disputedRef.current;
-    setTracks(disputed.size ? next.map(track => disputed.has(track.trackId)
+    setTracks(disputed.size ? flagged.map(track => disputed.has(track.trackId)
       ? { ...track, title: '', author: '', isbn: '', readConfidence: 0, stableReads: 0 }
-      : track) : next);
+      : track) : flagged);
   }, []);
   const invalidateCapture = useCallback(() => {
     captureEpochRef.current += 1;
@@ -145,6 +159,33 @@ export function useLiveSpineLook({
     setTracks([]);
     setSourceSize(null);
   }, []);
+  const skipLiveTrack = useCallback((
+    track: Pick<LiveSpineTrack, 'trackId' | 'recognitionKey' | 'isbn' | 'title' | 'author'>,
+  ) => {
+    const current = tracksRef.current.find((entry) => entry.trackId === track.trackId);
+    skipRef.current.skip(current ?? track);
+    const key = (current ?? track).recognitionKey;
+    if (key) heldAddsRef.current.delete(key);
+    publishTracks(tracksRef.current.map((entry) => (
+      entry.trackId === track.trackId || skipRef.current.has(entry)
+        ? { ...entry, added: false, skippedSession: true, addedBookId: '' }
+        : entry
+    )));
+  }, [publishTracks]);
+
+  const markLiveTrackAdded = useCallback((trackId: string, bookId: string) => {
+    const track = tracksRef.current.find((entry) => entry.trackId === trackId);
+    if (track) {
+      skipRef.current.release(track);
+      if (track.recognitionKey) heldAddsRef.current.set(track.recognitionKey, bookId);
+    }
+    publishTracks(tracksRef.current.map((entry) => (
+      entry.trackId === trackId || (track?.recognitionKey && entry.recognitionKey === track.recognitionKey)
+        ? { ...entry, added: true, skippedSession: false, skippedDuplicate: false, addedBookId: bookId }
+        : entry
+    )));
+  }, [publishTracks]);
+
   const retryUnresolved = useCallback(() => {
     invalidateCapture();
     const next = retryVisibleLiveReads(tracksRef.current, resolveLiveRowFocus(tracksRef.current, focusedRowRef.current, focusedTrackIdsRef.current));
@@ -155,12 +196,15 @@ export function useLiveSpineLook({
   useEffect(() => { onAutoAddRef.current = onAutoAdd; }, [onAutoAdd]);
   useEffect(() => { onReviewRef.current = onReviewCandidate; }, [onReviewCandidate]);
   useEffect(() => { runOcrRef.current = runOcr; }, [runOcr]);
+  useEffect(() => { preserveTracksRef.current = preserveTracksOnPause; }, [preserveTracksOnPause]);
   useEffect(() => {
     if (pausedRef.current !== paused) {
       invalidateCapture();
+      if (paused && preserveTracksRef.current) preservedPauseRef.current = true;
       // A pause allows physical movement. Do not transfer corroboration
       // to an unverified frame when the camera resumes.
-      if (!paused) suspendTracks();
+      if (!paused && !preservedPauseRef.current) suspendTracks();
+      if (!paused) preservedPauseRef.current = false;
     }
     pausedRef.current = paused;
   }, [paused, suspendTracks, invalidateCapture]);
@@ -178,6 +222,8 @@ export function useLiveSpineLook({
     const stopLook = () => {
       suspendTracks();
       guardRef.current.clear();
+      skipRef.current.clear();
+      heldAddsRef.current.clear();
       reportedUnreadableRef.current.clear();
       invalidateCapture();
     };
@@ -342,6 +388,7 @@ export function useLiveSpineLook({
           onReviewRef.current?.({ ...read, rawText: ocr.text ?? '' });
         } else reportExhausted(ready.trackId, crop, ocr.text ?? '');
         if (!isReadyToAutoAdd(ready) || !sameRead || addBusy || pausedRef.current) return;
+        if (skipRef.current.has(ready)) return;
         const key = recognitionKey(ready);
         if (!key || guardRef.current.has(key)) {
           publish(updated.map((track) => (
@@ -406,5 +453,5 @@ export function useLiveSpineLook({
     };
   }, [cameraError, cameraReady, enabled, videoRef, autoAddEnabled, suspendTracks, invalidateCapture, publishTracks]);
 
-  return { tracks, sourceSize, activeTrackId, latestRead, retryUnresolved };
+  return { tracks, sourceSize, activeTrackId, latestRead, retryUnresolved, skipLiveTrack, markLiveTrackAdded };
 }

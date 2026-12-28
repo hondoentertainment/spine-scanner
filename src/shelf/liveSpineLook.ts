@@ -48,6 +48,10 @@ export interface LiveSpineTrack {
   stableReads: number;
   added: boolean;
   skippedDuplicate: boolean;
+  /** Undo marked this spine so Live Look will not auto-add it again this session. */
+  skippedSession?: boolean;
+  addedBookId?: string;
+  previewUrl?: string;
   /** Timestamp of the last live OCR attempt. 0 means this spine has not been read yet. */
   lastOcrAt: number;
 }
