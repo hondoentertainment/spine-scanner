@@ -119,6 +119,139 @@ describe('detectSpineRegions', () => {
     expect(regions[0].width).toBeGreaterThan(70);
   });
 
+  it('keeps three touching books separate when the middle book is full width', () => {
+    const image = solidImage(320, 120, [245, 245, 245]);
+    fillRect(image, 40, 12, 50, 96, [170, 42, 42]);
+    fillRect(image, 90, 12, 50, 96, [36, 72, 168]);
+    fillRect(image, 140, 12, 50, 96, [170, 42, 42]);
+    expect(detectSpineRegions(image)).toHaveLength(3);
+  });
+
+  it('rejoins a spine that title lettering split into two same-colored halves', () => {
+    const image = solidImage(320, 120, [42, 28, 18]);
+    fillRect(image, 40, 12, 70, 96, [196, 154, 72]);
+    fillRect(image, 68, 28, 16, 64, [48, 32, 16]);
+    fillRect(image, 130, 12, 70, 96, [140, 32, 48]);
+    const regions = detectSpineRegions(image);
+    expect(regions).toHaveLength(2);
+    expect(regions[0].width).toBeGreaterThan(55);
+    expect(regions[1].x).toBeGreaterThan(regions[0].x + regions[0].width - 4);
+  });
+
+  it('keeps pale neighboring books separate across a shelf gap', () => {
+    const image = solidImage(800, 640, [32, 32, 32]);
+    const colors = [
+      [255, 255, 234],
+      [238, 238, 238],
+      [255, 208, 192],
+      [188, 224, 238],
+      [176, 255, 221],
+    ] as const;
+    for (let i = 0; i < colors.length; i++) {
+      fillRect(image, 28 + i * 152, 40, 126, 560, [...colors[i]]);
+    }
+    expect(detectSpineRegions(image).map((region) => [region.x, region.width])).toEqual([
+      [28, 126], [180, 126], [332, 126], [484, 126], [636, 126],
+    ]);
+  });
+
+  it('keeps matching series copies separate when shelf shows between them', () => {
+    const image = solidImage(320, 140, [32, 32, 32]);
+    fillRect(image, 30, 16, 70, 110, [210, 200, 170]);
+    fillRect(image, 112, 16, 70, 110, [210, 200, 170]);
+    fillRect(image, 194, 16, 70, 110, [40, 80, 140]);
+    expect(detectSpineRegions(image).map((region) => [region.x, region.width])).toEqual([
+      [30, 70], [112, 70], [194, 70],
+    ]);
+  });
+
+  it('keeps a thin middle book instead of treating it as title lettering', () => {
+    const image = solidImage(320, 120, [245, 245, 245]);
+    fillRect(image, 40, 12, 50, 96, [170, 42, 42]);
+    fillRect(image, 92, 12, 28, 96, [36, 72, 168]);
+    fillRect(image, 122, 12, 50, 96, [170, 42, 42]);
+    expect(detectSpineRegions(image).map((region) => [region.x, region.width])).toEqual([
+      [40, 50], [92, 28], [122, 50],
+    ]);
+  });
+
+  it('keeps narrow matching books separate even when a wider neighbor is present', () => {
+    const image = solidImage(400, 160, [32, 32, 32]);
+    fillRect(image, 20, 20, 40, 120, [210, 200, 170]);
+    fillRect(image, 72, 20, 40, 120, [210, 200, 170]);
+    fillRect(image, 130, 20, 90, 120, [40, 80, 140]);
+    expect(detectSpineRegions(image).map((region) => [region.x, region.width])).toEqual([
+      [20, 40], [72, 40], [130, 90],
+    ]);
+  });
+
+  it('keeps a thin book between narrower neighbors when a wider book is on the shelf', () => {
+    const image = solidImage(400, 160, [245, 245, 245]);
+    fillRect(image, 20, 20, 50, 120, [170, 42, 42]);
+    fillRect(image, 70, 20, 28, 120, [36, 72, 168]);
+    fillRect(image, 98, 20, 50, 120, [170, 42, 42]);
+    fillRect(image, 170, 20, 100, 120, [40, 120, 50]);
+    expect(detectSpineRegions(image).map((region) => [region.x, region.width])).toEqual([
+      [20, 50], [70, 28], [98, 50], [170, 100],
+    ]);
+  });
+
+  it('keeps same-colored books separate in a tight crop with no shelf margin', () => {
+    const image = solidImage(360, 160, [170, 42, 42]);
+    fillRect(image, 0, 0, 50, 160, [170, 42, 42]);
+    fillRect(image, 62, 0, 70, 160, [210, 200, 170]);
+    fillRect(image, 146, 0, 70, 160, [210, 200, 170]);
+    fillRect(image, 228, 0, 70, 160, [36, 72, 168]);
+    fillRect(image, 310, 0, 50, 160, [36, 130, 72]);
+    const regions = detectSpineRegions(image);
+    expect(regions.some((region) => region.x <= 62 && region.width >= 140)).toBe(false);
+    expect(regions.filter((region) => region.x >= 60 && region.x < 220).length).toBeGreaterThanOrEqual(2);
+  });
+
+  it('rejoins a lettering-split spine even when it is the widest book in view', () => {
+    const image = solidImage(320, 120, [42, 28, 18]);
+    fillRect(image, 80, 12, 70, 96, [196, 154, 72]);
+    fillRect(image, 108, 28, 16, 64, [48, 32, 16]);
+    const regions = detectSpineRegions(image);
+    expect(regions).toHaveLength(1);
+    expect(regions[0].width).toBeGreaterThan(55);
+  });
+
+  it('keeps matching copies separate after a live frame is scaled down', () => {
+    const image = solidImage(1280, 720, [32, 32, 32]);
+    fillRect(image, 40, 40, 180, 640, [210, 200, 170]);
+    fillRect(image, 224, 40, 180, 640, [210, 200, 170]);
+    fillRect(image, 408, 40, 180, 640, [40, 80, 140]);
+    const scale = 480 / 1280;
+    const width = Math.round(1280 * scale);
+    const height = Math.round(720 * scale);
+    const data = new Uint8ClampedArray(width * height * 4);
+    for (let y = 0; y < height; y++) {
+      const sy = (y + 0.5) * image.height / height - 0.5;
+      const y0 = Math.max(0, Math.floor(sy));
+      const y1 = Math.min(image.height - 1, y0 + 1);
+      const fy = sy - y0;
+      for (let x = 0; x < width; x++) {
+        const sx = (x + 0.5) * image.width / width - 0.5;
+        const x0 = Math.max(0, Math.floor(sx));
+        const x1 = Math.min(image.width - 1, x0 + 1);
+        const fx = sx - x0;
+        for (let c = 0; c < 3; c++) {
+          const i00 = (y0 * image.width + x0) * 4 + c;
+          const i10 = (y0 * image.width + x1) * 4 + c;
+          const i01 = (y1 * image.width + x0) * 4 + c;
+          const i11 = (y1 * image.width + x1) * 4 + c;
+          data[(y * width + x) * 4 + c] = image.data[i00] * (1 - fx) * (1 - fy)
+            + image.data[i10] * fx * (1 - fy)
+            + image.data[i01] * (1 - fx) * fy
+            + image.data[i11] * fx * fy;
+        }
+        data[(y * width + x) * 4 + 3] = 255;
+      }
+    }
+    expect(detectSpineRegions({ width, height, data })).toHaveLength(3);
+  });
+
   it('still finds spines after the analysis image is downscaled', () => {
     const image = solidImage(960, 220, [245, 245, 245]);
     fillRect(image, 30, 20, 210, 180, [170, 42, 42]);

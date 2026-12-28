@@ -31,6 +31,9 @@ export interface QueuedScan {
   lastError?: string;
   createdAt: number;
   updatedAt: number;
+  locationRoom?: string;
+  locationCase?: string;
+  locationShelf?: string;
 }
 
 export interface ScanLookupMetadata {
@@ -56,6 +59,9 @@ export interface IncomingScan {
   attempts?: number;
   nextAttemptAt?: number;
   lastError?: string;
+  locationRoom?: string;
+  locationCase?: string;
+  locationShelf?: string;
 }
 
 export function scanDedupeKey(isbn: string): string {
@@ -93,16 +99,23 @@ export function planEnqueue(
   const keptPhoto = withoutOversizedPhoto(incoming.photo, limits);
   const current = existing.find((item) => item.dedupeKey === dedupeKey);
   if (current) {
-    const withPhoto = !current.photo && keptPhoto.photo
-      ? {
-        ...current,
-        photo: keptPhoto.photo,
-        photoBytes: keptPhoto.photoBytes,
-        updatedAt: now,
-      }
-      : current;
-    const items = existing.map((item) => (item.id === current.id ? withPhoto : { ...item }));
-    return { items, result: { status: 'duplicate', item: withPhoto } };
+    const incomingHasLocation = Boolean(incoming.locationRoom || incoming.locationCase || incoming.locationShelf);
+    const withUpdate = {
+      ...current,
+      ...(!current.photo && keptPhoto.photo
+        ? { photo: keptPhoto.photo, photoBytes: keptPhoto.photoBytes }
+        : {}),
+      ...(incomingHasLocation
+        ? {
+          locationRoom: incoming.locationRoom,
+          locationCase: incoming.locationCase,
+          locationShelf: incoming.locationShelf,
+        }
+        : {}),
+      updatedAt: now,
+    };
+    const items = existing.map((item) => (item.id === current.id ? withUpdate : { ...item }));
+    return { items, result: { status: 'duplicate', item: withUpdate } };
   }
 
   const items = existing.map((item) => ({ ...item }));
@@ -134,6 +147,9 @@ export function planEnqueue(
     lastError: incoming.lastError,
     createdAt: now,
     updatedAt: now,
+    ...(incoming.locationRoom ? { locationRoom: incoming.locationRoom } : {}),
+    ...(incoming.locationCase ? { locationCase: incoming.locationCase } : {}),
+    ...(incoming.locationShelf ? { locationShelf: incoming.locationShelf } : {}),
   };
   items.push(item);
   return { items, result: { status: 'queued', item } };
@@ -159,6 +175,9 @@ export function bookFromQueuedLookup(
     dateAdded: new Date(now).toISOString(),
     shelfIds: [],
     metadataSource: metadata.source,
+    ...(item.locationRoom ? { locationRoom: item.locationRoom } : {}),
+    ...(item.locationCase ? { locationCase: item.locationCase } : {}),
+    ...(item.locationShelf ? { locationShelf: item.locationShelf } : {}),
   };
 }
 
@@ -178,6 +197,9 @@ export function bookFromQueuedMiss(item: QueuedScan, bookId: string, now: number
     needsReview: true,
     reviewReason: 'Saved offline. Details were not found when the scan synced.',
     metadataSource: 'manual',
+    ...(item.locationRoom ? { locationRoom: item.locationRoom } : {}),
+    ...(item.locationCase ? { locationCase: item.locationCase } : {}),
+    ...(item.locationShelf ? { locationShelf: item.locationShelf } : {}),
   };
 }
 

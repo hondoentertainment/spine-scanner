@@ -4,6 +4,7 @@ import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { AlertCircle, ArrowLeft, Check, Layers, Scan } from 'lucide-react';
 import type { ManualIsbnFormHandle } from '../components/ManualIsbnForm.tsx';
 import ManualIsbnForm from '../components/ManualIsbnForm.tsx';
+import ScanShelfTag from '../components/ScanShelfTag.tsx';
 import RouteFallback from '../app/RouteFallback.tsx';
 import type { PublicPage } from '../components/PublicInfoPage.tsx';
 import type { ShelfReviewItem } from '../shelf/types.ts';
@@ -102,13 +103,24 @@ export default function ScanView({
   );
 
   if (start && !file) {
-    return <ScanStart online={online} onPhoto={setPhoto} batch={batch} manual={manual} feedback={feedback} loading={loading} />;
+    return (
+      <ScanStart
+        online={online}
+        onPhoto={setPhoto}
+        batch={batch}
+        manual={manual}
+        feedback={feedback}
+        loading={loading}
+        shelfTag={<ScanShelfTag />}
+      />
+    );
   }
 
   const exit = file ? () => setPhoto(null) :
     location.state?.returnOnShelfExit ? () => navigate(-1) : undefined;
   return (
     <div className={s.capture} data-page="capture">
+      <ScanShelfTag />
       {!file && (
         <div className={s.captureTop}>
           <Link className={s.returnLink} to="/" aria-label="All scan options"><ArrowLeft size={20} aria-hidden /></Link>
