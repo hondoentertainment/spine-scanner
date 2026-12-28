@@ -58,6 +58,17 @@ describe('parseSpineText', () => {
     });
   });
 
+  it('keeps a longer author beside a numeric or digit-suffixed title', () => {
+    expect(parseSpineText('Gabriel Garcia Marquez\nLove in the Time 1')).toMatchObject({
+      title: 'Love in the Time 1',
+      author: 'Gabriel Garcia Marquez',
+    });
+    expect(parseSpineText('Jane Austen\nPride Prejudice1')).toMatchObject({
+      title: 'Pride Prejudice1',
+      author: 'Jane Austen',
+    });
+  });
+
   it('keeps the author when the title contains digits', () => {
     expect(parseSpineText('Ray Bradbury\nFahrenheit 451')).toMatchObject({
       title: 'Fahrenheit 451',

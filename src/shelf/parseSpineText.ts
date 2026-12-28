@@ -17,7 +17,10 @@ const looksLikeAuthor = (line: string): boolean => {
   if (words.length < 2 || words.length > 4) return false;
   if (words.some((word) => TITLE_WORD.test(word))) return false;
   const digitWords = words.filter((word) => /\d/.test(word));
-  if (digitWords.length > 1 || digitWords.some((word) => (word.match(/\d/g) ?? []).length > 1)) return false;
+  // A single interior OCR digit can stand in for a letter. A trailing digit is title noise.
+  if (digitWords.length > 1 || digitWords.some((word) => (
+    (word.match(/\d/g) ?? []).length > 1 || /\d$/.test(word) || (word.match(/\p{L}/gu) ?? []).length < 4
+  ))) return false;
   return words.every((word) => /^[A-Z][a-zA-Z0-9.'’-]*$/.test(word) || /^[A-Z]\.$/.test(word) || /^[A-Z]\.[A-Z]\.?$/.test(word));
 };
 
@@ -113,7 +116,7 @@ export function parseSpineText(raw: string): ParsedSpineText {
       const shortTitle = otherWords.length <= 1 || /^\d/.test(other)
         || titleWords.split(/\s+/).filter(Boolean).length <= 1;
       const otherLooksLikeTitle = /^(the|a|an)\b/i.test(other)
-        || (otherWords.length > nameWords.length && !/\d/.test(other))
+        || (otherWords.length > nameWords.length && !looksLikeAuthor(titleWords))
         || other === other.toLowerCase();
       // A readable title may contain digits. A lone trailing digit is OCR noise.
       const alphanumericTitle = /\p{L}/u.test(titleWords) && titleWords.split(/\s+/).some((word) => (
@@ -128,7 +131,10 @@ export function parseSpineText(raw: string): ParsedSpineText {
     } else if (nameLines.length > 1) {
       const possessive = nameLines.filter((line) => /['’]s\b/i.test(line));
       const initialed = nameLines.filter((line) => line.split(/\s+/).some((word) => /^[A-Z]\.$/.test(word) || /^[A-Z]\.[A-Z]\.?$/.test(word)));
-      if (possessive.length === 1 && nameLines.length === 2) {
+      const digitLine = nameLines.filter((line) => /\d/.test(line));
+      if (digitLine.length === 1 && nameLines.length === 2) {
+        author = nameLines.find((line) => line !== digitLine[0]) ?? '';
+      } else if (possessive.length === 1 && nameLines.length === 2) {
         author = nameLines.find((line) => line !== possessive[0]) ?? '';
       } else if (initialed.length === 1) {
         author = initialed[0];

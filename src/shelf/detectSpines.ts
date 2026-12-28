@@ -400,8 +400,9 @@ const findSpinesInBand = (image: RgbaImage, band: Band, rails: ReadonlySet<numbe
   if (slope !== 0) {
     const deskewed = deskewBand(image, band, slope);
     const mid = band.y + band.height / 2;
-    // Rail x positions belong to the unsheared frame. Recompute them on the deskewed band.
-    return findSpinesInBand(deskewed, band, persistentOuterEdges(deskewed), false).map((spine) => {
+    // A single-row caller leaves rails empty so a clipped edge book stays a book.
+    const nextRails = rails.size === 0 ? rails : persistentOuterEdges(deskewed);
+    return findSpinesInBand(deskewed, band, nextRails, false).map((spine) => {
       const topShift = Math.round(slope * (spine.y - mid));
       const bottomShift = Math.round(slope * (spine.y + spine.height - mid));
       // Deskew reads original pixels at x + shift, so restore by adding that shift.
