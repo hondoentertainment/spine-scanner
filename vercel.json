@@ -12,10 +12,27 @@
     },
     "api/shelf-vision.ts": {
       "maxDuration": 30
+    },
+    "api/chatgpt-mcp.ts": {
+      "maxDuration": 60
     }
   },
   "rewrites": [
-    { "source": "/s/:slug", "destination": "/api/share?slug=:slug" },
-    { "source": "/(.*)", "destination": "/index.html" }
+    {
+      "source": "/.well-known/oauth-protected-resource/api/chatgpt-mcp",
+      "destination": "/api/chatgpt-mcp?metadata=1"
+    },
+    {
+      "source": "/.well-known/oauth-protected-resource",
+      "destination": "/api/chatgpt-mcp?metadata=1"
+    },
+    {
+      "source": "/s/:slug",
+      "destination": "/api/share?slug=:slug"
+    },
+    {
+      "source": "/(.*)",
+      "destination": "/index.html"
+    }
   ]
 }

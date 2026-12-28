@@ -3,7 +3,7 @@ import { useToast } from '../components/Toast.tsx';
 import { getCloudLinkDecision, setCloudLinkDecision, shouldOfferLocalMerge } from '../lib/cloudLink.ts';
 import { addBreadcrumb, captureException } from '../lib/errorMonitoring.ts';
 import { runLibraryCloudOperation } from '../lib/libraryCloudOperations.ts';
-import { mergeSync, type LibraryMergeResult } from '../lib/syncBooks.ts';
+import { mergeSync, pullBooks, type LibraryMergeResult } from '../lib/syncBooks.ts';
 import { reconcileInFlightLibrary, type LibrarySnapshot } from '../lib/reconcileInFlightLibrary.ts';
 import { bindRestoredLibrary, LEGACY_UNOWNED_LIBRARY_ID } from '../../packages/shared/src/libraryAccount.ts';
 import { useAuthStore } from '../store/useAuthStore.ts';
@@ -316,6 +316,59 @@ export function useLibrarySync() {
     setMergeError(null);
     toast('Your books stay on this device. Use Sync when you want them in your account.', 'info');
   }, [user, setBooks, setShelves, toast]);
+
+  // Read-only discovery of connector imports. Never push a stale library, clear
+  // pending edits, or bypass the account-scoped scan/sync serialization.
+  useEffect(() => {
+    const userId = user?.id;
+    if (!userId || !online || authLoading) return;
+    const requestEpoch = epoch.current;
+    let cancelled = false;
+    let running = false;
+    const eligible = () => !cancelled && isActive(userId, requestEpoch)
+      && initialSyncDone.current && getCloudLinkDecision(userId) === 'merged'
+      && useBookStore.getState().ownerId === userId
+      && !useSyncQueue.getState().flushing && document.visibilityState !== 'hidden';
+    const refreshImports = async () => {
+      if (running || !eligible()) return;
+      running = true;
+      try {
+        await runLibraryCloudOperation(userId, async () => {
+          if (!eligible()) return;
+          const remote = await pullBooks(userId);
+          if (!remote || !eligible()) return;
+          const library = useBookStore.getState();
+          // If an edit has not yet been observed by dirty tracking, defer the
+          // import instead of resetting the ref and accidentally marking it clean.
+          if (library.books !== prevBooksRef.current || library.shelves !== prevShelvesRef.current) return;
+          const queue = useSyncQueue.getState();
+          const excluded = new Set(library.books.map((book) => book.id));
+          if (queue.deleteAccountId === userId) {
+            for (const id of queue.pendingBookDeletes) excluded.add(id);
+          }
+          const added = remote.filter((book) => {
+            if (!/^chatgpt-[0-9a-f]{64}$/.test(book.id) || excluded.has(book.id)) return false;
+            excluded.add(book.id);
+            return true;
+          });
+          if (!added.length) return;
+          setBooks([...added, ...library.books]);
+          prevBooksRef.current = useBookStore.getState().books;
+        });
+      } catch { /* Offline or inaccessible: leave the library unchanged. */ }
+      finally { running = false; }
+    };
+    const onVisible = () => { void refreshImports(); };
+    window.addEventListener('focus', onVisible);
+    document.addEventListener('visibilitychange', onVisible);
+    const timer = window.setInterval(onVisible, 60_000);
+    return () => {
+      cancelled = true;
+      window.removeEventListener('focus', onVisible);
+      document.removeEventListener('visibilitychange', onVisible);
+      window.clearInterval(timer);
+    };
+  }, [user?.id, online, authLoading, isActive, setBooks]);
 
   const handleSyncNow = useCallback(async () => {
     if (!user) return;
