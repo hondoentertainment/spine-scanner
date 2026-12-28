@@ -71,6 +71,10 @@ describe('parseSpineText', () => {
       title: 'Mary Jane Watson',
       author: 'Simone de Beauvoir',
     });
+    expect(parseSpineText('Jane Austen\nPride Prejudice 1')).toMatchObject({
+      title: 'Pride Prejudice 1',
+      author: 'Jane Austen',
+    });
   });
 
   it('keeps a longer author beside a numeric or digit-suffixed title', () => {

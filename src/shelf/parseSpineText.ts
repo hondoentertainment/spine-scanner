@@ -125,9 +125,9 @@ export function parseSpineText(raw: string): ParsedSpineText {
       const numericTitle = /^\d{1,8}$/.test(titleWords) || alphanumericTitle;
       const strayDigitOnly = /\d/.test(other) && !/\d/.test(titleWords);
       const strippedOther = other.replace(/\s+\d$/, '').trim();
-      const otherLooksLikeName = looksLikeAuthor(strippedOther)
-        || /(?:^|\s)(?:de|da|van|von|del)\s+\p{Lu}/u.test(strippedOther);
-      if (otherLooksLikeName && strippedOther.split(/\s+/).length >= nameWords.length) {
+      const otherHasParticle = /(?:^|\s)(?:de|da|van|von|del)\s+\p{Lu}/u.test(strippedOther);
+      const nameHasParticle = /(?:^|\s)(?:de|da|van|von|del)\s+\p{Lu}/u.test(nameLines[0]);
+      if (otherHasParticle && !nameHasParticle && strippedOther.split(/\s+/).length >= nameWords.length) {
         author = strippedOther;
       } else if ((numericTitle || strayDigitOnly || !/\d/.test(other))
         && (shortTitle || otherLooksLikeTitle || nameLines[0].length <= other.length)) {
