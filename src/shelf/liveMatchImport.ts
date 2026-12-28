@@ -28,52 +28,28 @@ export function validLiveIsbn(isbn: string): string {
   return '';
 }
 
-/** Store the match the reader picked, without running title search again. */
+/** A confirmed live write still needs a catalog ISBN. Title-only matches stay in review. */
 export function bookFromConfirmedLiveMatch(
   request: ConfirmedLiveMatch,
   id: string,
 ): BookEntry | null {
+  const isbn = validLiveIsbn(request.isbn);
+  if (!isbn) return null;
   const title = request.title.trim() || 'Unknown Title';
   const author = request.author.trim() || 'Unknown Author';
-  const isbn = validLiveIsbn(request.isbn);
-  const pageCount = request.pageCount ?? 0;
-  const coverImg = request.coverImg || request.previewUrl || '';
   const metadataSource: MetadataSource = request.metadataSource ?? 'manual';
-
-  if (isbn) {
-    return {
-      id,
-      isbn,
-      title,
-      author,
-      pageCount,
-      amazonLink: generateAmazonLink(isbn),
-      coverImg,
-      status: 'to-read',
-      notes: '',
-      dateAdded: new Date().toISOString(),
-      shelfIds: [],
-      metadataSource,
-    };
-  }
-
-  if (title === 'Unknown Title') return null;
-
   return {
     id,
-    isbn: `photo-${id}`,
-    isPhotoOnly: true,
+    isbn,
     title,
     author,
-    pageCount,
-    amazonLink: '',
-    coverImg,
+    pageCount: request.pageCount ?? 0,
+    amazonLink: generateAmazonLink(isbn),
+    coverImg: request.coverImg || request.previewUrl || '',
     status: 'to-read',
     notes: '',
     dateAdded: new Date().toISOString(),
     shelfIds: [],
-    needsReview: true,
-    reviewReason: 'Live spine had no confirmed ISBN. Add details when you can.',
     metadataSource,
   };
 }

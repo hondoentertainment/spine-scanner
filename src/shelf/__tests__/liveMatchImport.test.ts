@@ -23,23 +23,15 @@ describe('confirmed live match import', () => {
       .toEqual(['book-2']);
   });
 
-  it('stores the selected no-ISBN match without substituting another title', () => {
-    const stored = bookFromConfirmedLiveMatch({
+  it('refuses a title-only match so live writes still need a confirmed ISBN', () => {
+    expect(bookFromConfirmedLiveMatch({
       title: 'Parable of the Sower',
       author: 'Octavia E. Butler',
       isbn: '',
       pageCount: 299,
       coverImg: 'https://example.test/parable.jpg',
       metadataSource: 'open_library',
-    }, 'new-1');
-    expect(stored).toMatchObject({
-      title: 'Parable of the Sower',
-      author: 'Octavia E. Butler',
-      pageCount: 299,
-      coverImg: 'https://example.test/parable.jpg',
-      metadataSource: 'open_library',
-      isPhotoOnly: true,
-    });
+    }, 'new-1')).toBeNull();
     expect(validLiveIsbn('')).toBe('');
   });
 

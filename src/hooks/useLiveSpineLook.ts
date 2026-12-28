@@ -18,6 +18,7 @@ import {
   recognitionKey,
   shouldEnhanceLiveOcr,
 } from '../shelf/liveAutoAdd.ts';
+import { LiveSessionSkip } from '../shelf/liveSession.ts';
 import {
   boxIoU,
   cropVideoSpineToDataUrl,
@@ -93,6 +94,8 @@ export function useLiveSpineLook({
   activeTrackId: string | null;
   latestRead: LiveReadPreview | null;
   retryUnresolved: () => void;
+  skipLiveTrack: (track: Pick<LiveSpineTrack, 'trackId' | 'recognitionKey' | 'isbn' | 'title' | 'author'>) => void;
+  markLiveTrackAdded: (trackId: string, bookId: string) => void;
 } {
   const autoAddEnabled = Boolean(onAutoAdd);
   const [tracks, setTracks] = useState<LiveSpineTrack[]>([]);
@@ -105,6 +108,7 @@ export function useLiveSpineLook({
   const nextTrackNumber = useRef(0);
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const guardRef = useRef(new LiveAddGuard());
+  const skipRef = useRef(new LiveSessionSkip());
   const onAutoAddRef = useRef(onAutoAdd);
   const onReviewRef = useRef(onReviewCandidate);
   const runOcrRef = useRef(runOcr);
@@ -116,13 +120,14 @@ export function useLiveSpineLook({
   const captureEpochRef = useRef(0);
   const reportedUnreadableRef = useRef(new Set<string>());
   const publishTracks = useCallback((next: LiveSpineTrack[]) => {
-    tracksRef.current = next;
+    const flagged = skipRef.current.apply(next);
+    tracksRef.current = flagged;
     // Retain the OCR key and retry budget for corroboration, but never show
     // disputed text in a pinned inspection, the overlay, or coverage counts.
     const disputed = disputedRef.current;
-    setTracks(disputed.size ? next.map(track => disputed.has(track.trackId)
+    setTracks(disputed.size ? flagged.map(track => disputed.has(track.trackId)
       ? { ...track, title: '', author: '', isbn: '', readConfidence: 0, stableReads: 0 }
-      : track) : next);
+      : track) : flagged);
   }, []);
   const invalidateCapture = useCallback(() => {
     captureEpochRef.current += 1;
@@ -145,6 +150,28 @@ export function useLiveSpineLook({
     setTracks([]);
     setSourceSize(null);
   }, []);
+  const skipLiveTrack = useCallback((
+    track: Pick<LiveSpineTrack, 'trackId' | 'recognitionKey' | 'isbn' | 'title' | 'author'>,
+  ) => {
+    const current = tracksRef.current.find((entry) => entry.trackId === track.trackId);
+    skipRef.current.skip(current ?? track);
+    publishTracks(tracksRef.current.map((entry) => (
+      entry.trackId === track.trackId || skipRef.current.has(entry)
+        ? { ...entry, added: false, skippedSession: true, addedBookId: '' }
+        : entry
+    )));
+  }, [publishTracks]);
+
+  const markLiveTrackAdded = useCallback((trackId: string, bookId: string) => {
+    const track = tracksRef.current.find((entry) => entry.trackId === trackId);
+    if (track) skipRef.current.release(track);
+    publishTracks(tracksRef.current.map((entry) => (
+      entry.trackId === trackId
+        ? { ...entry, added: true, skippedSession: false, skippedDuplicate: false, addedBookId: bookId }
+        : entry
+    )));
+  }, [publishTracks]);
+
   const retryUnresolved = useCallback(() => {
     invalidateCapture();
     const next = retryVisibleLiveReads(tracksRef.current, resolveLiveRowFocus(tracksRef.current, focusedRowRef.current, focusedTrackIdsRef.current));
@@ -178,6 +205,7 @@ export function useLiveSpineLook({
     const stopLook = () => {
       suspendTracks();
       guardRef.current.clear();
+      skipRef.current.clear();
       reportedUnreadableRef.current.clear();
       invalidateCapture();
     };
@@ -342,6 +370,7 @@ export function useLiveSpineLook({
           onReviewRef.current?.({ ...read, rawText: ocr.text ?? '' });
         } else reportExhausted(ready.trackId, crop, ocr.text ?? '');
         if (!isReadyToAutoAdd(ready) || !sameRead || addBusy || pausedRef.current) return;
+        if (skipRef.current.has(ready)) return;
         const key = recognitionKey(ready);
         if (!key || guardRef.current.has(key)) {
           publish(updated.map((track) => (
@@ -406,5 +435,5 @@ export function useLiveSpineLook({
     };
   }, [cameraError, cameraReady, enabled, videoRef, autoAddEnabled, suspendTracks, invalidateCapture, publishTracks]);
 
-  return { tracks, sourceSize, activeTrackId, latestRead, retryUnresolved };
+  return { tracks, sourceSize, activeTrackId, latestRead, retryUnresolved, skipLiveTrack, markLiveTrackAdded };
 }

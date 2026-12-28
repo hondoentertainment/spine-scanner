@@ -3,18 +3,23 @@ import { Camera, CameraOff, ChevronDown, Pause, Play, SlidersHorizontal, Loader2
 import { isValidIsbn, formatIsbnForDisplay } from '../utils/isbnValidation.ts';
 import { extractIsbnCandidates } from '../utils/ocr.ts';
 import { runBrowserShelfScan } from '../shelf/runBrowserShelfScan.ts';
-import { collectLiveReviewRow, hasExhaustedLiveRead, summarizeVisibleRows, resolveLiveRowFocus, hasUserReviewedLiveCandidate, LiveReviewRejections, MAX_LIVE_REVIEW_ROWS, type LiveReviewCandidate } from '../shelf/liveAutoAdd.ts';
+import { collectLiveReviewRow, hasExhaustedLiveRead, summarizeVisibleRows, resolveLiveRowFocus, hasUserReviewedLiveCandidate, LiveReviewRejections, MAX_LIVE_REVIEW_ROWS, recognitionKey, type LiveReviewCandidate } from '../shelf/liveAutoAdd.ts';
 import type { ShelfPhotoCoverage, ShelfReviewItem } from '../shelf/types.ts';
 import ShelfScanReview from './ShelfScanReview.tsx';
 import LiveShelfReadout from './LiveShelfReadout.tsx';
 import { cropVideoSpineToDataUrl, type LiveSpineTrack } from '../shelf/liveSpineLook.ts';
 import LiveSpineOverlay from './LiveSpineOverlay.tsx';
+import LiveSpineFixSheet from './LiveSpineFixSheet.tsx';
+import LiveSessionReviewTray from './LiveSessionReviewTray.tsx';
 import { useToast } from './Toast.tsx';
 import { useOcrEngine } from '../hooks/useOcrEngine.ts';
 import { useBarcodeScanner } from '../hooks/useBarcodeScanner.ts';
 import { useCameraStream } from '../hooks/useCameraStream.ts';
 import { useLiveSpineLook, type LiveAutoAddCandidate } from '../hooks/useLiveSpineLook.ts';
 import type { LiveAutoAddRequest, LiveAutoAddResult } from '../hooks/useScanCapture.ts';
+import { needsLiveReview, type LiveFixTarget, type LiveSessionAdd } from '../shelf/liveSession.ts';
+import type { ShelfMetadataHit } from '../shelf/types.ts';
+import { validatedCatalogIsbn } from '../shelf/catalogRanking.ts';
 import { useFrameAveraging } from '../hooks/useFrameAveraging.ts';
 import { useScanPipeline, assessVideoFrameQuality, CROP_MEDIUM, type OcrLanguage, type ScanProgress, type RunPipelineOptions, type ScanConfidenceBand, type ScanDetectionMethod } from '../hooks/useScanPipeline.ts';
 import { buildErrorDiagnostics, formatDiagnostics } from '../utils/ocrDiagnostics.ts';
@@ -164,6 +169,7 @@ const Scanner: React.FC<ScannerProps> = ({
     onShelfImport,
     onLiveAutoAdd,
     onUndoLiveAdd,
+    onViewLibrary,
     liveScanPaused = false,
     onNeedManualIsbn,
     onEditIsbn,
@@ -213,7 +219,8 @@ const Scanner: React.FC<ScannerProps> = ({
     const [showSpineLabels, setShowSpineLabels] = useState(false);
     const reviewingLive = useRef(false);
     const liveRejections = useRef(new LiveReviewRejections());
-    const [liveAdds, setLiveAdds] = useState<Array<{ id: string; title: string }>>([]);
+    const [liveAdds, setLiveAdds] = useState<LiveSessionAdd[]>([]);
+    const [liveFix, setLiveFix] = useState<LiveFixTarget | null>(null);
     const [handledFile, setHandledFile] = useState<File | null>(null);
     const pendingFile = shelfFile && shelfFile !== handledFile ? shelfFile : null;
     const [uploadingFile, setUploadingFile] = useState(false);
@@ -393,7 +400,13 @@ const Scanner: React.FC<ScannerProps> = ({
         });
         if (result.status === 'added') {
             hapticSuccess();
-            setLiveAdds((prev) => [{ id: result.book.id, title: result.book.title }, ...prev].slice(0, 6));
+            setLiveAdds((prev) => [{
+                id: result.book.id,
+                title: result.book.title,
+                isbn: result.book.isbn,
+                trackId: candidate.trackId,
+                recognitionKey: recognitionKey(candidate),
+            }, ...prev.filter((entry) => entry.id !== result.book.id)]);
             setStatus(`Added ${result.book.title}. Undo if that was a mistake.`);
             return 'added';
         }
@@ -413,12 +426,12 @@ const Scanner: React.FC<ScannerProps> = ({
         setShelfItems(liveReviewRows);
     };
 
-    const { tracks: liveTracks, sourceSize: liveSourceSize, activeTrackId, latestRead, retryUnresolved } = useLiveSpineLook({
+    const { tracks: liveTracks, sourceSize: liveSourceSize, activeTrackId, latestRead, retryUnresolved, skipLiveTrack, markLiveTrackAdded } = useLiveSpineLook({
         enabled: liveLookEnabled,
         cameraReady,
         cameraError,
         videoRef,
-        paused: processing || isScanning || liveScanPaused || liveHeld || submitting || batchFull,
+        paused: processing || isScanning || liveScanPaused || liveHeld || submitting || batchFull || liveFix !== null,
         focusedRow: shelfMode ? focusedRow : null,
         focusedTrackIds: shelfMode ? focusedTrackIds : undefined,
         runOcr,
@@ -468,11 +481,72 @@ const Scanner: React.FC<ScannerProps> = ({
         && hasExhaustedLiveRead(track) && (!shelfMode || focusedRow === null || (track.rowIndex ?? 1) === activeRowFocus));
     const unreadableReviewCount = liveReviewRows.filter((item) => item.title === 'Unknown Title' && !item.isbn).length;
 
-    const undoLiveAdd = useCallback((bookId: string, title: string) => {
-        onUndoLiveAdd?.(bookId);
-        setLiveAdds((prev) => prev.filter((entry) => entry.id !== bookId));
-        setStatus(`Removed ${title}. Point at the shelf again.`);
-    }, [onUndoLiveAdd]);
+    const undoLiveAdd = useCallback((entry: LiveSessionAdd) => {
+        onUndoLiveAdd?.(entry.id);
+        const track = liveTracks.find((item) => item.trackId === entry.trackId);
+        skipLiveTrack(track ?? {
+            trackId: entry.trackId,
+            recognitionKey: entry.recognitionKey,
+            isbn: entry.isbn,
+            title: entry.title,
+            author: '',
+        });
+        setLiveAdds((prev) => prev.filter((item) => item.id !== entry.id));
+        setStatus(`Removed ${entry.title}. That spine will stay skipped for this session.`);
+    }, [liveTracks, onUndoLiveAdd, skipLiveTrack]);
+
+    const toastedLiveAddIds = useRef(new Set<string>());
+    useEffect(() => {
+        const latest = liveAdds[0];
+        if (!latest || toastedLiveAddIds.current.has(latest.id)) return;
+        toastedLiveAddIds.current.add(latest.id);
+        toast(`Added ${latest.title}`, 'success', 8000, undefined, {
+            label: 'Undo',
+            onClick: () => undoLiveAdd(latest),
+        });
+    }, [liveAdds, toast, undoLiveAdd]);
+
+    const openLiveFix = useCallback((track: LiveSpineTrack) => {
+        const video = videoRef.current;
+        const previewUrl = (video ? cropVideoSpineToDataUrl(video, track.observedBox ?? track.box, track.preferredOrientation) : '')
+            || track.previewUrl
+            || '';
+        setLiveFix({ track, previewUrl });
+    }, []);
+
+    const confirmLiveFix = useCallback(async (hit: ShelfMetadataHit) => {
+        if (!liveFix || !onLiveAutoAdd) return;
+        if (!validatedCatalogIsbn(hit.isbn)) {
+            toast('That match has no confirmed ISBN. Review it before adding.', 'info');
+            return;
+        }
+        const { track, previewUrl } = liveFix;
+        const existing = liveAdds.find((entry) => entry.trackId === track.trackId);
+        const previousId = track.addedBookId || existing?.id;
+        const result = await onLiveAutoAdd({
+            title: hit.title,
+            author: hit.author,
+            isbn: hit.isbn,
+            confidence: 0.95,
+            previewUrl,
+            replaceBookId: previousId,
+        });
+        if (result.status === 'added') {
+            hapticSuccess();
+            markLiveTrackAdded(track.trackId, result.book.id);
+            setLiveAdds((prev) => [{
+                id: result.book.id,
+                title: result.book.title,
+                isbn: result.book.isbn,
+                trackId: track.trackId,
+                recognitionKey: track.recognitionKey,
+            }, ...prev.filter((entry) => entry.id !== result.book.id && entry.id !== previousId)]);
+            setStatus(`Added ${result.book.title}. Undo if that was a mistake.`);
+            setLiveFix(null);
+        }
+    }, [liveAdds, liveFix, markLiveTrackAdded, onLiveAutoAdd, toast]);
+
+    const liveReviewTracks = liveTracks.filter(needsLiveReview);
 
     const isBusy = useCallback(
         () => processingRef.current || submittingRef.current || isScanning || liveScanPaused || isbnSuggestions.length > 0,
@@ -1090,6 +1164,7 @@ const Scanner: React.FC<ScannerProps> = ({
     }
 
     return (
+      <>
         <div ref={containerRef} className={layout} tabIndex={0} role={immersive ? 'dialog' : undefined} aria-modal={immersive || undefined} aria-label={immersive ? 'Expanded book scanner' : "Book scanner: press Space or Enter to capture"} aria-busy={processing || isScanning}>
 
             {/* Left panel: controls */}
@@ -1125,7 +1200,8 @@ const Scanner: React.FC<ScannerProps> = ({
                 {compactShelf && (
                     <LiveShelfReadout spines={numbered} activeId={activeTrackId} latest={latestRead}
                         selection={selected} paused={liveHeld || batchFull} hint={getSimpleHint()}
-                        onClear={() => setSelection(null)} />
+                        onClear={() => setSelection(null)}
+                        onPickMatch={openLiveFix} />
                 )}
 
                 {liveLookEnabled && (!cameraError || liveReviewRows.length > 0) && (
@@ -1467,6 +1543,7 @@ const Scanner: React.FC<ScannerProps> = ({
                         latestId={shelfMode && !selected ? latestRead?.trackId : null}
                         selectedId={selected?.id}
                         onInspect={compactShelf ? inspectSpine : undefined}
+                        onFix={!shelfMode ? openLiveFix : undefined}
                         sourceSize={liveSourceSize}
                         panelRef={compactShelf ? videoRef : cameraPanelRef}
                         focusedRow={shelfMode ? activeRowFocus : null}
@@ -1490,7 +1567,7 @@ const Scanner: React.FC<ScannerProps> = ({
                         <button
                             type="button"
                             className={s.liveAddUndo}
-                            onClick={() => undoLiveAdd(liveAdds[0].id, liveAdds[0].title)}
+                            onClick={() => undoLiveAdd(liveAdds[0])}
                         >
                             Undo
                         </button>
@@ -1540,6 +1617,27 @@ const Scanner: React.FC<ScannerProps> = ({
                 )}
             </div>
         </div>
+
+            {!shelfMode && liveLookEnabled && cameraReady && !cameraError && (
+                <LiveSessionReviewTray
+                    added={liveAdds}
+                    review={liveReviewTracks}
+                    onUndo={(entry) => undoLiveAdd(entry)}
+                    onOpen={(entry) => onViewLibrary?.(entry.isbn)}
+                    onPickMatch={openLiveFix}
+                />
+            )}
+
+            {liveFix && (
+                <LiveSpineFixSheet
+                    track={liveFix.track}
+                    previewUrl={liveFix.previewUrl}
+                    alreadyAdded={Boolean(liveFix.track.added || liveAdds.some((entry) => entry.trackId === liveFix.track.trackId))}
+                    onClose={() => setLiveFix(null)}
+                    onConfirm={confirmLiveFix}
+                />
+            )}
+      </>
     );
 };
 

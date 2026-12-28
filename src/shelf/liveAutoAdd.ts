@@ -92,7 +92,7 @@ export function isConfidentLiveRead(track: LiveSpineTrack): boolean {
 
 /** Outlines stay up for a weak read. Auto-add waits until the read is stable. */
 export function isReadyToAutoAdd(track: LiveSpineTrack): boolean {
-  if (track.added || track.skippedDuplicate) return false;
+  if (track.added || track.skippedDuplicate || track.skippedSession) return false;
   if (track.misses > 0 || track.clipped) return false;
   if (track.hits < LIVE_MIN_HITS) return false;
   if (track.stableReads < LIVE_MIN_STABLE_READS) return false;
@@ -132,7 +132,7 @@ function strongTitleAndAuthor(track: LiveSpineTrack): boolean {
 export function pickNextLiveOcrTrack(tracks: LiveSpineTrack[], autoAddEnabled = false, rowIndex?: number | null): LiveSpineTrack | undefined {
   return tracks
     .filter((track) => {
-      if (track.misses > 0 || track.hits < 2 || track.added || track.skippedDuplicate || hasExhaustedLiveRead(track)) return false;
+      if (track.misses > 0 || track.hits < 2 || track.added || track.skippedDuplicate || track.skippedSession || hasExhaustedLiveRead(track)) return false;
       if (rowIndex != null && (track.rowIndex ?? 1) !== rowIndex) return false;
       // Shelf review can rest a settled ISBN. Auto mode must keep trying until
       // the add is actually resolved (added/duplicate/skipped above), not just
