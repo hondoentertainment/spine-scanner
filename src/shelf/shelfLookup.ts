@@ -1,4 +1,4 @@
-import { fetchBookMetadata, type BookMetadata } from '../hooks/useBookLookup.ts';
+import { fetchBookMetadata, type IsbnLookupResult as BookMetadata } from '../../packages/shared/src/fetchBookMetadata.ts';
 import {
   chooseShelfCatalogWork,
   distinctShelfCatalogMatches,

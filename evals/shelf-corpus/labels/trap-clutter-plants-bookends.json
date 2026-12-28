@@ -1,0 +1,69 @@
+{
+  "id": "trap-clutter-plants-bookends",
+  "bucket": "adversarial",
+  "image": "images/trap-clutter-plants-bookends.png",
+  "width": 820,
+  "height": 500,
+  "spines": [
+    {
+      "id": "trap-clutter-plants-bookends-spine-1",
+      "box": {
+        "x": 48,
+        "y": 22,
+        "width": 118,
+        "height": 452
+      },
+      "title": "Nineteen Eighty-Four",
+      "author": "George Orwell",
+      "isbn": "9780141036144",
+      "spineText": "Nineteen Eighty-Four\nGeorge Orwell",
+      "legible": true,
+      "trap": null
+    },
+    {
+      "id": "trap-clutter-plants-bookends-spine-2",
+      "box": {
+        "x": 172,
+        "y": 22,
+        "width": 118,
+        "height": 452
+      },
+      "title": "The Hobbit",
+      "author": "J.R.R. Tolkien",
+      "isbn": "9780547928227",
+      "spineText": "The Hobbit\nJ.R.R. Tolkien",
+      "legible": true,
+      "trap": null
+    },
+    {
+      "id": "trap-clutter-plants-bookends-spine-3",
+      "box": {
+        "x": 296,
+        "y": 22,
+        "width": 118,
+        "height": 452
+      },
+      "title": "Fahrenheit 451",
+      "author": "Ray Bradbury",
+      "isbn": "9781451673319",
+      "spineText": "Fahrenheit 451\nRay Bradbury",
+      "legible": true,
+      "trap": null
+    },
+    {
+      "id": "trap-clutter-plants-bookends-spine-4",
+      "box": {
+        "x": 420,
+        "y": 22,
+        "width": 118,
+        "height": 452
+      },
+      "title": "Ender's Game",
+      "author": "Orson Scott Card",
+      "isbn": "9780812550702",
+      "spineText": "Ender's Game\nOrson Scott Card",
+      "legible": true,
+      "trap": null
+    }
+  ]
+}

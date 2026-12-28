@@ -7,6 +7,10 @@
 - **Tag a shelf while scanning.** Scan has a sticky Tag shelf control for room, bookcase, and shelf. Existing locations from the library appear as quick-picks, and a new place can be typed in. Live look adds and a shelf-photo review batch pick up that tag automatically. After a batch lands, one tap applies or changes the tag on every just-scanned book.
 - **Locate on shelf.** Library search results and book details show Locate on shelf for a placed copy. It opens the visual bookshelf and physical shelf map, filters to that room, bookcase, and shelf, and briefly highlights the book's spine.
 
+### Shelf scan eval
+
+- **Offline shelf scorecard.** `npm run eval:shelf` replays a labeled shelf corpus through the current on-device detector, OCR, catalog ranking, and live auto-add. Nightly OCR checks run the same gate.
+
 ### Loan reminder
 
 - **Remind the borrower.** A lent book has a Remind action on the card and in book details. It opens a ready-made message with the title and due date. Share uses the device share sheet. Text and Email open Messages or Mail with that message filled in, and you choose the borrower.
@@ -15,6 +19,9 @@
 
 - **Outlines on the live camera.** In Auto and Shelf, the scanner finds book spines in the live video and draws a box around each one. The boxes follow the spines as the camera moves. After a spine is read, its title sits on the outline.
 - **Adds confident books automatically.** A spine is added to the library once the read is stable and confident. A weak read stays outlined and is not added yet. The same spine is not added again while it stays in view, and a book already in the library is skipped. The scanner shows what was just added, with Undo.
+- **Tap a spine to fix it.** Auto outlines can open a match sheet with the cropped spine, the top five matches, a title or author search, and Add this book or Replace. Shelf mode keeps tap-to-inspect; Pick match on the inspected spine opens the same sheet. A live write still needs a confirmed ISBN.
+- **Undo from the live toast.** An automatic add shows a toast with the title and Undo. Undo removes that book and skips the spine for the rest of the Live Look session so it is not added again immediately.
+- **Session review tray.** In Auto, a compact tray counts books added and spines still to review. Shelf mode keeps the existing live collection and Review action.
 - **Captured shelf photos still review first.** Scan shelf still opens the review list for a photo. Barcode and single-spine capture are unchanged.
 
 ### Read next from your shelf
