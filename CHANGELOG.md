@@ -7,6 +7,12 @@
 - **Tag a shelf while scanning.** Scan has a sticky Tag shelf control for room, bookcase, and shelf. Existing locations from the library appear as quick-picks, and a new place can be typed in. Live look adds and a shelf-photo review batch pick up that tag automatically. After a batch lands, one tap applies or changes the tag on every just-scanned book.
 - **Locate on shelf.** Library search results and book details show Locate on shelf for a placed copy. It opens the visual bookshelf and physical shelf map, filters to that room, bookcase, and shelf, and briefly highlights the book's spine.
 
+### Friends' shared shelves
+
+- **Follow a public share link.** On `/s/:slug`, Follow shelf saves a friend's public list on this device, with a name you choose. Friends, also reached from Reading, Library, and Profile, lists those shelves. Refresh pulls the latest public share payload, so books hidden from sharing stay off the cached list.
+- **Browse and compare.** Open a followed shelf to search, filter to books in common with your library, and save a title to Want to Read. Matching uses ISBN when both copies have one, otherwise the normalized title and author.
+- **Ask to borrow.** Each book can open a ready-made message such as "Hey Ada, could I borrow Dune by Frank Herbert sometime?" Edit it, then Share, Text, Email, or Copy. Track as requested or borrowed keeps a local note so you remember you asked. Nothing is uploaded.
+
 ### Shelf scan eval
 
 - **Offline shelf scorecard.** `npm run eval:shelf` replays a labeled shelf corpus through the current on-device detector, OCR, catalog ranking, and live auto-add. Nightly OCR checks run the same gate.

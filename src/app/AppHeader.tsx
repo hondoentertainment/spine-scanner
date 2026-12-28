@@ -57,7 +57,7 @@ export default function AppHeader({
   const navItems = destinations.filter(item => !mvp || (item.key !== 'home' && item.key !== 'want'));
   const active = pathname === '/' || pathname === '/scan' ? '/' : pathname === '/data' ? '/profile'
     : ['/calendar', '/stats'].includes(pathname) ? '/home'
-    : ['/recommendations', '/series'].includes(pathname) ? '/library' : pathname;
+    : ['/recommendations', '/series'].includes(pathname) || pathname.startsWith('/friends') ? '/library' : pathname;
 
   useEffect(() => {
     if (account.current) account.current.open = false;

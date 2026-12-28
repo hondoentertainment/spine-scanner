@@ -981,6 +981,11 @@ export default function LibraryList({ onStartScanning, initialOpenIsbn, initialO
             </button>
           </div>
         )}
+        {mvp && (
+          <button type="button" className={s.singleScan} onClick={() => navigate('/friends')} aria-label="Friends, shared shelves you follow">
+            Friends
+          </button>
+        )}
         {!mvp && (
           <details className={s.moreTools} ref={toolsRef} onKeyDown={(event) => {
             if (event.key === 'Escape') {
@@ -995,6 +1000,9 @@ export default function LibraryList({ onStartScanning, initialOpenIsbn, initialO
               </button>
               <button type="button" onClick={() => navigate('/want')}>
                 Wishlist
+              </button>
+              <button type="button" onClick={() => navigate('/friends')} aria-label="Friends, shared shelves you follow">
+                Friends
               </button>
               <button type="button" onClick={() => navigate('/stats')} aria-label="Reading stats">
                 Reading stats
