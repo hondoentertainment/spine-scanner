@@ -16,10 +16,11 @@ interface LiveSpineOverlayProps {
   latestId?: string | null;
   selectedId?: string | null;
   onInspect?: (track: LiveSpineTrack) => void;
+  onFix?: (track: LiveSpineTrack) => void;
   onFocusRow?: (row: number | null) => void;
 }
 
-const LiveSpineOverlay: React.FC<LiveSpineOverlayProps> = ({ tracks, sourceSize, panelRef, focusedRow = null, fit = 'cover', showLabels = true, numbered, activeId, latestId, selectedId, onInspect, onFocusRow }) => {
+const LiveSpineOverlay: React.FC<LiveSpineOverlayProps> = ({ tracks, sourceSize, panelRef, focusedRow = null, fit = 'cover', showLabels = true, numbered, activeId, latestId, selectedId, onInspect, onFix, onFocusRow }) => {
   const [display, setDisplay] = useState({ width: 0, height: 0 });
 
   useEffect(() => {
@@ -76,6 +77,7 @@ const LiveSpineOverlay: React.FC<LiveSpineOverlayProps> = ({ tracks, sourceSize,
         const dimmed = focusedRow !== null && (track.rowIndex ?? 1) !== focusedRow;
         const state = reading ? 'reading' : selected ? 'selected' : latest ? 'latest' : undefined;
         const inspect = onInspect && number && !dimmed && (rows.length <= 1 || focusedRow !== null);
+        const fix = !inspect && Boolean(onFix) && !dimmed;
         const tagWidth = box.width >= 37;
         return (
           <div
@@ -83,7 +85,7 @@ const LiveSpineOverlay: React.FC<LiveSpineOverlayProps> = ({ tracks, sourceSize,
             data-highlight={state}
             data-number={number || undefined}
             data-selected={selected || undefined}
-            aria-hidden={inspect ? undefined : true}
+            aria-hidden={inspect || fix ? undefined : true}
             data-testid={`live-spine-${track.trackId}`}
             className={`${s.liveSpineBox} ${track.clipped ? s.liveSpineBoxClipped : ''} ${exhausted ? s.liveSpineBoxUnreadable : ''} ${track.added ? s.liveSpineBoxAdded : ''} ${confident ? s.liveSpineBoxRead : s.liveSpineBoxPending} ${dimmed ? s.liveSpineBoxDim : ''}`}
             style={{
@@ -102,6 +104,9 @@ const LiveSpineOverlay: React.FC<LiveSpineOverlayProps> = ({ tracks, sourceSize,
             {inspect ? <button type="button" className={s.inspectSpine}
               aria-label={`Inspect spine ${number}, ${title || (track.clipped ? 'partial' : exhausted ? 'unreadable' : reading ? 'reading' : 'pending')}`}
               aria-pressed={selected} onClick={() => onInspect(track)} /> : null}
+            {fix ? <button type="button" className={s.inspectSpine}
+              aria-label={`Fix spine, ${title || (track.clipped ? 'partial' : exhausted ? 'unreadable' : 'pending')}`}
+              onClick={() => onFix?.(track)} /> : null}
             {showLabels && (title || exhausted || track.clipped) ? <span className={s.liveSpineTitle}>{title || (exhausted ? 'Unreadable' : 'Partial')}{track.clipped ? ' · edge' : ''}</span> : null}
           </div>
         );

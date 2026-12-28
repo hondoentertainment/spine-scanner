@@ -53,6 +53,13 @@ describe('LiveShelfReadout', () => {
     expect(screen.queryByRole('button')).not.toBeInTheDocument();
   });
 
+  it('offers Pick match for the inspected spine', () => {
+    const onPickMatch = vi.fn();
+    render(<LiveShelfReadout {...base} latest={latest} selection={selection} onPickMatch={onPickMatch} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Pick match' }));
+    expect(onPickMatch).toHaveBeenCalledOnce();
+  });
+
   it('ignores out-of-frame crops and falls back to current OCR activity or guidance', () => {
     const { rerender } = render(<LiveShelfReadout {...base} latest={latest} spines={[pending]} activeId={pending.trackId} />);
     const status = screen.getByRole('status');
