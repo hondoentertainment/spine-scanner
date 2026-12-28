@@ -262,6 +262,8 @@ export default function LibraryList({ onStartScanning, initialOpenIsbn, initialO
     setLocationCase(null);
     setLocationShelf(null);
     setStatusFilter('all');
+    setLocateShelfView(false);
+    setHighlightBookId(null);
     resetActivePresets();
   }, [resetActivePresets, setStatusFilter]);
 
@@ -1902,7 +1904,7 @@ export default function LibraryList({ onStartScanning, initialOpenIsbn, initialO
         </div>
       )}
 
-      {librarySegment !== 'shelves' && !emptyLibrary && !emptyFilteredResults && viewMode === 'bookshelf' && (
+      {librarySegment !== 'shelves' && !emptyLibrary && !emptyFilteredResults && viewMode === 'bookshelf' && !(locateShelfView && mvp) && (
         <VisualBookshelf
           books={filteredAndSorted}
           shelves={shelves}

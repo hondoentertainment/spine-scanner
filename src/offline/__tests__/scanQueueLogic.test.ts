@@ -74,6 +74,26 @@ describe('scan queue logic', () => {
     expect(retryDelayMs(20)).toBe(SCAN_QUEUE_LIMITS.maxDelayMs);
   });
 
+  it('updates a duplicate queued scan with the later shelf tag', () => {
+    const first = planEnqueue([], incoming('a'), 10);
+    const second = planEnqueue(first.items, {
+      id: 'b',
+      isbn: '9780141036144',
+      source: 'scan',
+      locationRoom: 'Hall',
+      locationCase: 'Pine',
+      locationShelf: '1',
+    }, 20);
+    expect(second.result.status).toBe('duplicate');
+    expect(second.items).toHaveLength(1);
+    expect(second.items[0]).toMatchObject({
+      id: 'a',
+      locationRoom: 'Hall',
+      locationCase: 'Pine',
+      locationShelf: '1',
+    });
+  });
+
   it('stores one row per ISBN and keeps a later photo', () => {
     const first = planEnqueue([], incoming('a', '978-0-14-103614-4'), 10);
     expect(first.result.status).toBe('queued');

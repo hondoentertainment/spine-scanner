@@ -99,16 +99,23 @@ export function planEnqueue(
   const keptPhoto = withoutOversizedPhoto(incoming.photo, limits);
   const current = existing.find((item) => item.dedupeKey === dedupeKey);
   if (current) {
-    const withPhoto = !current.photo && keptPhoto.photo
-      ? {
-        ...current,
-        photo: keptPhoto.photo,
-        photoBytes: keptPhoto.photoBytes,
-        updatedAt: now,
-      }
-      : current;
-    const items = existing.map((item) => (item.id === current.id ? withPhoto : { ...item }));
-    return { items, result: { status: 'duplicate', item: withPhoto } };
+    const incomingHasLocation = Boolean(incoming.locationRoom || incoming.locationCase || incoming.locationShelf);
+    const withUpdate = {
+      ...current,
+      ...(!current.photo && keptPhoto.photo
+        ? { photo: keptPhoto.photo, photoBytes: keptPhoto.photoBytes }
+        : {}),
+      ...(incomingHasLocation
+        ? {
+          locationRoom: incoming.locationRoom,
+          locationCase: incoming.locationCase,
+          locationShelf: incoming.locationShelf,
+        }
+        : {}),
+      updatedAt: now,
+    };
+    const items = existing.map((item) => (item.id === current.id ? withUpdate : { ...item }));
+    return { items, result: { status: 'duplicate', item: withUpdate } };
   }
 
   const items = existing.map((item) => ({ ...item }));
