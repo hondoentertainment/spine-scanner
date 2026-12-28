@@ -1,6 +1,7 @@
 import { Component } from 'react';
 import type { ReactNode, ErrorInfo } from 'react';
 import { captureException } from '../lib/errorMonitoring.ts';
+import { isChunkLoadError, reloadForChunkError } from '../lib/chunkRecovery.ts';
 
 interface ErrorBoundaryProps {
     children: ReactNode;
@@ -29,34 +30,14 @@ export class ErrorBoundary extends Component<ErrorBoundaryProps, ErrorBoundarySt
         captureException(error, { componentStack: info.componentStack ?? '' });
         this.props.onError?.(error, info);
 
-        if (this.isChunkLoadError(error)) {
-            this.handleChunkError();
-        }
-    }
-
-    private isChunkLoadError(error: Error): boolean {
-        return /Failed to fetch dynamically imported module|Loading chunk|Loading CSS chunk/i.test(error.message);
-    }
-
-    private handleChunkError() {
-        const reloadKey = 'spine-scanner-chunk-reload';
-        const lastReload = sessionStorage.getItem(reloadKey);
-        const now = Date.now();
-        if (lastReload && now - parseInt(lastReload) < 10_000) return;
-        sessionStorage.setItem(reloadKey, String(now));
-
-        const w = window as Window;
-        if (typeof w.caches !== 'undefined') {
-            w.caches.keys().then(names => Promise.all(names.map(n => w.caches.delete(n))))
-                .finally(() => w.location.reload());
-        } else {
-            w.location.reload();
+        if (isChunkLoadError(error)) {
+            reloadForChunkError(false);
         }
     }
 
     handleRetry = () => {
-        if (this.state.error && this.isChunkLoadError(this.state.error)) {
-            this.handleChunkError();
+        if (this.state.error && isChunkLoadError(this.state.error)) {
+            reloadForChunkError(true);
             return;
         }
         this.setState({ hasError: false, error: null });
@@ -66,8 +47,9 @@ export class ErrorBoundary extends Component<ErrorBoundaryProps, ErrorBoundarySt
         if (this.state.hasError) {
             if (this.props.fallback) return this.props.fallback;
 
+            const chunkError = this.state.error !== null && isChunkLoadError(this.state.error);
             return (
-                <div style={{
+                <div role="alert" style={{
                     padding: '2rem',
                     margin: '1rem',
                     borderRadius: '12px',
@@ -76,10 +58,12 @@ export class ErrorBoundary extends Component<ErrorBoundaryProps, ErrorBoundarySt
                     textAlign: 'center',
                 }}>
                     <h3 style={{ color: '#ef4444', marginBottom: '0.5rem' }}>
-                        Something went wrong
+                        {chunkError ? "SpineScanner needs to refresh" : "Something went wrong"}
                     </h3>
                     <p style={{ color: 'var(--text-secondary)', fontSize: '0.9rem', marginBottom: '1rem' }}>
-                        {this.state.error?.message || 'An unexpected error occurred.'}
+                        {chunkError
+                            ? 'An app file could not load. Reload the latest version; your saved books and pending scans will stay on this device.'
+                            : this.state.error?.message || 'An unexpected error occurred.'}
                     </p>
                     <button
                         onClick={this.handleRetry}
@@ -93,7 +77,7 @@ export class ErrorBoundary extends Component<ErrorBoundaryProps, ErrorBoundarySt
                             fontSize: '0.9rem',
                         }}
                     >
-                        Try again
+                        {chunkError ? "Reload app" : "Try again"}
                     </button>
                 </div>
             );
