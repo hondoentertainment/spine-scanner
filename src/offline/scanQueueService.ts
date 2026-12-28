@@ -160,6 +160,9 @@ export function queueCapturedScan(input: {
   source: ScanCaptureSource;
   photo?: Blob;
   alreadyFailed?: boolean;
+  locationRoom?: string;
+  locationCase?: string;
+  locationShelf?: string;
 }) {
   return exclusive(async () => {
     const now = runtime.now();
@@ -171,6 +174,9 @@ export function queueCapturedScan(input: {
       attempts: input.alreadyFailed ? 1 : 0,
       nextAttemptAt: input.alreadyFailed ? now + retryDelayMs(1, runtime.limits) : 0,
       lastError: input.alreadyFailed ? 'Lookup failed before the scan was saved.' : undefined,
+      locationRoom: input.locationRoom,
+      locationCase: input.locationCase,
+      locationShelf: input.locationShelf,
     });
     if (result.status !== 'full') void registerScanQueueBackgroundSync();
     return result;
