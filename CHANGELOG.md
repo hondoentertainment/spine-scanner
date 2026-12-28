@@ -4,7 +4,7 @@
 
 ### Shelf scan eval
 
-- **Offline shelf scorecard.** `npm run eval:shelf` replays a labeled shelf corpus through on-device detection, OCR, catalog matching, and live auto-add. Nightly OCR checks run the same gate.
+- **Offline shelf scorecard.** `npm run eval:shelf` replays a labeled shelf corpus through the current on-device detector, OCR, catalog ranking, and live auto-add. Nightly OCR checks run the same gate.
 
 ### Loan reminder
 

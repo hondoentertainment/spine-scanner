@@ -4,8 +4,8 @@
  *
  *   npm run eval:shelf
  *
- * Runs detectSpines → crop/OCR → parseSpineText → shelfLookup (catalog replay)
- * → liveMatch → liveAutoAdd on every labeled corpus case.
+ * Runs detectSpineRegions → crop/OCR → parseSpineText → shelfLookup (catalog replay)
+ * → catalog ranking → liveAutoAdd on every labeled corpus case.
  */
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
@@ -13,17 +13,17 @@ import { fileURLToPath } from 'node:url';
 import { performance } from 'node:perf_hooks';
 import { PNG } from 'pngjs';
 import { createWorker, type Worker } from 'tesseract.js';
-import { detectSpines } from '../src/shelf/detectSpines.ts';
+import { detectSpineRegions } from '../src/shelf/detectSpines.ts';
 import { parseSpineText } from '../src/shelf/parseSpineText.ts';
 import { lookupShelfByTitleAuthor } from '../src/shelf/shelfLookup.ts';
-import { liveMatch, normalizeMatchText, titleSimilarity } from '../src/shelf/liveMatch.ts';
+import { normalizeCatalogText, shelfTitleSimilarity } from '../src/shelf/catalogRanking.ts';
+import { enhanceLiveOcrPixels, liveOcrCropSize } from '../src/shelf/liveOcrEnhancement.ts';
 import {
   applyLiveRecognition,
   isReadyToAutoAdd,
   readLiveRecognition,
 } from '../src/shelf/liveAutoAdd.ts';
-import { detectLiveSpineRegions, updateLiveTracks, LIVE_ANALYSIS_MAX_WIDTH } from '../src/shelf/liveSpineLook.ts';
-import { defaultSpineRotation, prepareSpineCrop } from '../src/shelf/spineCrop.ts';
+import { detectLiveSpineRegions, updateLiveTracks, LIVE_ANALYSIS_MAX_WIDTH, type SpineOrientation } from '../src/shelf/liveSpineLook.ts';
 import type { RgbaImage, ShelfMetadataHit, SpineRegion } from '../src/shelf/types.ts';
 import type { LiveSpineTrack } from '../src/shelf/liveSpineLook.ts';
 
@@ -130,8 +130,8 @@ function percentile(values: number[], p: number): number {
 }
 
 function titlesAgree(expected: string, actual: string): boolean {
-  return titleSimilarity(expected, actual) >= 0.68
-    || normalizeMatchText(expected) === normalizeMatchText(actual);
+  return shelfTitleSimilarity(expected, actual) >= 0.88
+    || normalizeCatalogText(expected) === normalizeCatalogText(actual);
 }
 
 function sameBookIdentity(
@@ -141,35 +141,35 @@ function sameBookIdentity(
   const expectedIsbn = (expected.isbn ?? '').replace(/[^0-9X]/gi, '');
   const actualIsbn = (actual.isbn ?? '').replace(/[^0-9X]/gi, '');
   if (expectedIsbn && actualIsbn) return expectedIsbn === actualIsbn;
-  return normalizeMatchText(expected.title) === normalizeMatchText(actual.title);
+  return normalizeCatalogText(expected.title) === normalizeCatalogText(actual.title);
 }
 
 function createReplayFetch(catalog: CatalogReplay): typeof fetch {
   const books = Object.values(catalog.books);
   const findBook = (raw: string): CatalogBook | null => {
-    const query = normalizeMatchText(raw);
+    const query = normalizeCatalogText(raw);
     if (!query) return null;
     const direct = catalog.queries[raw.toLowerCase()] ?? catalog.queries[query];
     if (direct && catalog.books[direct]) return catalog.books[direct];
     const queryTokens = query.split(' ').filter(Boolean);
     const fuzzyContains = (title: string): boolean => {
-      const titleTokens = normalizeMatchText(title).split(' ').filter((token) => token.length >= 3 && !['the', 'and', 'of'].includes(token));
-      if (titleTokens.length === 0) return ` ${query} `.includes(` ${normalizeMatchText(title)} `);
+      const titleTokens = normalizeCatalogText(title).split(' ').filter((token) => token.length >= 3 && !['the', 'and', 'of'].includes(token));
+      if (titleTokens.length === 0) return ` ${query} `.includes(` ${normalizeCatalogText(title)} `);
       return titleTokens.every((token) => queryTokens.some((candidate) => (
         candidate === token
-        || (token.length >= 4 && candidate.length >= 4 && titleSimilarity(candidate, token) >= 0.75)
+        || (token.length >= 4 && candidate.length >= 4 && shelfTitleSimilarity(candidate, token) >= 0.75)
       )));
     };
     const sequenceHits = books
-      .filter((book) => ` ${query} `.includes(` ${normalizeMatchText(book.title)} `) || fuzzyContains(book.title))
-      .sort((a, b) => normalizeMatchText(b.title).length - normalizeMatchText(a.title).length);
+      .filter((book) => ` ${query} `.includes(` ${normalizeCatalogText(book.title)} `) || fuzzyContains(book.title))
+      .sort((a, b) => normalizeCatalogText(b.title).length - normalizeCatalogText(a.title).length);
     if (sequenceHits[0]) return sequenceHits[0];
     let best: CatalogBook | null = null;
     let bestScore = 0;
     for (const book of books) {
       const score = Math.max(
-        titleSimilarity(query, book.title),
-        titleSimilarity(query, `${book.title} ${book.author}`),
+        shelfTitleSimilarity(query, book.title),
+        shelfTitleSimilarity(query, `${book.title} ${book.author}`),
       );
       if (score > bestScore) {
         best = book;
@@ -204,23 +204,84 @@ function ocrScore(text: string, confidence: number): number {
   return letters + english * 4 - reversed * 6 + confidence / 20;
 }
 
-async function recognizeCrop(worker: Worker, image: RgbaImage, region: SpineRegion): Promise<{ text: string; confidence: number }> {
-  const primary = defaultSpineRotation(region);
-  const candidates: Array<0 | 90 | 270> = primary === 0 ? [0] : [90, 270];
-  let best = { text: '', confidence: 0 };
-  for (const rotate of candidates) {
-    const prepared = prepareSpineCrop(image, region, rotate);
-    const result = await worker.recognize(encodePng(prepared.image));
-    const text = result.data.text ?? '';
-    const confidence = result.data.confidence ?? 0;
-    const repaired = text.split('\n').map((line) => {
-      const flipped = line.split('').reverse().join('');
-      return ocrScore(flipped, confidence) > ocrScore(line, confidence) + 2 ? flipped : line;
-    }).join('\n');
-    if (ocrScore(repaired, confidence) > ocrScore(best.text, best.confidence)) {
-      best = { text: repaired, confidence };
+const copyPixel = (src: RgbaImage, sx: number, sy: number, dest: Uint8ClampedArray, di: number): void => {
+  const si = (sy * src.width + sx) * 4;
+  dest[di] = src.data[si] ?? 0;
+  dest[di + 1] = src.data[si + 1] ?? 0;
+  dest[di + 2] = src.data[si + 2] ?? 0;
+  dest[di + 3] = 255;
+};
+
+function cropRegion(image: RgbaImage, box: SpineRegion): RgbaImage {
+  const x0 = Math.max(0, Math.floor(box.x));
+  const y0 = Math.max(0, Math.floor(box.y));
+  const width = Math.max(1, Math.min(image.width - x0, Math.round(box.width)));
+  const height = Math.max(1, Math.min(image.height - y0, Math.round(box.height)));
+  const data = new Uint8ClampedArray(width * height * 4);
+  for (let y = 0; y < height; y++) {
+    for (let x = 0; x < width; x++) copyPixel(image, x0 + x, y0 + y, data, (y * width + x) * 4);
+  }
+  return { width, height, data };
+}
+
+function rotateCrop(image: RgbaImage, orientation: SpineOrientation): RgbaImage {
+  if (orientation === 'upright') return image;
+  const width = image.height;
+  const height = image.width;
+  const data = new Uint8ClampedArray(width * height * 4);
+  for (let y = 0; y < image.height; y++) {
+    for (let x = 0; x < image.width; x++) {
+      const dx = orientation === 'clockwise' ? image.height - 1 - y : y;
+      const dy = orientation === 'clockwise' ? x : image.width - 1 - x;
+      copyPixel(image, x, y, data, (dy * width + dx) * 4);
     }
-    if (ocrScore(text, confidence) >= 18 && confidence >= 70) break;
+  }
+  return { width, height, data };
+}
+
+function scaleCrop(image: RgbaImage, width: number, height: number): RgbaImage {
+  if (image.width === width && image.height === height) return image;
+  const data = new Uint8ClampedArray(width * height * 4);
+  for (let y = 0; y < height; y++) {
+    const sy = Math.min(image.height - 1, Math.floor((y * image.height) / height));
+    for (let x = 0; x < width; x++) {
+      const sx = Math.min(image.width - 1, Math.floor((x * image.width) / width));
+      copyPixel(image, sx, sy, data, (y * width + x) * 4);
+    }
+  }
+  return { width, height, data };
+}
+
+function prepareMainCrop(image: RgbaImage, region: SpineRegion, orientation: SpineOrientation, enhance: boolean): RgbaImage {
+  const rotated = rotateCrop(cropRegion(image, region), orientation);
+  const size = enhance
+    ? liveOcrCropSize(rotated.width, rotated.height)
+    : {
+      width: Math.max(1, Math.round(rotated.width * Math.min(1, 1280 / Math.max(rotated.width, rotated.height)))),
+      height: Math.max(1, Math.round(rotated.height * Math.min(1, 1280 / Math.max(rotated.width, rotated.height)))),
+    };
+  const scaled = scaleCrop(rotated, size.width, size.height);
+  if (!enhance) return scaled;
+  const enhanced = enhanceLiveOcrPixels(scaled);
+  return enhanced ? { width: scaled.width, height: scaled.height, data: enhanced } : scaled;
+}
+
+async function recognizeCrop(worker: Worker, image: RgbaImage, region: SpineRegion): Promise<{ text: string; confidence: number }> {
+  const orientations: SpineOrientation[] = region.height > region.width * 1.15
+    ? ['clockwise', 'counterclockwise', 'upright']
+    : ['upright', 'clockwise', 'counterclockwise'];
+  let best = { text: '', confidence: 0 };
+  for (const enhance of [false, true]) {
+    for (const orientation of orientations) {
+      const prepared = prepareMainCrop(image, region, orientation, enhance);
+      const result = await worker.recognize(encodePng(prepared));
+      const text = result.data.text ?? '';
+      const confidence = result.data.confidence ?? 0;
+      if (ocrScore(text, confidence) > ocrScore(best.text, best.confidence)) {
+        best = { text, confidence };
+      }
+      if (ocrScore(text, confidence) >= 18 && confidence >= 70) return best;
+    }
   }
   return best;
 }
@@ -308,7 +369,7 @@ async function main() {
   for (const entry of manifest.cases) {
     const labels = JSON.parse(readFileSync(join(CORPUS, entry.labels), 'utf8')) as CaseLabel;
     const image = loadPng(join(CORPUS, labels.image));
-    const detected = detectSpines(image);
+    const detected = detectSpineRegions(image);
     const { matches, usedG, usedD } = matchDetections(labels.spines, detected);
     tp += matches.length;
     fp += detected.length - matches.length;
@@ -347,22 +408,9 @@ async function main() {
       const ocr = await recognizeCrop(worker, image, region);
       const parsed = parseSpineText(ocr.text);
       let hit: ShelfMetadataHit | null = null;
-      if (parsed.title && parsed.title !== 'Unknown Title') {
-        hit = await lookupShelfByTitleAuthor(
-          parsed.title,
-          parsed.author === 'Unknown Author' ? '' : parsed.author,
-          replayFetch,
-        );
+      if (parsed.title && parsed.title !== 'Unknown Title' && parsed.author && parsed.author !== 'Unknown Author') {
+        hit = await lookupShelfByTitleAuthor(parsed.title, parsed.author, replayFetch);
       }
-      if (!hit && ocr.text.trim()) {
-        hit = await lookupShelfByTitleAuthor(ocr.text.replace(/\s+/g, ' ').trim(), '', replayFetch);
-      }
-      const matched = liveMatch(
-        hit && titleSimilarity(ocr.text, hit.title) >= titleSimilarity(parsed.title, hit.title)
-          ? { ...parsed, title: hit.title }
-          : parsed,
-        hit,
-      );
       ocrMatchTimes.push(performance.now() - ocrStart);
 
       if (hit) {
@@ -379,24 +427,23 @@ async function main() {
       }
 
       if (gt.legible) {
-        const ocrNorm = normalizeMatchText(ocr.text);
-        const titleTokens = normalizeMatchText(gt.title).split(' ').filter((token) => token.length > 2);
+        const ocrNorm = normalizeCatalogText(ocr.text);
+        const titleTokens = normalizeCatalogText(gt.title).split(' ').filter((token) => token.length > 2);
         const ocrHasTitle = titleTokens.length === 0
-          ? ocrNorm.includes(normalizeMatchText(gt.title))
+          ? ocrNorm.includes(normalizeCatalogText(gt.title))
           : titleTokens.filter((token) => ocrNorm.includes(token)).length >= Math.ceil(titleTokens.length * 0.6);
         if (!ocrHasTitle) {
           misses.push({ caseId: labels.id, bucket: 'ocr_garble', detail: `${gt.title} OCR="${ocr.text.replace(/\s+/g, ' ').trim()}"` });
-        } else if (!titlesAgree(gt.title, parsed.title) && !normalizeMatchText(parsed.title).includes(normalizeMatchText(gt.title))) {
+        } else if (!titlesAgree(gt.title, parsed.title) && !normalizeCatalogText(parsed.title).includes(normalizeCatalogText(gt.title))) {
           misses.push({ caseId: labels.id, bucket: 'bad_parse', detail: `${gt.title} parsed="${parsed.title}" / "${parsed.author}"` });
         }
 
-        const convertedTitle = matched.catalogConfirmed ? matched.title : (hit?.title || parsed.title);
+        const convertedTitle = hit?.title || parsed.title;
         if (
-          sameBookIdentity(gt, { title: convertedTitle, isbn: matched.isbn || hit?.isbn })
+          sameBookIdentity(gt, { title: convertedTitle, isbn: hit?.isbn || parsed.isbn || '' })
           || (hit && sameBookIdentity(gt, hit))
           || titlesAgree(gt.title, convertedTitle)
           || (hit && titlesAgree(gt.title, hit.title))
-          || titleSimilarity(ocr.text, gt.title) >= 0.68
         ) converted++;
       }
 
@@ -419,11 +466,12 @@ async function main() {
       };
       track = applyLiveRecognition(track, recognition);
       track = applyLiveRecognition(track, recognition);
-      if (isReadyToAutoAdd(track) && matched.catalogConfirmed) {
+      if (isReadyToAutoAdd(track)) {
         autoAdds++;
-        if (!sameBookIdentity(gt, matched)) {
+        const added = hit ?? { title: track.title, isbn: track.isbn };
+        if (!sameBookIdentity(gt, added)) {
           wrongAutoAdds++;
-          misses.push({ caseId: labels.id, bucket: 'false_auto_add', detail: `auto-added ${matched.title} for ${gt.title}` });
+          misses.push({ caseId: labels.id, bucket: 'false_auto_add', detail: `auto-added ${added.title} for ${gt.title}` });
         }
       }
     }

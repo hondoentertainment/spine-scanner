@@ -58,9 +58,8 @@ test.describe('Live Look multi-book row', () => {
       });
     });
 
-    await page.goto('./scan');
-    await expect(page.getByRole('heading', { level: 1, name: /spinescanner/i })).toBeVisible();
-    await page.getByRole('radio', { name: /shelf: a row of books/i }).click();
+    await page.goto('./scan?mode=shelf');
+    await expect(page.getByRole('dialog', { name: 'Expanded book scanner' })).toBeVisible();
 
     const overlay = page.getByTestId('live-spine-overlay');
     await expect(overlay).toBeVisible({ timeout: 20_000 });
