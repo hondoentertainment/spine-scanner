@@ -1,6 +1,6 @@
 // @vitest-environment node
 import { describe, expect, it } from 'vitest';
-import { classifyBooks, cleanIsbn, planInserts, readConfig, claimsMatch, validateFileUrl, tools } from '../../../api/chatgpt-mcp.ts';
+import { classifyBooks, classifyChatGptPhotoMatches, cleanIsbn, planInserts, readConfig, claimsMatch, validateFileUrl, tools } from '../../../api/chatgpt-mcp.ts';
 const owner = 'aaaaaaaa-aaaa-4aaa-aaaa-aaaaaaaaaaaa';
 const client = 'bbbbbbbb-bbbb-4bbb-bbbb-bbbbbbbbbbbb';
 const config = readConfig({ CHATGPT_MCP_ORIGIN:'https://scanner.example',SUPABASE_URL:'https://project.supabase.co',SUPABASE_ANON_KEY:'test-anon',CHATGPT_MCP_OWNER_ID:owner,CHATGPT_MCP_CLIENT_ID:client })!;
@@ -29,6 +29,10 @@ describe('private ChatGPT MCP safety and recognition',()=>{
   it('leaves uncertain or missing confidence and missing authors for review',()=>{
     const {accepted,review}=classifyBooks([{title:'1984',author:'George Orwell',isbn:'9780141036144',confidence:.98},{title:'Maybe',author:'Unknown author',confidence:1},{title:'Blur',author:'A Writer',confidence:.6},{title:'Missing',author:'A Writer'},{title:'Anonymous',confidence:.99}]);
     expect(accepted.map(b=>b.title)).toEqual(['1984']);expect(review).toHaveLength(4);
+  });
+  it('keeps partial and inferred native-vision readings out of automatic saves',()=>{
+    const {accepted,review}=classifyChatGptPhotoMatches([{title:'Existing',author:'Writer',legibility:'clear',isbn:'9780141036145'},{title:'Ambiguous',author:'Writer',legibility:'uncertain',confidence:1},{title:'Missing',author:'',legibility:'clear'},{title:'Unmarked',author:'Writer'}]);
+    expect(accepted).toEqual([{title:'Existing',author:'Writer',isbn:''}]);expect(review).toHaveLength(3);
   });
   it('does not overwrite existing books; repeat connector inserts have stable owner-specific IDs',()=>{
     const books=[{title:'THE BOOK!',author:'José Author',isbn:''},{title:'The Book',author:'Jose Author',isbn:''},{title:'Different edition',author:'Someone',isbn:'9780141036144'}];

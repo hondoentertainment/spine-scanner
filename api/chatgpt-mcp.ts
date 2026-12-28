@@ -66,6 +66,18 @@ export function classifyBooks(candidates: unknown[]) {
   for (const raw of candidates.slice(0, MAX_BOOKS)) { const b = cleanBook(raw); if (!b) continue; (usable(b) && (b.confidence ?? 0) >= AUTO_SAVE_CONFIDENCE ? accepted : review).push(b); }
   return { accepted, review };
 }
+/** Native ChatGPT vision has no calibrated server score. Save only explicitly legible title/author pairs. */
+export function classifyChatGptPhotoMatches(candidates: unknown[]) {
+  const accepted: Book[] = []; const review: Book[] = [];
+  for (const raw of candidates.slice(0, MAX_BOOKS)) {
+    const b = cleanBook(raw);
+    if (!b) continue;
+    const { title, author, isbn } = b;
+    const clear = (raw as Record<string,unknown>).legibility === 'clear';
+    (clear && usable(b) ? accepted : review).push({title, author, isbn});
+  }
+  return { accepted, review };
+}
 export function planInserts(owner: string, candidates: Book[], existing: Row[]) {
   const keys = new Set(existing.map(bookKey));
   const isbn = new Set(existing.map(r => cleanIsbn(r.isbn)).filter(Boolean));
@@ -140,6 +152,7 @@ const fileSchema = { type: 'object', properties: { file_id: {type:'string'}, dow
 const meta = { securitySchemes: authScheme };
 export const tools: Tool[] = [
   { name:'scan_shelf', title:'Scan bookshelf', description:'Identify books in an attached shelf photo using Spine Scanner Vision Assist. When auto_save is true (only when requested by the user), insert high-confidence new matches into the private library; uncertain matches remain for review. Never overwrite or remove books.', inputSchema:{ type:'object', properties:{ photo:fileSchema, auto_save:{type:'boolean', description:'True only if user wants automatic library saving.'} }, required:['photo','auto_save'], additionalProperties:false }, annotations:{ readOnlyHint:false, destructiveHint:false, idempotentHint:true, openWorldHint:true }, _meta:{ ...meta, 'openai/fileParams':['photo'] } },
+  { name:'sync_photo_matches', title:'Sync ChatGPT-recognized shelf books', description:'Use when ChatGPT can visually inspect a user-attached shelf photo, including when Spine Scanner Vision Assist is not configured, unavailable, or cannot access the attachment. Pass only the visible title and author; mark partial, ambiguous, inferred or unreadable text uncertain, and never invent an ISBN. If the user explicitly requests automatic saving, auto_save=true inserts only clear matches into the same owner library; uncertain matches are returned for review. This uses ChatGPT vision, not Spine Scanner Vision Assist. Do not claim access to a photo you cannot see. Never overwrite or delete.', inputSchema:{type:'object',properties:{photo:fileSchema,auto_save:{type:'boolean'},books:{type:'array',minItems:1,maxItems:MAX_BOOKS,items:{type:'object',properties:{title:{type:'string'},author:{type:'string'},isbn:{type:'string'},legibility:{type:'string',enum:['clear','uncertain']}},required:['title','author','legibility'],additionalProperties:false}}},required:['photo','auto_save','books'],additionalProperties:false},annotations:{readOnlyHint:false,destructiveHint:false,idempotentHint:true,openWorldHint:false},_meta:{...meta,'openai/fileParams':['photo']}},
   { name:'save_confirmed_books', title:'Save confirmed books', description:'Add explicitly user-confirmed titles and authors from a reviewed scan. Only call for the books the user confirms; do not save uncertain guesses. Existing entries are skipped and never modified.', inputSchema:{ type:'object', properties:{ books:{ type:'array', minItems:1, maxItems:MAX_BOOKS, items:{ type:'object', properties:{title:{type:'string'},author:{type:'string'},isbn:{type:'string'}},required:['title','author'],additionalProperties:false} } }, required:['books'], additionalProperties:false }, annotations:{readOnlyHint:false,destructiveHint:false,idempotentHint:true,openWorldHint:false},_meta:meta },
   { name:'library_status', title:'Check private library', description:'Return the number of books in your own synced library and optional matching titles. Does not return private notes or modify entries.', inputSchema:{ type:'object', properties:{ query:{type:'string',maxLength:200} }, additionalProperties:false }, annotations:{readOnlyHint:true,destructiveHint:false,openWorldHint:false},_meta:meta },
 ];
@@ -157,7 +170,7 @@ export default async function handler(req: Req, res: ServerResponse) {
   try { auth = await authenticate(req,config,consentCheck); } catch { return json(res,503,{error:'Account authentication unavailable.'}); }
   if (!auth) return challenge(res,config);
   if (consentCheck) return json(res,200,{owner:true});
-  const server = new Server({name:'private-spine-scanner',version:'1.0.0'}, {capabilities:{tools:{}}, instructions:'Scan a user-attached shelf photo with scan_shelf. Use auto_save only when the user requests it. Report saved, duplicates, and review separately. Never treat review candidates as confirmed. Use save_confirmed_books only after user confirmation.'});
+  const server = new Server({name:'private-spine-scanner',version:'1.0.0'}, {capabilities:{tools:{}}, instructions:'Scan a user-attached shelf photo with scan_shelf. If Vision Assist is unavailable, or you can directly read the photo, use sync_photo_matches with only visibly clear title/author pairs and mark uncertainty. Use auto_save only when requested. Report recognition source, saved, duplicates, and review separately. Use save_confirmed_books only after explicit confirmation. Never invent an ISBN or claim to see an unavailable photo.'});
   server.setRequestHandler(ListToolsRequestSchema, async () => ({tools}));
   server.setRequestHandler(CallToolRequestSchema, async ({params}) => {
     const args = params.arguments ?? {};
@@ -170,7 +183,16 @@ export default async function handler(req: Req, res: ServerResponse) {
         if (!vision.ok) throw new Error(vision.status === 429 ? 'Recognition is rate-limited. Try again later.' : 'Spine Scanner Vision Assist is unavailable. No books were saved.');
         const payload = await vision.json(); if (!Array.isArray(payload.books)) throw new Error('Recognition returned an invalid response. No books were saved.');
         const {accepted,review} = classifyBooks(payload.books);
-        return result({recognized:accepted,review, ...(args.auto_save ? await save(auth.client,config,accepted) : {saved:[],duplicates:[],alreadyPresentDuringSave:0}), autoSaved:args.auto_save});
+        return result({recognitionSource:'spine_scanner_vision',recognized:accepted,review, ...(args.auto_save ? await save(auth.client,config,accepted) : {saved:[],duplicates:[],alreadyPresentDuringSave:0}), autoSaved:args.auto_save});
+      }
+      if (params.name === 'sync_photo_matches') {
+        if (typeof args.auto_save !== 'boolean') throw new Error('Choose whether to automatically save recognized books.');
+        const photo = args.photo as Record<string,unknown> | undefined;
+        // A file reference establishes the requested workflow, not proof of recognition. No download or third-party vision request.
+        if (!photo || typeof photo.file_id !== 'string' || !photo.file_id.trim() || photo.file_id.length > 256 || (typeof photo.mime_type === 'string' && !photo.mime_type.startsWith('image/'))) throw new Error('Attach a bookshelf photo first.');
+        if (!Array.isArray(args.books) || !args.books.length || args.books.length > MAX_BOOKS) throw new Error('Provide 1–24 recognized or uncertain books. Nothing was saved.');
+        const {accepted,review} = classifyChatGptPhotoMatches(args.books);
+        return result({recognitionSource:'chatgpt_vision',recognized:accepted,review,...(args.auto_save ? await save(auth.client,config,accepted) : {saved:[],duplicates:[],alreadyPresentDuringSave:0}),autoSaved:args.auto_save});
       }
       if (params.name === 'save_confirmed_books') {
         if (!Array.isArray(args.books) || !args.books.length || args.books.length > MAX_BOOKS) throw new Error('Confirm 1–24 books at a time.');

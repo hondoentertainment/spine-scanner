@@ -39,8 +39,25 @@ describe('private MCP HTTP transport',()=>{
       if(u.startsWith(`${supabase}/rest/v1/books`)&&method==='POST'){inserts=JSON.parse(String(init?.body));expect(new Headers(init?.headers).get('prefer')).toContain('resolution=ignore-duplicates');return json(inserts.map(({id,title,author,isbn})=>({id,title,author,isbn})));}
       throw new Error('Unexpected request');
     });
-    const list=await f(url,{method:'POST',headers:headers(),body:rpc('tools/list')});expect(list.status).toBe(200);expect((await list.json()).result.tools).toHaveLength(3);
+    const list=await f(url,{method:'POST',headers:headers(),body:rpc('tools/list')});expect(list.status).toBe(200);expect((await list.json()).result.tools).toHaveLength(4);
     const scan=await f(url,{method:'POST',headers:headers(),body:rpc('tools/call',{name:'scan_shelf',arguments:{photo:{file_id:'file_test',download_url:'https://files.oaiusercontent.com/attachment'},auto_save:true}})});
     expect(scan.status).toBe(200);const body=await scan.json();expect(body.result.structuredContent.saved).toHaveLength(1);expect(body.result.structuredContent.duplicates).toHaveLength(1);expect(body.result.structuredContent.review).toHaveLength(1);expect(inserts).toHaveLength(1);expect(inserts[0]).toMatchObject({title:'New',user_id:owner,hide_from_share:true});
   }));
+  it('uses native-vision matches without photo downloads or paid recognition, saves only clear matches, and skips preview writes',async()=>run(async(url,f)=>{
+    const inserts:Record<string,unknown>[][]=[];
+    vi.spyOn(globalThis,'fetch').mockImplementation(async(input,init)=>{
+      const u=typeof input==='string'?input:input instanceof URL?input.href:input.url;
+      const method=init?.method??(input instanceof Request?input.method:'GET');
+      if(u.startsWith(`${supabase}/auth/v1/user`))return json({id:owner,aud:'authenticated',role:'authenticated',app_metadata:{},user_metadata:{},created_at:'2026-01-01T00:00:00Z'});
+      if(u.startsWith(`${supabase}/rest/v1/books`)&&method==='GET')return json([{id:'already',title:'Existing',author:'Writer',isbn:''}]);
+      if(u.startsWith(`${supabase}/rest/v1/books`)&&method==='POST'){const rows=JSON.parse(String(init?.body));inserts.push(rows);return json(rows);}
+      throw new Error('Unexpected photo or vision provider request');
+    });
+    const base={photo:{file_id:'file_test',download_url:'https://files.oaiusercontent.com/attachment',mime_type:'image/jpeg'},books:[{title:'Existing',author:'Writer',legibility:'clear'},{title:'New',author:'Writer',legibility:'clear'},{title:'Maybe',author:'Writer',legibility:'uncertain'}]};
+    const preview=await f(url,{method:'POST',headers:headers(),body:rpc('tools/call',{name:'sync_photo_matches',arguments:{...base,auto_save:false}})});
+    expect((await preview.json()).result.structuredContent.saved).toHaveLength(0);expect(inserts).toHaveLength(0);
+    const scan=await f(url,{method:'POST',headers:headers(),body:rpc('tools/call',{name:'sync_photo_matches',arguments:{...base,auto_save:true}})});
+    const body=(await scan.json()).result.structuredContent;expect(body.recognitionSource).toBe('chatgpt_vision');expect(body.saved).toHaveLength(1);expect(body.duplicates).toHaveLength(1);expect(body.review).toHaveLength(1);expect(inserts[0]).toHaveLength(1);expect(inserts[0][0]).toMatchObject({title:'New',user_id:owner,hide_from_share:true});
+  }));
+
 });
