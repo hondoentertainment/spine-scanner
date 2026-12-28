@@ -14,6 +14,16 @@ import {
   type PublicShareResult,
 } from '../sharing/publicShare.ts';
 import { fetchPublicShare } from '../sharing/shareClient.ts';
+import {
+  FollowShareError,
+  followShareLink,
+  isBookInCommon,
+  findFollowedShelf,
+  isFollowingShare,
+  unfollowShareLink,
+} from '../sharing/followedShelves.ts';
+import { useFollowedShelves } from '../hooks/useFollowedShelves.ts';
+import AskToBorrowPanel from './AskToBorrowPanel.tsx';
 import s from './share.module.css';
 
 type ShareView = 'grid' | 'list';
@@ -21,6 +31,14 @@ type SaveState = 'idle' | 'saved' | 'owned';
 
 function bookKey(book: { title: string; author: string }): string {
   return `${book.title.trim().toLowerCase()}|${book.author.trim().toLowerCase()}`;
+}
+
+function readFollowedLabel(slug: string): string {
+  return findFollowedShelf(slug)?.label ?? '';
+}
+
+function shareBookKey(book: { title: string; author: string; isbn?: string; coverImg?: string }, index: number): string {
+  return `${index}|${book.isbn ?? ''}|${book.title}|${book.author}|${book.coverImg ?? ''}`;
 }
 
 function previewImageFor(slug: string, found: boolean): string | undefined {
@@ -49,22 +67,37 @@ export default function PublicSharePage() {
   const [failed, setFailed] = useState(false);
   const [view, setView] = useState<ShareView>('grid');
   const [savedKeys, setSavedKeys] = useState<Record<string, SaveState>>({});
+  const [followLabel, setFollowLabel] = useState('');
+  const [followMessage, setFollowMessage] = useState('');
+  const [borrowKey, setBorrowKey] = useState<string | null>(null);
   const books = useBookStore((state) => state.books);
   const wanted = useWantStore((state) => state.items);
   const addWanted = useWantStore((state) => state.addWanted);
+  const followed = useFollowedShelves();
 
   const library = useMemo(
     () => books.map((book) => ({ title: book.title, author: book.author, isbn: book.isbn })),
     [books],
   );
 
+  const followedShelf = followed.shelves.find((shelf) => shelf.slug === slug) ?? null;
+  const following = Boolean(followedShelf) || isFollowingShare(slug);
+
   useEffect(() => {
     let cancelled = false;
     setResult(null);
     setFailed(false);
     setSavedKeys({});
+    setFollowMessage('');
+    setBorrowKey(null);
     void fetchPublicShare(slug).then((next) => {
-      if (!cancelled) setResult(next);
+      if (!cancelled) {
+        setResult(next);
+        if (next.found) {
+          const saved = readFollowedLabel(slug);
+          setFollowLabel(saved || next.title);
+        }
+      }
     }).catch(() => {
       if (!cancelled) setFailed(true);
     });
@@ -72,6 +105,10 @@ export default function PublicSharePage() {
       cancelled = true;
     };
   }, [slug]);
+
+  useEffect(() => {
+    if (followedShelf?.label) setFollowLabel(followedShelf.label);
+  }, [followedShelf?.label]);
 
   useEffect(() => {
     const pageUrl = sharePageUrl(slug);
@@ -116,8 +153,7 @@ export default function PublicSharePage() {
   const saveStateFor = (book: PublicBook): SaveState => {
     const key = bookKey(book);
     if (savedKeys[key]) return savedKeys[key];
-    const owned = library.some((entry) => bookKey(entry) === key);
-    if (owned) return 'owned';
+    if (isBookInCommon(book, library)) return 'owned';
     const alreadyWanted = wanted.some((entry) => bookKey(entry) === key);
     if (alreadyWanted) return 'saved';
     return 'idle';
@@ -128,13 +164,26 @@ export default function PublicSharePage() {
       title: book.title,
       author: book.author,
       coverImg: book.coverImg,
+      isbn: book.isbn,
       source: 'search',
     }, library);
     const next: SaveState = status === 'owned' ? 'owned' : status === 'invalid' ? 'idle' : 'saved';
     setSavedKeys((current) => ({ ...current, [bookKey(book)]: next }));
   };
 
+  const followShelf = async () => {
+    if (!result?.found) return;
+    setFollowMessage('');
+    try {
+      const shelf = await followShareLink(slug, followLabel || result.title, { cached: result });
+      setFollowMessage(`Following ${shelf.label}.`);
+    } catch (cause) {
+      setFollowMessage(cause instanceof FollowShareError ? cause.message : 'Could not follow this shelf.');
+    }
+  };
+
   const showLibraryLink = result?.found && result.books.some((book) => saveStateFor(book) !== 'idle');
+  const friendName = followedShelf?.label || followLabel.trim() || (result?.found ? result.title : 'Friend');
 
   return (
     <article className={s.publicPage} data-testid="public-share">
@@ -142,6 +191,37 @@ export default function PublicSharePage() {
         <h1 className={s.title}>{heading}</h1>
         <p className={s.lede}>{intro}</p>
       </header>
+      {result?.found && (
+        <form
+          className={`glass ${s.panel} ${s.form}`}
+          onSubmit={(event) => {
+            event.preventDefault();
+            if (following) {
+              unfollowShareLink(slug);
+              setFollowMessage('Unfollowed this shelf.');
+              return;
+            }
+            void followShelf();
+          }}
+        >
+          <label className={s.live} htmlFor="follow-shelf-label">Friend name</label>
+          <input
+            id="follow-shelf-label"
+            value={followLabel}
+            onChange={(event) => setFollowLabel(event.target.value)}
+            placeholder="Friend name"
+            aria-label="Friend name"
+            disabled={following}
+          />
+          <button type="submit" className={following ? s.secondary : s.primary}>
+            {following ? 'Unfollow shelf' : 'Follow shelf'}
+          </button>
+          {following && (
+            <Link className={`${s.secondary} ${s.cta}`} to={`/friends/${slug}`}>Open in Friends</Link>
+          )}
+        </form>
+      )}
+      {followMessage && <p className={s.note} role="status">{followMessage}</p>}
       {result?.found && result.books.length === 0 && (
         <p className={`glass ${s.panel} ${s.empty}`}>Nothing is on this list yet.</p>
       )}
@@ -170,15 +250,18 @@ export default function PublicSharePage() {
             aria-label="Shared books"
             data-view={view}
           >
-            {result.books.map((book) => {
+            {result.books.map((book, index) => {
               const state = saveStateFor(book);
+              const key = shareBookKey(book, index);
               const label = state === 'saved' ? 'Saved ✓' : state === 'owned' ? 'In library' : 'Save to Want to Read';
+              const common = isBookInCommon(book, library);
               return (
-                <li key={`${book.title}-${book.author}`} className={`glass ${view === 'grid' ? s.gridCard : s.card}`}>
+                <li key={key} className={`glass ${view === 'grid' ? s.gridCard : s.card}`}>
                   <CoverArt book={book} large={view === 'grid'} />
                   <div className={s.body}>
                     <h2 className={s.bookTitle}>{book.title}</h2>
                     <p className={s.author}>{book.author}</p>
+                    {common && <p className={s.note}>In common</p>}
                     <button
                       type="button"
                       className={s.primary}
@@ -187,6 +270,23 @@ export default function PublicSharePage() {
                     >
                       {label}
                     </button>
+                    <button
+                      type="button"
+                      className={s.secondary}
+                      aria-expanded={borrowKey === key}
+                      onClick={() => setBorrowKey((current) => (current === key ? null : key))}
+                    >
+                      Ask to borrow
+                    </button>
+                    {borrowKey === key && (
+                      <AskToBorrowPanel
+                        slug={slug}
+                        friendName={friendName}
+                        title={book.title}
+                        author={book.author}
+                        onClose={() => setBorrowKey(null)}
+                      />
+                    )}
                   </div>
                 </li>
               );

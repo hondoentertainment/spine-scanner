@@ -7,6 +7,7 @@ import { isConnectivityError, type ScanCaptureSource } from '../offline/scanQueu
 import { photoBlobForQueue } from '../offline/scanQueuePhoto.ts';
 import { maySyncRestoredLibrary, queueCapturedScan } from '../offline/scanQueueService.ts';
 import { validatedCatalogIsbn } from '../shelf/catalogRanking.ts';
+import { libraryForLiveAdd } from '../shelf/liveMatchImport.ts';
 import { importShelfBooks } from '../shelf/reviewImport.ts';
 import type { ShelfReviewItem } from '../shelf/types.ts';
 import { useAnalyticsStore } from '../store/useAnalyticsStore.ts';
@@ -38,6 +39,8 @@ export type LiveAutoAddRequest = {
   isbn: string;
   confidence: number;
   previewUrl?: string;
+  /** Keep this library entry until the replacement is stored. */
+  replaceBookId?: string;
 };
 
 export type LiveAutoAddResult =
@@ -119,7 +122,7 @@ export function useScanCapture(online: boolean) {
   }, [addBook, navigate, queueScanWrite, toast, track]);
 
   const handleLiveAutoAdd = useCallback(async (request: LiveAutoAddRequest): Promise<LiveAutoAddResult> => {
-    const current = useBookStore.getState().books;
+    const current = libraryForLiveAdd(useBookStore.getState().books, request.replaceBookId);
     const validIsbn = validatedCatalogIsbn(request.isbn);
 
     // Defense in depth: a title/author-only catalog work must stay in the
@@ -130,12 +133,19 @@ export function useScanCapture(online: boolean) {
       toast('Already in your library. Keep scanning.', 'info');
       return { status: 'duplicate' };
     }
+    const replacing = request.replaceBookId
+      ? useBookStore.getState().books.find((book) => book.id === request.replaceBookId)
+      : undefined;
+    if (replacing && validatedCatalogIsbn(replacing.isbn) === validIsbn) {
+      return { status: 'added', book: replacing };
+    }
     const createId = () => (
       typeof crypto.randomUUID === 'function' ? crypto.randomUUID() : Math.random().toString(36).substring(2)
     );
 
     const finishAdd = (book: BookEntry): LiveAutoAddResult => {
       addBook(book);
+      if (request.replaceBookId) removeBook(request.replaceBookId);
       track('book_added', { method: 'live_spine', isbn: book.isbn });
       if (batchMode) batchBooksAddedRef.current += 1;
       setRecentAdd({ title: book.title, isbn: book.isbn });
@@ -164,6 +174,10 @@ export function useScanCapture(online: boolean) {
     };
 
     if (validIsbn && (!online || !isOnline())) {
+      if (request.replaceBookId) {
+        toast('Connect to replace this book. The current copy is still in your library.', 'info');
+        return { status: 'skipped' };
+      }
       return queueLiveIsbn(false);
     }
 
@@ -172,7 +186,7 @@ export function useScanCapture(online: boolean) {
         const metadata = await lookupByIsbn(validIsbn, true);
         if (metadata && validatedCatalogIsbn(metadata.isbn) === validIsbn) {
           const storedIsbn = validIsbn;
-          if (isbnExistsInLibrary(storedIsbn, useBookStore.getState().books)) {
+          if (isbnExistsInLibrary(storedIsbn, libraryForLiveAdd(useBookStore.getState().books, request.replaceBookId))) {
             toast('Already in your library. Keep scanning.', 'info');
             return { status: 'duplicate' };
           }
@@ -193,10 +207,18 @@ export function useScanCapture(online: boolean) {
           });
         }
         if (takeLookupMiss() === 'network' || !isOnline()) {
+          if (request.replaceBookId) {
+            toast('Connect to replace this book. The current copy is still in your library.', 'info');
+            return { status: 'skipped' };
+          }
           return queueLiveIsbn(true);
         }
       } catch (err) {
         if (isConnectivityError(err) || !isOnline()) {
+          if (request.replaceBookId) {
+            toast('Connect to replace this book. The current copy is still in your library.', 'info');
+            return { status: 'skipped' };
+          }
           return queueLiveIsbn(true);
         }
       }

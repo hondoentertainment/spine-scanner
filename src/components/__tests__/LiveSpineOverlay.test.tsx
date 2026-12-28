@@ -61,6 +61,13 @@ describe('LiveSpineOverlay', () => {
     expect(screen.queryByText('Kindred')).not.toBeInTheDocument();
   });
 
+  it('lets Auto mode open tap-to-fix without replacing shelf inspect', () => {
+    const onFix = vi.fn();
+    render(<Harness tracks={[track()]} onFix={onFix} />);
+    fireEvent.click(screen.getByRole('button', { name: /Fix spine, Kindred/i }));
+    expect(onFix).toHaveBeenCalledOnce();
+  });
+
   it('matches numbers to the readout order and distinguishes active, latest and selected spines with labels hidden', () => {
     const last = track({ trackId: 'live-9', box: { x: 90, y: 8, width: 70, height: 84 } });
     const reading = track({ trackId: 'live-3', recognitionKey: '', title: '', isbn: '', stableReads: 0 });

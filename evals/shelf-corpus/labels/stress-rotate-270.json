@@ -1,0 +1,99 @@
+{
+  "id": "stress-rotate-270",
+  "bucket": "stress",
+  "image": "images/stress-rotate-270.png",
+  "width": 780,
+  "height": 500,
+  "spines": [
+    {
+      "id": "stress-rotate-270-spine-1",
+      "box": {
+        "x": 16,
+        "y": 22,
+        "width": 118,
+        "height": 452
+      },
+      "title": "Dune",
+      "author": "Frank Herbert",
+      "isbn": "9780441172719",
+      "spineText": "Dune\nFrank Herbert",
+      "legible": true,
+      "trap": null
+    },
+    {
+      "id": "stress-rotate-270-spine-2",
+      "box": {
+        "x": 140,
+        "y": 22,
+        "width": 118,
+        "height": 452
+      },
+      "title": "Kindred",
+      "author": "Octavia E. Butler",
+      "isbn": "9780807083697",
+      "spineText": "Kindred\nOctavia E. Butler",
+      "legible": true,
+      "trap": null
+    },
+    {
+      "id": "stress-rotate-270-spine-3",
+      "box": {
+        "x": 264,
+        "y": 22,
+        "width": 115,
+        "height": 452
+      },
+      "title": "The Left Hand of Darkness",
+      "author": "Ursula K. Le Guin",
+      "isbn": "9780441478125",
+      "spineText": "The Left Hand of Darkness\nUrsula K. Le Guin",
+      "legible": true,
+      "trap": null
+    },
+    {
+      "id": "stress-rotate-270-spine-4",
+      "box": {
+        "x": 385,
+        "y": 22,
+        "width": 104,
+        "height": 452
+      },
+      "title": "Nineteen Eighty-Four",
+      "author": "George Orwell",
+      "isbn": "9780141036144",
+      "spineText": "Nineteen Eighty-Four\nGeorge Orwell",
+      "legible": true,
+      "trap": null
+    },
+    {
+      "id": "stress-rotate-270-spine-5",
+      "box": {
+        "x": 495,
+        "y": 22,
+        "width": 104,
+        "height": 452
+      },
+      "title": "Brave New World",
+      "author": "Aldous Huxley",
+      "isbn": "9780060850524",
+      "spineText": "Brave New World\nAldous Huxley",
+      "legible": true,
+      "trap": null
+    },
+    {
+      "id": "stress-rotate-270-spine-6",
+      "box": {
+        "x": 605,
+        "y": 22,
+        "width": 115,
+        "height": 452
+      },
+      "title": "The Great Gatsby",
+      "author": "F. Scott Fitzgerald",
+      "isbn": "9780743273565",
+      "spineText": "The Great Gatsby\nF. Scott Fitzgerald",
+      "legible": true,
+      "trap": null
+    }
+  ]
+}
