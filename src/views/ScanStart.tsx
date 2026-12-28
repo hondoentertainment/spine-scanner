@@ -16,6 +16,7 @@ interface StartProps {
   batch: ReactNode;
   feedback: ReactNode;
   loading: boolean;
+  shelfTag?: ReactNode;
 }
 
 const single = [
@@ -73,7 +74,7 @@ function RecentBooks() {
 }
 
 /** A scan launch is explicit. The shelf image never stands in for camera data. */
-export default function ScanStart({ online, onPhoto, manual, batch, feedback, loading }: StartProps) {
+export default function ScanStart({ online, onPhoto, manual, batch, feedback, loading, shelfTag }: StartProps) {
   const input = useRef<HTMLInputElement>(null);
   return (
     <div className={s.start}>
@@ -120,6 +121,7 @@ export default function ScanStart({ online, onPhoto, manual, batch, feedback, lo
             <label htmlFor="manual-isbn">Enter ISBN</label>
             {manual}
           </div>
+          {shelfTag}
         </section>
       </div>
       <RecentBooks />

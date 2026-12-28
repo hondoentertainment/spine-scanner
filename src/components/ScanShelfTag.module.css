@@ -5,8 +5,8 @@
   display: flex;
   flex-direction: column;
   gap: 0.45rem;
-  margin-bottom: 0.75rem;
-  padding: 0.35rem 0;
+  margin-bottom: 0.45rem;
+  padding: 0.15rem 0;
   background: color-mix(in srgb, var(--surface-solid, #0f172a) 88%, transparent);
   backdrop-filter: blur(10px);
 }

@@ -104,10 +104,15 @@ export default function ScanView({
 
   if (start && !file) {
     return (
-      <>
-        <ScanShelfTag />
-        <ScanStart online={online} onPhoto={setPhoto} batch={batch} manual={manual} feedback={feedback} loading={loading} />
-      </>
+      <ScanStart
+        online={online}
+        onPhoto={setPhoto}
+        batch={batch}
+        manual={manual}
+        feedback={feedback}
+        loading={loading}
+        shelfTag={<ScanShelfTag />}
+      />
     );
   }
 
