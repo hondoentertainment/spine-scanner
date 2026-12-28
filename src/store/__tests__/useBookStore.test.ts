@@ -57,6 +57,20 @@ describe('useBookStore', () => {
     expect(useBookStore.getState().books[0].id).toBe('2');
   });
 
+  it('records a signed-in deletion so the next sync cannot resurrect the copy', async () => {
+    const { useAuthStore } = await import('../useAuthStore');
+    const { useSyncQueue } = await import('../useSyncQueue');
+    useSyncQueue.getState().reset();
+    useAuthStore.setState({ user: { id: 'user-1' } as never });
+    useBookStore.getState().addBook(makeBook({ id: 'gone' }));
+    useBookStore.getState().removeBook('gone');
+    expect(useBookStore.getState().books).toEqual([]);
+    expect(useSyncQueue.getState().pendingBookDeletes).toEqual(['gone']);
+    expect(useSyncQueue.getState().deleteAccountId).toBe('user-1');
+    useAuthStore.setState({ user: null });
+    useSyncQueue.getState().reset();
+  });
+
   it('updates book status', () => {
     useBookStore.getState().addBook(makeBook({ id: '1', status: 'to-read' }));
     useBookStore.getState().updateBookStatus('1', 'reading');

@@ -3,6 +3,7 @@
 ## Unreleased
 
 - Hardened cloud sync after interrupted writes: preserve cloud-only books and unresolved conflict copies, isolate signed-in libraries, and keep edits made during a refresh. Scanner writes now target newly added copies; shelf-location reapply and alternate series-copy selection preserve existing context.
+- Signed-in deletions stay deleted after the next cloud sync, without letting a partial device snapshot erase unseen cloud books. Unresolved conflict copies are parked with the account, and a library saved before account parking is not adopted by the next sign-in.
 
 ### Library intelligence pilot
 

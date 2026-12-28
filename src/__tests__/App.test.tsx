@@ -258,7 +258,7 @@ async function clickAndSettle(element: HTMLElement) {
 async function resetStores() {
   localStorage.clear();
   sessionStorage.clear();
-  useBookStore.setState({ books: [], shelves: [], ownerId: null, librariesByAccount: {} });
+  useBookStore.setState({ books: [], shelves: [], ownerId: null, ownerUnassigned: false, librariesByAccount: {} });
   useAuthStore.setState({
     user: null,
     session: null,
@@ -277,12 +277,7 @@ async function resetStores() {
     loadFromCloud: vi.fn().mockResolvedValue(undefined),
     saveToCloud: vi.fn().mockResolvedValue(undefined),
   });
-  useSyncQueue.setState({
-    pendingChanges: 0,
-    lastSyncedAt: null,
-    lastSyncFailedAt: null,
-    flushing: false,
-  });
+  useSyncQueue.getState().reset();
   useAnalyticsStore.setState({ events: [] });
   await clearOfflineScanQueue();
   lookupByIsbn.mockReset();
@@ -995,6 +990,31 @@ describe('App', () => {
     expect(useSyncQueue.getState().lastSyncFailedAt).not.toBeNull();
     expect(useSyncQueue.getState().pendingChanges).toBeGreaterThan(0);
     expect(useSyncQueue.getState().lastSyncedAt).toBeNull();
+  });
+
+  it('does not report a concurrent edit as an incomplete cloud merge', async () => {
+    useBookStore.setState({ books: [makeBook({ id: 'local', title: 'Local only' })], shelves: [] });
+    useAuthStore.setState({ user: fakeUser as never, pendingCloudLink: true });
+    let finish!: (value: unknown) => void;
+    mergeSync.mockReturnValueOnce(new Promise((resolve) => { finish = resolve; }));
+    renderApp('/home');
+    fireEvent.click(await screen.findByRole('button', { name: /merge and sync/i }));
+    act(() => useBookStore.getState().updateBookNotes('local', 'edited during merge'));
+    await act(async () => {
+      finish({
+        books: [
+          makeBook({ id: 'local', title: 'Local only' }),
+          makeBook({ id: 'cloud', title: 'Cloud copy', isbn: '9780441172719' }),
+        ],
+        shelves: [],
+      });
+    });
+    await waitFor(() => {
+      expect(screen.queryByRole('dialog', { name: /add this device/i })).not.toBeInTheDocument();
+    });
+    expect(screen.queryByText(/some account updates may have succeeded/i)).not.toBeInTheDocument();
+    expect(useBookStore.getState().books.find((book) => book.id === 'local')?.notes).toBe('edited during merge');
+    expect(useBookStore.getState().books.map((book) => book.id).sort()).toEqual(['cloud', 'local']);
   });
 
   it('does not upload a scan before the reader accepts linking this device', async () => {

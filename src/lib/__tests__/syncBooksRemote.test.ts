@@ -50,7 +50,10 @@ vi.mock('../supabase', () => ({
         upsert: (...args: unknown[]) => t.upsert(...args),
         delete: () => ({
           in: (...args: unknown[]) => t.deleteIn(...args),
-          eq: (...scope: unknown[]) => ({ eq: (...id: unknown[]) => t.deleteEq(...scope, ...id) }),
+          eq: (...scope: unknown[]) => ({
+            eq: (...id: unknown[]) => t.deleteEq(...scope, ...id),
+            in: (...args: unknown[]) => t.deleteIn(...scope, ...args),
+          }),
         }),
       };
     },
@@ -68,8 +71,18 @@ vi.mock('../errorMonitoring', () => ({
 
 const saveSnapshot = vi.fn();
 const setBookConflicts = vi.fn();
+const clearConfirmedDeletes = vi.fn();
 vi.mock('../../store/useSyncQueue', () => ({
-  useSyncQueue: { getState: () => ({ saveSnapshot, setBookConflicts }) },
+  useSyncQueue: {
+    getState: () => ({
+      saveSnapshot,
+      setBookConflicts,
+      clearConfirmedDeletes,
+      deleteAccountId: null,
+      pendingBookDeletes: [],
+      pendingShelfDeletes: [],
+    }),
+  },
 }));
 
 // Import AFTER the mocks so the implementation picks them up.
@@ -308,8 +321,8 @@ describe('pushBooks', () => {
 describe('explicit scan undo', () => {
   it('deletes only the selected copy in the current account', async () => {
     await expect(deleteScannedBook('user-1', 'copy-1')).resolves.toBe(true);
-    expect(tables.books.deleteEq).toHaveBeenCalledWith('user_id', 'user-1', 'id', 'copy-1');
-    expect(tables.books.deleteIn).not.toHaveBeenCalled();
+    expect(tables.books.deleteIn).toHaveBeenCalledWith('user_id', 'user-1', 'id', ['copy-1']);
+    expect(tables.books.deleteEq).not.toHaveBeenCalled();
   });
 });
 

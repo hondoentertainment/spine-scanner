@@ -3,6 +3,7 @@ import type { Session, SupabaseClient } from '@supabase/supabase-js';
 import { createJSONStorage } from 'zustand/middleware';
 import { createAuthStore } from '../../../packages/shared/src/authStore.ts';
 import { createLibraryStore } from '../../../packages/shared/src/libraryStore.ts';
+import { LEGACY_UNOWNED_LIBRARY_ID } from '../../../packages/shared/src/libraryAccount.ts';
 import { mergePulledLibrary } from '../../../packages/shared/src/libraryMerge.ts';
 import type { BookEntry, Shelf } from '../../types';
 
@@ -110,5 +111,31 @@ describe('account library switch', () => {
     expect(library.getState().books.map((entry) => entry.id)).toEqual(['book-a']);
     expect(library.getState().books.map((entry) => entry.id)).not.toContain('device-b');
     expect(library.getState().books.map((entry) => entry.id)).not.toContain('book-b');
+  });
+
+  it('does not adopt a pre-parking library into the next signed-in account', async () => {
+    const saved = memoryStorage();
+    saved.setItem('spine-scanner-storage', JSON.stringify({
+      state: {
+        books: [book('legacy-a', 'Saved before account parking')],
+        shelves: [shelf('legacy-shelf', 'Legacy')],
+      },
+      version: 0,
+    }));
+    const library = createLibraryStore({
+      storage: createJSONStorage(() => saved),
+    });
+    await library.persist.rehydrate();
+    expect(library.getState().ownerUnassigned).toBe(true);
+    expect(library.getState().books.map((entry) => entry.id)).toEqual(['legacy-a']);
+
+    library.getState().claimAccount(null);
+    expect(library.getState().books).toEqual([]);
+    expect(library.getState().librariesByAccount[LEGACY_UNOWNED_LIBRARY_ID]?.books.map((entry) => entry.id)).toEqual(['legacy-a']);
+
+    library.getState().claimAccount('account-b');
+    expect(library.getState().books.map((entry) => entry.id)).not.toContain('legacy-a');
+    expect(library.getState().ownerId).toBe('account-b');
+    expect(library.getState().librariesByAccount[LEGACY_UNOWNED_LIBRARY_ID]?.books.map((entry) => entry.id)).toEqual(['legacy-a']);
   });
 });

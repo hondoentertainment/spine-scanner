@@ -480,8 +480,10 @@ describe('ShelfScanReview import preparation', () => {
     fireEvent.click(apply);
 
     expect(screen.getByText('Organized 2 books to add.')).toBeInTheDocument();
-    expect(within(screen.getByTestId('shelf-review-new')).getByText('Read · Fiction · Living room · Case A · Shelf 2')).toBeInTheDocument();
-    expect(within(screen.getByTestId('shelf-review-manual')).getByText('Read · Living room · Case A · Shelf 2')).toBeInTheDocument();
+    expect(within(screen.getByTestId('shelf-review-new')).getByText('Read · Fiction · Living room')).toBeInTheDocument();
+    expect(within(screen.getByTestId('shelf-review-new')).getByText('Living room · Case A · Shelf 2')).toBeInTheDocument();
+    expect(within(screen.getByTestId('shelf-review-manual')).getByText('Read · Living room')).toBeInTheDocument();
+    expect(within(screen.getByTestId('shelf-review-manual')).getByText('Living room · Case A · Shelf 2')).toBeInTheDocument();
     expect(useBookStore.getState().books).toEqual(existing);
     // A subsequent shelf-only change must preserve each earlier room/case.
     fireEvent.change(screen.getByLabelText('Shelf number or name'), { target: { value: '3' } });

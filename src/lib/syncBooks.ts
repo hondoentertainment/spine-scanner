@@ -184,15 +184,36 @@ export async function pushShelves(userId: string, shelves: Shelf[], options: { p
 
 /** Explicit undo of one scanned copy; never infer deletions from a library snapshot. */
 export async function deleteScannedBook(userId: string, bookId: string): Promise<boolean> {
+  return deleteCloudBooks(userId, [bookId]);
+}
+
+/** Delete only the copies or shelves the reader explicitly removed. */
+export async function deleteCloudBooks(userId: string, bookIds: string[]): Promise<boolean> {
   if (!supabase) return false;
+  if (bookIds.length === 0) return true;
   try {
     await withRetry(async () => {
-      const { error } = await supabase!.from('books').delete().eq('user_id', userId).eq('id', bookId);
+      const { error } = await supabase!.from('books').delete().eq('user_id', userId).in('id', bookIds);
       if (error) throw error;
     });
     return true;
   } catch (err) {
-    captureException(err, { area: 'deleteScannedBook', userId });
+    captureException(err, { area: 'deleteCloudBooks', userId });
+    return false;
+  }
+}
+
+export async function deleteCloudShelves(userId: string, shelfIds: string[]): Promise<boolean> {
+  if (!supabase) return false;
+  if (shelfIds.length === 0) return true;
+  try {
+    await withRetry(async () => {
+      const { error } = await supabase!.from('shelves').delete().eq('user_id', userId).in('id', shelfIds);
+      if (error) throw error;
+    });
+    return true;
+  } catch (err) {
+    captureException(err, { area: 'deleteCloudShelves', userId });
     return false;
   }
 }
@@ -314,15 +335,26 @@ export async function mergeSync(
   // the destructive stale-row reconciliation against an incomplete pull.
   if (remoteShelves === null || !isCurrent()) return null;
 
-  // Keep both copies so the profile can offer "this device" vs "other device".
-  const conflicts = findBookConflicts(localBooks, remoteBooks);
+  const queue = useSyncQueue.getState();
+  const pendingBookDeletes = queue.deleteAccountId === userId ? queue.pendingBookDeletes : [];
+  const pendingShelfDeletes = queue.deleteAccountId === userId ? queue.pendingShelfDeletes : [];
+  const deletedBooks = new Set(pendingBookDeletes);
+  const deletedShelves = new Set(pendingShelfDeletes);
+  // Explicit local deletions stay deleted. A union must not resurrect them,
+  // and a snapshot that omitted unseen cloud books still must not prune those.
+  const visibleRemoteBooks = remoteBooks.filter((book) => !deletedBooks.has(book.id));
+  const visibleRemoteShelves = remoteShelves.filter((shelf) => !deletedShelves.has(shelf.id));
+  const visibleLocalBooks = localBooks.filter((book) => !deletedBooks.has(book.id));
+  const visibleLocalShelves = localShelves.filter((shelf) => !deletedShelves.has(shelf.id));
 
-  const mergedBooks = migrateBooks(mergeBooksLists(localBooks, remoteBooks));
-  const mergedShelves = mergeShelvesLists(localShelves, remoteShelves);
+  // Keep both copies so the profile can offer "this device" vs "other device".
+  const conflicts = findBookConflicts(visibleLocalBooks, visibleRemoteBooks);
+
+  const mergedBooks = migrateBooks(mergeBooksLists(visibleLocalBooks, visibleRemoteBooks));
+  const mergedShelves = mergeShelvesLists(visibleLocalShelves, visibleRemoteShelves);
 
   // Persist both versions BEFORE any remote overwrite. A retry cannot
   // reconstruct an overwritten remote edition or note from the server.
-  const queue = useSyncQueue.getState();
   queue.saveSnapshot(localBooks);
   queue.setBookConflicts(conflicts, userId);
 
@@ -334,6 +366,12 @@ export async function mergeSync(
   if (!pushOk) return { ...result, incomplete: true };
   if (!await pushShelves(userId, mergedShelves)) return isCurrent() ? { ...result, incomplete: true } : null;
   if (!isCurrent()) return null;
+
+  const booksDeleted = await deleteCloudBooks(userId, pendingBookDeletes);
+  const shelvesDeleted = await deleteCloudShelves(userId, pendingShelfDeletes);
+  if (!isCurrent()) return null;
+  if (!booksDeleted || !shelvesDeleted) return { ...result, incomplete: true };
+  useSyncQueue.getState().clearConfirmedDeletes(userId, pendingBookDeletes, pendingShelfDeletes);
 
   addBreadcrumb('sync', 'Merge sync completed', {
     mergedBooks: mergedBooks.length,

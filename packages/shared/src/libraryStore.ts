@@ -12,6 +12,7 @@ export interface LibraryPersisted {
   shelves: Shelf[];
   /** Account the visible books belong to. Absent on libraries saved before account switching. */
   ownerId?: string | null;
+  ownerUnassigned?: boolean;
   librariesByAccount?: Record<string, AccountLibrary>;
 }
 
@@ -81,6 +82,8 @@ interface BookStore {
   mergeBooks: (keepId: string, removeIds: string[]) => void;
   /** Account the visible books belong to. Null is the signed-out scratch list. */
   ownerId: string | null;
+  /** True when persisted books predate account parking and have no recorded owner. */
+  ownerUnassigned: boolean;
   /** Libraries parked for accounts that are not signed in. Never merged into the current upload. */
   librariesByAccount: Record<string, AccountLibrary>;
   /**
@@ -99,6 +102,7 @@ export function createLibraryStore(options: CreateLibraryStoreOptions = {}) {
       books: [],
       shelves: [],
       ownerId: null,
+      ownerUnassigned: false,
       librariesByAccount: {},
       claimAccount: (userId) => set((state) => switchLibraryAccount(state, userId)),
       addBook: (book) => set((state) => ({ books: [normalizeBookEntry(book), ...state.books] })),
@@ -284,11 +288,18 @@ export function createLibraryStore(options: CreateLibraryStoreOptions = {}) {
             shelves: Array.isArray(library.shelves) ? library.shelves : [],
           };
         }
+        const ownerFieldPresent = Boolean(p && Object.prototype.hasOwnProperty.call(p, 'ownerId'));
+        const shelves = p?.shelves ?? currentState.shelves;
+        const ownerUnassigned = Boolean(
+          p?.ownerUnassigned
+          || (!ownerFieldPresent && (migratedBooks.length > 0 || shelves.length > 0)),
+        );
         return {
           ...currentState,
           books: normalizeBooks(migratedBooks),
-          shelves: p?.shelves ?? currentState.shelves,
+          shelves,
           ownerId: typeof p?.ownerId === 'string' ? p.ownerId : null,
+          ownerUnassigned,
           librariesByAccount,
         };
       },

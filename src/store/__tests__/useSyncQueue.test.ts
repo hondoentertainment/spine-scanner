@@ -3,17 +3,7 @@ import { useSyncQueue } from '../useSyncQueue';
 
 describe('useSyncQueue', () => {
   beforeEach(() => {
-    useSyncQueue.setState({
-      pendingChanges: 0,
-      lastSyncedAt: null,
-      lastSyncFailedAt: null,
-      flushing: false,
-      hadConflictLastSync: false,
-      lastConflictBookIds: [],
-      bookConflicts: [],
-      syncHistory: [],
-      pendingMutations: [],
-    });
+    useSyncQueue.getState().reset();
   });
 
   describe('conflict tracking', () => {
@@ -209,5 +199,21 @@ describe('useSyncQueue', () => {
     useSyncQueue.getState().resolveBookConflict('b1');
     expect(useSyncQueue.getState().hadConflictLastSync).toBe(false);
     expect(useSyncQueue.getState().bookConflicts).toEqual([]);
+  });
+
+  it('parks unresolved conflict copies with the account instead of discarding them', () => {
+    const local = { id: 'b1', title: 'Local' } as never;
+    const remote = { id: 'b1', title: 'Remote notes' } as never;
+    useSyncQueue.getState().setBookConflicts([{ bookId: 'b1', local, remote }], 'account-a');
+    useSyncQueue.getState().noteBookDeletes(['gone'], 'account-a');
+    useSyncQueue.getState().parkAccountSyncState('account-a');
+    expect(useSyncQueue.getState().bookConflicts).toEqual([]);
+    expect(useSyncQueue.getState().conflictsByAccount['account-a']?.[0]?.remote.title).toBe('Remote notes');
+    useSyncQueue.getState().restoreAccountSyncState('account-b');
+    expect(useSyncQueue.getState().bookConflicts).toEqual([]);
+    expect(useSyncQueue.getState().pendingBookDeletes).toEqual([]);
+    useSyncQueue.getState().restoreAccountSyncState('account-a');
+    expect(useSyncQueue.getState().bookConflicts[0]?.remote.title).toBe('Remote notes');
+    expect(useSyncQueue.getState().pendingBookDeletes).toEqual(['gone']);
   });
 });

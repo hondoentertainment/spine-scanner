@@ -57,8 +57,25 @@ const cloud = vi.hoisted(() => {
             return Promise.resolve({ error: null });
           },
           eq(column: string, value: unknown) {
-            tables[name] = table(name).filter((row) => row[column] !== value);
-            return Promise.resolve({ error: null });
+            let narrowed = false;
+            const chain = {
+              in(inColumn: string, ids: unknown[]) {
+                narrowed = true;
+                const drop = new Set(ids);
+                tables[name] = table(name).filter((row) => !(row[column] === value && drop.has(row[inColumn])));
+                return Promise.resolve({ error: null });
+              },
+              then(
+                onFulfilled: (value: { error: null }) => unknown,
+                onRejected?: (reason: unknown) => unknown,
+              ) {
+                if (!narrowed) {
+                  tables[name] = table(name).filter((row) => row[column] !== value);
+                }
+                return Promise.resolve({ error: null }).then(onFulfilled, onRejected);
+              },
+            };
+            return chain;
           },
         };
       },
@@ -231,5 +248,34 @@ describe('syncBooks across devices and accounts', () => {
     const restored = await mergeSync('account-a', phone.getState().books, phone.getState().shelves);
     expect(ids(restored!.books)).toEqual(ids(refreshed!.books));
     expect(ids(await pullBooks('account-b'))).toEqual(['b-book', 'scratch']);
+  });
+
+  it('keeps an explicit deletion deleted without dropping unseen cloud books', async () => {
+    const date = '2026-01-01T00:00:00.000Z';
+    await mergeSync('account-a', [
+      book('keep', 'Keep me', date),
+      book('remove-me', 'Delete me', date),
+      book('cloud-only', 'Only in the cloud', date),
+    ]);
+    useSyncQueue.getState().noteBookDeletes(['remove-me'], 'account-a');
+    const afterDelete = await mergeSync('account-a', [book('keep', 'Keep me', date)]);
+    expect(ids(afterDelete?.books)).toEqual(['cloud-only', 'keep']);
+    expect(ids(await pullBooks('account-a'))).toEqual(['cloud-only', 'keep']);
+    expect(useSyncQueue.getState().pendingBookDeletes).toEqual([]);
+
+    const retry = await mergeSync('account-a', afterDelete!.books);
+    expect(ids(retry?.books)).toEqual(['cloud-only', 'keep']);
+    expect(ids(await pullBooks('account-a'))).toEqual(['cloud-only', 'keep']);
+  });
+
+  it('does not resurrect a deleted book when a later scan uploads only the new copy', async () => {
+    const date = '2026-01-01T00:00:00.000Z';
+    await mergeSync('account-a', [book('keep', 'Keep me', date), book('remove-me', 'Delete me', date)]);
+    useSyncQueue.getState().noteBookDeletes(['remove-me'], 'account-a');
+    await pushBooks('account-a', [book('new-scan', 'New scan', date)]);
+    expect(ids(await pullBooks('account-a'))).toEqual(['keep', 'new-scan', 'remove-me']);
+    const merged = await mergeSync('account-a', [book('keep', 'Keep me', date), book('new-scan', 'New scan', date)]);
+    expect(ids(merged?.books)).toEqual(['keep', 'new-scan']);
+    expect(ids(await pullBooks('account-a'))).toEqual(['keep', 'new-scan']);
   });
 });

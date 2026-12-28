@@ -4,6 +4,7 @@ import { getCloudLinkDecision, setCloudLinkDecision, shouldOfferLocalMerge } fro
 import { addBreadcrumb, captureException } from '../lib/errorMonitoring.ts';
 import { mergeSync, type LibraryMergeResult } from '../lib/syncBooks.ts';
 import { reconcileInFlightLibrary, type LibrarySnapshot } from '../lib/reconcileInFlightLibrary.ts';
+import { LEGACY_UNOWNED_LIBRARY_ID } from '../../packages/shared/src/libraryAccount.ts';
 import { useAuthStore } from '../store/useAuthStore.ts';
 import { useBookStore } from '../store/useBookStore.ts';
 import { useSyncQueue } from '../store/useSyncQueue.ts';
@@ -39,7 +40,12 @@ export function useLibrarySync() {
     if ((next.changedDuringSync || merged.incomplete) && useSyncQueue.getState().pendingChanges === 0) {
       markDirty(merged.incomplete ? 'Incomplete cloud sync' : 'Library edited during sync');
     }
-    return !merged.incomplete && !next.changedDuringSync;
+    // A successful pull can still leave local edits pending. That is not an
+    // incomplete cloud merge, and the caller must not report it as one.
+    return {
+      cloudComplete: !merged.incomplete,
+      changedDuringSync: next.changedDuringSync,
+    };
   }, [setBooks, setShelves, markDirty]);
 
   useEffect(() => {
@@ -50,29 +56,31 @@ export function useLibrarySync() {
     setMergeOffer(null);
     setMergeError(null);
     const library = useBookStore.getState();
-    if (library.ownerId !== (userId ?? null)) {
+    if (library.ownerId !== (userId ?? null) || library.ownerUnassigned) {
       // Park a previous account's library rather than uploading it under a new ID.
-      if (library.ownerId) useSyncQueue.getState().reset();
+      if (library.ownerId) useSyncQueue.getState().parkAccountSyncState(library.ownerId);
       library.claimAccount(userId ?? null);
     }
     setFlushing(false);
     if (!userId) return;
     const queue = useSyncQueue.getState();
-    if (queue.conflictAccountId !== userId) queue.setBookConflicts([], userId);
+    if (queue.conflictAccountId !== userId) queue.restoreAccountSyncState(userId);
     const current = () => isActive(userId, requestEpoch);
     const { books: localBooks, shelves: localShelves } = useBookStore.getState();
+    const legacyBooks = useBookStore.getState().librariesByAccount[LEGACY_UNOWNED_LIBRARY_ID]?.books ?? [];
     prevBooksRef.current = localBooks;
     prevShelvesRef.current = localShelves;
     const decision = getCloudLinkDecision(userId);
     const action = shouldOfferLocalMerge({
-      localBookCount: localBooks.length,
+      localBookCount: localBooks.length + legacyBooks.length,
       pendingCloudLink: useAuthStore.getState().pendingCloudLink,
       decision,
     });
+    const offerLegacyLibrary = legacyBooks.length > 0 && decision !== 'later';
 
-    if (action === 'offer') {
+    if (action === 'offer' || offerLegacyLibrary) {
       if (decision == null) setCloudLinkDecision(userId, 'offer');
-      setMergeOffer({ count: localBooks.length });
+      setMergeOffer({ count: localBooks.length + legacyBooks.length });
       initialSyncDone.current = true;
       prevBooksRef.current = localBooks;
       prevShelvesRef.current = localShelves;
@@ -92,8 +100,9 @@ export function useLibrarySync() {
       try {
         const merged = await mergeSync(userId, localBooks, localShelves, current);
         if (!current()) return;
-        if (merged && applyResult({ books: localBooks, shelves: localShelves }, merged)) {
-          markSynced();
+        const applied = merged ? applyResult({ books: localBooks, shelves: localShelves }, merged) : null;
+        if (merged && applied?.cloudComplete) {
+          if (!applied.changedDuringSync) markSynced();
           setCloudLinkDecision(userId, 'merged');
           useAuthStore.setState({ pendingCloudLink: false });
         } else {
@@ -149,8 +158,9 @@ export function useLibrarySync() {
       });
       const merged = await mergeSync(user.id, before.books, before.shelves, current);
       if (!current()) return { ok: false, reason: 'signed-out' };
-      if (merged && applyResult(before, merged)) {
-        markSynced();
+      const applied = merged ? applyResult(before, merged) : null;
+      if (merged && applied?.cloudComplete) {
+        if (!applied.changedDuringSync) markSynced();
         if (user?.id) {
           setCloudLinkDecision(user.id, 'merged');
           useAuthStore.setState({ pendingCloudLink: false });
@@ -206,20 +216,30 @@ export function useLibrarySync() {
     if (!user?.id || useSyncQueue.getState().flushing) return;
     const requestEpoch = epoch.current;
     const current = () => isActive(user.id, requestEpoch);
-    const before = useBookStore.getState();
     setMergeError(null);
     setFlushing(true);
     try {
-      const merged = await mergeSync(user.id, before.books, before.shelves, current);
+      const legacy = useBookStore.getState().librariesByAccount[LEGACY_UNOWNED_LIBRARY_ID];
+      if (legacy && (legacy.books.length > 0 || legacy.shelves.length > 0)) {
+        const currentLibrary = useBookStore.getState();
+        setBooks([...legacy.books, ...currentLibrary.books]);
+        setShelves([...legacy.shelves, ...currentLibrary.shelves]);
+        const librariesByAccount = { ...currentLibrary.librariesByAccount };
+        delete librariesByAccount[LEGACY_UNOWNED_LIBRARY_ID];
+        useBookStore.setState({ librariesByAccount, ownerId: user.id, ownerUnassigned: false });
+      }
+      const mergeBefore = useBookStore.getState();
+      const merged = await mergeSync(user.id, mergeBefore.books, mergeBefore.shelves, current);
       if (!current()) return;
-      if (!merged || !applyResult(before, merged)) {
+      const applied = merged ? applyResult(mergeBefore, merged) : null;
+      if (!merged || !applied?.cloudComplete) {
         markSyncFailed();
         setMergeError(merged
           ? 'Sync is incomplete. Your combined library is saved on this device; some account updates may have succeeded. Retry to finish.'
           : 'Could not reach your account. Your local books are safe; account updates could not be confirmed.');
         return;
       }
-      markSynced();
+      if (!applied.changedDuringSync) markSynced();
       setCloudLinkDecision(user.id, 'merged');
       useAuthStore.setState({ pendingCloudLink: false });
       setMergeOffer(null);
@@ -233,7 +253,7 @@ export function useLibrarySync() {
     } finally {
       if (current()) setFlushing(false);
     }
-  }, [user, applyResult, isActive, markSynced, markSyncFailed, setFlushing, toast]);
+  }, [user, applyResult, isActive, markSynced, markSyncFailed, setBooks, setShelves, setFlushing, toast]);
 
   const declineCloudMerge = useCallback(() => {
     if (user?.id) setCloudLinkDecision(user.id, 'later');

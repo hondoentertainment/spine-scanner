@@ -58,6 +58,16 @@ interface SyncQueueStore {
   bookConflicts: BookConflictSnapshot[];
   /** Account scope of conflict snapshots; never retain another account’s conflicts. */
   conflictAccountId: string | null;
+  /** Unresolved conflict copies parked while another account is signed in. */
+  conflictsByAccount: Record<string, BookConflictSnapshot[]>;
+  /** Explicit local book deletions waiting to be removed from the cloud. */
+  pendingBookDeletes: string[];
+  /** Explicit local shelf deletions waiting to be removed from the cloud. */
+  pendingShelfDeletes: string[];
+  /** Account that owns the pending deletions. */
+  deleteAccountId: string | null;
+  /** Pending deletions parked for accounts that are not signed in. */
+  deletesByAccount: Record<string, { books: string[]; shelves: string[] }>;
   /** Newest-first record of recent sync attempts. */
   syncHistory: SyncHistoryEntry[];
   /** Labels for local edits that have not been pushed yet. */
@@ -86,6 +96,16 @@ interface SyncQueueStore {
   setBookConflicts: (conflicts: BookConflictSnapshot[], accountId?: string) => void;
   /** Drop one resolved conflict. Clears the flag when none remain. */
   resolveBookConflict: (bookId: string) => void;
+  /** Park this account's unresolved conflicts and deletions, then clear the visible copies. */
+  parkAccountSyncState: (accountId: string) => void;
+  /** Restore parked conflicts and deletions for the account that just signed in. */
+  restoreAccountSyncState: (accountId: string | null) => void;
+  /** Remember an explicit book deletion so a later union cannot resurrect it. */
+  noteBookDeletes: (ids: string[], accountId: string) => void;
+  /** Remember an explicit shelf deletion so a later union cannot resurrect it. */
+  noteShelfDeletes: (ids: string[], accountId: string) => void;
+  /** Drop deletions that the cloud has confirmed. */
+  clearConfirmedDeletes: (accountId: string, books: string[], shelves: string[]) => void;
 }
 
 export const useSyncQueue = create<SyncQueueStore>()(
@@ -101,6 +121,11 @@ export const useSyncQueue = create<SyncQueueStore>()(
       lastConflictBookIds: [],
       bookConflicts: [],
       conflictAccountId: null,
+      conflictsByAccount: {},
+      pendingBookDeletes: [],
+      pendingShelfDeletes: [],
+      deleteAccountId: null,
+      deletesByAccount: {},
       syncHistory: [],
       pendingMutations: [],
 
@@ -149,6 +174,11 @@ export const useSyncQueue = create<SyncQueueStore>()(
           lastConflictBookIds: [],
           bookConflicts: [],
           conflictAccountId: null,
+          conflictsByAccount: {},
+          pendingBookDeletes: [],
+          pendingShelfDeletes: [],
+          deleteAccountId: null,
+          deletesByAccount: {},
           syncHistory: [],
           pendingMutations: [],
         }),
@@ -204,6 +234,101 @@ export const useSyncQueue = create<SyncQueueStore>()(
             hadConflictLastSync: lastConflictBookIds.length > 0,
           };
         }),
+
+      parkAccountSyncState: (accountId) =>
+        set((state) => {
+          const conflictsByAccount = { ...state.conflictsByAccount };
+          if (state.conflictAccountId === accountId && state.bookConflicts.length > 0) {
+            conflictsByAccount[accountId] = state.bookConflicts;
+          }
+          const deletesByAccount = { ...state.deletesByAccount };
+          if (state.deleteAccountId === accountId && (state.pendingBookDeletes.length > 0 || state.pendingShelfDeletes.length > 0)) {
+            deletesByAccount[accountId] = {
+              books: state.pendingBookDeletes,
+              shelves: state.pendingShelfDeletes,
+            };
+          }
+          return {
+            pendingChanges: 0,
+            lastSyncedAt: null,
+            lastSyncFailedAt: null,
+            flushing: false,
+            lastGoodSnapshot: null,
+            lastGoodSnapshotAt: null,
+            hadConflictLastSync: false,
+            lastConflictBookIds: [],
+            bookConflicts: [],
+            conflictAccountId: null,
+            conflictsByAccount,
+            pendingBookDeletes: [],
+            pendingShelfDeletes: [],
+            deleteAccountId: null,
+            deletesByAccount,
+            syncHistory: [],
+            pendingMutations: [],
+          };
+        }),
+
+      restoreAccountSyncState: (accountId) =>
+        set((state) => {
+          if (!accountId) {
+            return {
+              bookConflicts: [],
+              conflictAccountId: null,
+              lastConflictBookIds: [],
+              hadConflictLastSync: false,
+              pendingBookDeletes: [],
+              pendingShelfDeletes: [],
+              deleteAccountId: null,
+            };
+          }
+          const parkedConflicts = state.conflictsByAccount[accountId] ?? [];
+          const parkedDeletes = state.deletesByAccount[accountId] ?? { books: [], shelves: [] };
+          const conflictsByAccount = { ...state.conflictsByAccount };
+          delete conflictsByAccount[accountId];
+          const deletesByAccount = { ...state.deletesByAccount };
+          delete deletesByAccount[accountId];
+          return {
+            conflictAccountId: accountId,
+            bookConflicts: parkedConflicts,
+            lastConflictBookIds: parkedConflicts.map((conflict) => conflict.bookId),
+            hadConflictLastSync: parkedConflicts.length > 0,
+            pendingBookDeletes: parkedDeletes.books,
+            pendingShelfDeletes: parkedDeletes.shelves,
+            deleteAccountId: accountId,
+            conflictsByAccount,
+            deletesByAccount,
+          };
+        }),
+
+      noteBookDeletes: (ids, accountId) =>
+        set((state) => {
+          if (ids.length === 0) return state;
+          const pendingBookDeletes = state.deleteAccountId === accountId
+            ? [...new Set([...state.pendingBookDeletes, ...ids])]
+            : [...new Set(ids)];
+          return { pendingBookDeletes, deleteAccountId: accountId };
+        }),
+
+      noteShelfDeletes: (ids, accountId) =>
+        set((state) => {
+          if (ids.length === 0) return state;
+          const pendingShelfDeletes = state.deleteAccountId === accountId
+            ? [...new Set([...state.pendingShelfDeletes, ...ids])]
+            : [...new Set(ids)];
+          return { pendingShelfDeletes, deleteAccountId: accountId };
+        }),
+
+      clearConfirmedDeletes: (accountId, books, shelves) =>
+        set((state) => {
+          if (state.deleteAccountId !== accountId) return state;
+          const dropBooks = new Set(books);
+          const dropShelves = new Set(shelves);
+          return {
+            pendingBookDeletes: state.pendingBookDeletes.filter((id) => !dropBooks.has(id)),
+            pendingShelfDeletes: state.pendingShelfDeletes.filter((id) => !dropShelves.has(id)),
+          };
+        }),
     }),
     {
       name: 'spine-scanner-sync-queue',
@@ -217,6 +342,11 @@ export const useSyncQueue = create<SyncQueueStore>()(
         lastConflictBookIds: state.lastConflictBookIds,
         bookConflicts: state.bookConflicts,
         conflictAccountId: state.conflictAccountId,
+        conflictsByAccount: state.conflictsByAccount,
+        pendingBookDeletes: state.pendingBookDeletes,
+        pendingShelfDeletes: state.pendingShelfDeletes,
+        deleteAccountId: state.deleteAccountId,
+        deletesByAccount: state.deletesByAccount,
         syncHistory: state.syncHistory,
         pendingMutations: state.pendingMutations,
       }),

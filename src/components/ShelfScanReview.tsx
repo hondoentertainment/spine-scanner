@@ -623,8 +623,9 @@ const ShelfScanReview: React.FC<ShelfScanReviewProps> = ({
                     {possibleEditions.length > 0 && (
                       <span className={s.duplicateSummary}>Possible other edition in library ({possibleEditions.length}). Keep or skip this copy.</span>
                     )}
-                    {(statusLabel || assignedShelves.length > 0 || physicalLocation) && (
-                      <span className={s.assignment}>{[statusLabel, ...assignedShelves, physicalLocation].filter(Boolean).join(' · ')}</span>
+                    {physicalLocation && <span className={s.assignment}>{physicalLocation}</span>}
+                    {(statusLabel || assignedShelves.length > 0) && (
+                      <span className={s.assignment}>{[statusLabel, ...assignedShelves].filter(Boolean).join(' · ')}</span>
                     )}
                   </>
                 ) : (
@@ -652,8 +653,9 @@ const ShelfScanReview: React.FC<ShelfScanReviewProps> = ({
                       {possibleEditions.length > 0 && (
                         <span className={s.duplicateSummary}>Possible other edition in library ({possibleEditions.length}). Keep or skip this copy.</span>
                       )}
-                      {(statusLabel || assignedShelves.length > 0 || physicalLocation) && (
-                        <span className={s.assignment}>{[statusLabel, ...assignedShelves, physicalLocation].filter(Boolean).join(' · ')}</span>
+                      {physicalLocation && <span className={s.assignment}>{physicalLocation}</span>}
+                      {(statusLabel || assignedShelves.length > 0) && (
+                        <span className={s.assignment}>{[statusLabel, ...assignedShelves].filter(Boolean).join(' · ')}</span>
                       )}
                     </span>
                   </button>
