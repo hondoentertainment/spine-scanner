@@ -574,7 +574,7 @@ async function main() {
   writeFileSync(join(ROOT, 'evals', 'last-report.md'), md);
 
   console.log(md);
-  if (!passed) process.exitCode = 1;
+  if (!passed && process.env.SHELF_EVAL_REPORT_ONLY !== '1') process.exitCode = 1;
 }
 
 main().catch((error) => {

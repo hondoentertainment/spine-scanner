@@ -1,4 +1,5 @@
 import type { BookEntry, ReadingSession, Shelf } from '../types.ts';
+import { isOnLoan } from '../utils/loans.ts';
 import { parseDisplayDate } from '../utils/formatDate.ts';
 import { normalizeForMatching } from '../utils/editionDuplicates.ts';
 import {
@@ -60,6 +61,10 @@ export interface SelectReadNextOptions {
   shelves?: Array<Pick<Shelf, 'id' | 'name'>>;
   filter?: ReadNextFilter;
   limit?: number;
+  /** Only consider books within this known-page budget, when selected. */
+  maxPages?: number;
+  /** Exclude loaned copies from suggestions, while leaving the whole backlog count intact. */
+  availableOnly?: boolean;
   now?: Date;
   rng?: () => number;
   /** When true, rotate among equally strong candidates. Mix stays stable when false. */
@@ -160,7 +165,7 @@ function seriesProgressMap(books: BookEntry[]): Map<string, SeriesProgress> {
   return map;
 }
 
-function nextInSeriesCandidates(unread: BookEntry[], progress: Map<string, SeriesProgress>): BookEntry[] {
+function nextInSeriesCandidates(unread: BookEntry[], progress: Map<string, SeriesProgress>, eligibleIds: Set<string>): BookEntry[] {
   const grouped = new Map<string, BookEntry[]>();
   for (const book of unread) {
     const key = seriesKey(book.seriesName);
@@ -182,11 +187,13 @@ function nextInSeriesCandidates(unread: BookEntry[], progress: Map<string, Serie
         : indexed.filter((book) => (book.seriesIndex as number) > floor);
       const pool = ahead.length > 0 ? ahead : indexed;
       pool.sort((a, b) => (a.seriesIndex as number) - (b.seriesIndex as number) || compareDateAddedAsc(a, b));
-      nextBooks.push(pool[0]);
+      const nextIndex = pool[0].seriesIndex;
+      const eligible = pool.find((book) => book.seriesIndex === nextIndex && eligibleIds.has(book.id));
+      if (eligible) nextBooks.push(eligible);
       continue;
     }
     const fallback = [...members].sort(compareDateAddedAsc);
-    if (fallback[0]) nextBooks.push(fallback[0]);
+    if (fallback[0] && eligibleIds.has(fallback[0].id)) nextBooks.push(fallback[0]);
   }
 
   return nextBooks.sort((a, b) => {
@@ -389,15 +396,23 @@ export function selectReadNext(options: SelectReadNextOptions): ReadNextPick[] {
     shelves = [],
     filter = 'mix',
     limit = READ_NEXT_PICK_COUNT,
+    maxPages,
+    availableOnly = false,
     now = new Date(),
     rng = Math.random,
     shuffle = false,
   } = options;
-  const unread = unreadOwnedBooks(books);
+  const allUnread = unreadOwnedBooks(books);
+  const unread = allUnread.filter((book) =>
+    (!availableOnly || !isOnLoan(book))
+    && (maxPages == null || (book.pageCount > 0 && book.pageCount <= maxPages)));
   if (unread.length === 0 || limit <= 0) return [];
 
   const progress = seriesProgressMap(books);
-  const seriesNext = nextInSeriesCandidates(unread, progress);
+  const eligibleIds = new Set(unread.map((book) => book.id));
+  // A later volume is not the next unread one just because its predecessor
+  // is on loan or too long for the chosen reading window.
+  const seriesNext = nextInSeriesCandidates(allUnread, progress, eligibleIds);
   const quick = unread.filter(isQuickWin).sort((a, b) => a.pageCount - b.pageCount || compareDateAddedAsc(a, b));
   const waiting = [...unread].sort(compareDateAddedAsc);
   const signals = moodSignals(books, shelves, now);

@@ -2,10 +2,10 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import type { ManualIsbnFormHandle } from '../components/ManualIsbnForm.tsx';
 import { useToast } from '../components/Toast.tsx';
-import { pushBooks } from '../lib/syncBooks.ts';
+import { deleteScannedBook, pushBooks } from '../lib/syncBooks.ts';
 import { isConnectivityError, type ScanCaptureSource } from '../offline/scanQueueLogic.ts';
 import { photoBlobForQueue } from '../offline/scanQueuePhoto.ts';
-import { queueCapturedScan } from '../offline/scanQueueService.ts';
+import { maySyncRestoredLibrary, queueCapturedScan } from '../offline/scanQueueService.ts';
 import { validatedCatalogIsbn } from '../shelf/catalogRanking.ts';
 import { libraryForLiveAdd } from '../shelf/liveMatchImport.ts';
 import { importShelfBooks } from '../shelf/reviewImport.ts';
@@ -14,6 +14,7 @@ import { useAnalyticsStore } from '../store/useAnalyticsStore.ts';
 import { useAuthStore } from '../store/useAuthStore.ts';
 import { useBookStore } from '../store/useBookStore.ts';
 import { useProfileStore } from '../store/useProfileStore.ts';
+import { useSyncQueue } from '../store/useSyncQueue.ts';
 import {
   activeScanShelfLocation,
   useScanShelfTagStore,
@@ -68,6 +69,26 @@ export function useScanCapture(online: boolean) {
   const isbnFormRef = useRef<ManualIsbnFormHandle>(null);
   const batchMode = preferences.batchModeDefault;
   const batchBooksAddedRef = useRef(0);
+  const scanWriteTail = useRef<Promise<unknown>>(Promise.resolve());
+
+  // Scanner writes only the copies actually added or explicitly undone, not
+  // a potentially stale full library. Serialize these writes so undo follows add.
+  const queueScanWrite = useCallback((operation: (userId: string) => Promise<boolean>) => {
+    if (!user?.id || !online || !maySyncRestoredLibrary()) return;
+    const userId = user.id;
+    const work = scanWriteTail.current.then(async () => {
+      if (useAuthStore.getState().user?.id !== userId || !maySyncRestoredLibrary()) return;
+      if (!await operation(userId)) throw new Error('Cloud write incomplete');
+    });
+    scanWriteTail.current = work.catch(() => {
+      if (useAuthStore.getState().user?.id === userId) {
+        const queue = useSyncQueue.getState();
+        if (queue.pendingChanges === 0) queue.markDirty('Scan cloud write incomplete');
+        queue.markSyncFailed();
+        toast('Cloud sync failed. Changes saved locally.', 'warning');
+      }
+    });
+  }, [user, online, toast]);
 
   const handlePhotoCapture = useCallback((imageDataUrl: string) => {
     const session = useScanShelfTagStore.getState().scanSession;
@@ -81,10 +102,8 @@ export function useScanCapture(online: boolean) {
       label: 'View',
       onClick: () => navigate(`/library?isbn=${encodeURIComponent(newBook.isbn)}`),
     });
-    if (user && online) {
-      void pushBooks(user.id, [...books, newBook]).catch(() => toast('Cloud sync failed. Changes saved locally.', 'warning'));
-    }
-  }, [addBook, books, user, online, toast, track, navigate]);
+    queueScanWrite((userId) => pushBooks(userId, [newBook]));
+  }, [addBook, queueScanWrite, toast, track, navigate]);
 
   const handleShelfImport = useCallback((items: ShelfReviewItem[]) => {
     const session = useScanShelfTagStore.getState().scanSession;
@@ -111,12 +130,9 @@ export function useScanCapture(online: boolean) {
         ? `/library?isbn=${encodeURIComponent(added[0].isbn)}`
         : '/library'),
     });
-    if (user && online) {
-      const next = useBookStore.getState().books;
-      void pushBooks(user.id, next).catch(() => toast('Cloud sync failed. Changes saved locally.', 'warning'));
-    }
+    queueScanWrite((userId) => pushBooks(userId, added));
     return true;
-  }, [addBook, navigate, online, toast, track, user]);
+  }, [addBook, navigate, queueScanWrite, toast, track]);
 
   const handleLiveAutoAdd = useCallback(async (request: LiveAutoAddRequest): Promise<LiveAutoAddResult> => {
     const session = useScanShelfTagStore.getState().scanSession;
@@ -152,10 +168,7 @@ export function useScanCapture(online: boolean) {
       track('book_added', { method: 'live_spine', isbn: placed.isbn });
       if (batchMode) batchBooksAddedRef.current += 1;
       setRecentAdd({ title: placed.title, isbn: placed.isbn });
-      if (user && online) {
-        const next = useBookStore.getState().books;
-        void pushBooks(user.id, next).catch(() => toast('Cloud sync failed. Changes saved locally.', 'warning'));
-      }
+      queueScanWrite((userId) => pushBooks(userId, [placed]));
       return { status: 'added', book: placed };
     };
 
@@ -250,7 +263,7 @@ export function useScanCapture(online: boolean) {
       reviewReason: 'Printed ISBN read repeatedly, but the exact catalog edition could not be verified. Confirm the details.',
       metadataSource: 'manual',
     });
-  }, [addBook, batchMode, lookupByIsbn, online, removeBook, takeLookupMiss, toast, track, user]);
+  }, [addBook, batchMode, lookupByIsbn, online, queueScanWrite, removeBook, takeLookupMiss, toast, track]);
 
   const handleUndoLiveAdd = useCallback((bookId: string) => {
     const book = useBookStore.getState().books.find((entry) => entry.id === bookId);
@@ -259,11 +272,8 @@ export function useScanCapture(online: boolean) {
     useScanShelfTagStore.getState().forgetBook(bookId);
     setRecentAdd((current) => (current?.isbn === book.isbn ? null : current));
     toast(`Removed ${book.title}`, 'info');
-    if (user && online) {
-      const next = useBookStore.getState().books;
-      void pushBooks(user.id, next).catch(() => toast('Cloud sync failed. Changes saved locally.', 'warning'));
-    }
-  }, [online, removeBook, toast, user]);
+    queueScanWrite((userId) => deleteScannedBook(userId, bookId));
+  }, [queueScanWrite, removeBook, toast]);
 
   useEffect(() => {
     if (!batchMode) batchBooksAddedRef.current = 0;
@@ -297,10 +307,8 @@ export function useScanCapture(online: boolean) {
       onClick: () => navigate(`/library?isbn=${encodeURIComponent(placed.isbn)}`),
     });
 
-    if (user && online) {
-      void pushBooks(user.id, [...books, placed]).catch(() => toast('Cloud sync failed. Changes saved locally.', 'warning'));
-    }
-  }, [addBook, batchMode, books, navigate, online, toast, track, user]);
+    queueScanWrite((userId) => pushBooks(userId, [placed]));
+  }, [addBook, batchMode, navigate, queueScanWrite, toast, track]);
 
   const saveForLater = async (
     isbn: string,

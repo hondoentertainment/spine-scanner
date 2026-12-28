@@ -462,3 +462,38 @@ describe('selectReadNext', () => {
     expect(picks[0]?.book.id).toBe('only');
   });
 });
+
+describe('available reading window', () => {
+  it('filters loaned copies, unknown lengths and books above the selected page budget without losing series history', () => {
+    const books = [
+      makeBook({ id: 'one', status: 'read', seriesName: 'Series', seriesIndex: 1 }),
+      makeBook({ id: 'two', seriesName: 'Series', seriesIndex: 2, pageCount: 100 }),
+      makeBook({ id: 'long', pageCount: 400 }),
+      makeBook({ id: 'unknown', pageCount: 0 }),
+      makeBook({ id: 'lent', pageCount: 80, loan: { borrowerName: 'Reader', lentAt: '2026-12-01' } }),
+    ];
+    expect(selectReadNext({ books, maxPages: 120, availableOnly: true }).map((pick) => pick.book.id)).toEqual(['two']);
+    expect(selectReadNext({ books, maxPages: 120, availableOnly: true, filter: 'series' })[0]?.book.id).toBe('two');
+    expect(getUnreadBacklogInsights(books).unreadCount).toBe(4);
+  });
+});
+
+it('does not recommend a later series volume when the next volume is outside the time window', () => {
+  const books = [
+    makeBook({ id: 'one', status: 'read', seriesName: 'Series', seriesIndex: 1 }),
+    makeBook({ id: 'two', seriesName: 'Series', seriesIndex: 2, pageCount: 400 }),
+    makeBook({ id: 'three', seriesName: 'Series', seriesIndex: 3, pageCount: 80 }),
+  ];
+  expect(selectReadNext({ books, maxPages: 120, availableOnly: true, filter: 'series' })).toEqual([]);
+});
+
+it('chooses an eligible alternate copy of the next series volume without skipping to a later one', () => {
+  const books = [
+    makeBook({ id: 'one', status: 'read', seriesName: 'Series', seriesIndex: 1 }),
+    makeBook({ id: 'two-lent', seriesName: 'Series', seriesIndex: 2, pageCount: 80, loan: { borrowerName: 'Reader', lentAt: '2026-12-01' } }),
+    makeBook({ id: 'two-long', seriesName: 'Series', seriesIndex: 2, pageCount: 500 }),
+    makeBook({ id: 'two-available', seriesName: 'Series', seriesIndex: 2, pageCount: 100 }),
+    makeBook({ id: 'three', seriesName: 'Series', seriesIndex: 3, pageCount: 80 }),
+  ];
+  expect(selectReadNext({ books, maxPages: 120, availableOnly: true, filter: 'series' }).map((pick) => pick.book.id)).toEqual(['two-available']);
+});

@@ -869,6 +869,7 @@ const ProfileSettings: React.FC<ProfileSettingsProps> = ({ onClose, onGuide, inl
                   try {
                     const parsed = JSON.parse(lastGoodSnapshot) as import('../types.ts').BookEntry[];
                     useBookStore.getState().setBooks(parsed);
+                    useSyncQueue.getState().forgetBookDeletes(parsed.map((book) => book.id));
                     clearSnapshot();
                     toast('Library restored from snapshot', 'success');
                   } catch {

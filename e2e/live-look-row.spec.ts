@@ -10,7 +10,8 @@ const SHELF_PNG = join(__dirname, '..', 'evals', 'shelf-corpus', 'images', 'clea
 test.describe('Live Look multi-book row', () => {
   test.use({ viewport: { width: 412, height: 915 } });
 
-  test('outlines several spines on a mobile shelf row', async ({ page }) => {
+  test('outlines several spines on a mobile shelf row', async ({ page, browserName }) => {
+    test.skip(browserName !== 'chromium', 'Synthetic camera fixture uses Chromium canvas capture');
     const dataUrl = `data:image/png;base64,${readFileSync(SHELF_PNG).toString('base64')}`;
     await seedE2eLocalState(page);
     await page.addInitScript((src) => {
