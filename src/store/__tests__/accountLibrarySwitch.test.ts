@@ -130,12 +130,15 @@ describe('account library switch', () => {
     expect(library.getState().books.map((entry) => entry.id)).toEqual(['legacy-a']);
 
     library.getState().claimAccount(null);
-    expect(library.getState().books).toEqual([]);
-    expect(library.getState().librariesByAccount[LEGACY_UNOWNED_LIBRARY_ID]?.books.map((entry) => entry.id)).toEqual(['legacy-a']);
+    expect(library.getState().books.map((entry) => entry.id)).toEqual(['legacy-a']);
+    expect(library.getState().shelves.map((entry) => entry.id)).toEqual(['legacy-shelf']);
+    expect(library.getState().ownerUnassigned).toBe(true);
+    expect(library.getState().librariesByAccount[LEGACY_UNOWNED_LIBRARY_ID]).toBeUndefined();
 
     library.getState().claimAccount('account-b');
     expect(library.getState().books.map((entry) => entry.id)).not.toContain('legacy-a');
     expect(library.getState().ownerId).toBe('account-b');
     expect(library.getState().librariesByAccount[LEGACY_UNOWNED_LIBRARY_ID]?.books.map((entry) => entry.id)).toEqual(['legacy-a']);
+    expect(library.getState().librariesByAccount[LEGACY_UNOWNED_LIBRARY_ID]?.shelves.map((entry) => entry.id)).toEqual(['legacy-shelf']);
   });
 });

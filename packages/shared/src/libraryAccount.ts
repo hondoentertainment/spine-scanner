@@ -41,18 +41,20 @@ function hasLibraryRows(state: Pick<AccountLibraryState, 'books' | 'shelves'>): 
  * Point the visible library at `userId`.
  * A previous account's rows are parked and are not left in the visible list.
  * Signed-out scans (ownerId null, owner assigned) stay visible and are adopted
- * by the next account. A library saved before account parking is not scratch:
- * signing out parks it, and a later sign-in does not silently adopt it.
+ * by the next account. A library saved before account parking stays visible
+ * while signed out, and a later sign-in parks it instead of adopting it.
  * Passing null parks the current account and leaves an empty scratch list.
  */
 export function switchLibraryAccount(state: AccountLibraryState, userId: string | null): AccountLibraryState {
   if (state.ownerId === userId && !state.ownerUnassigned) return state;
 
+  // Signed-out local libraries, including ones saved before account parking,
+  // stay on this device until someone signs in.
+  if (!userId && !state.ownerId) return state;
+
   const librariesByAccount = { ...state.librariesByAccount };
   if (state.ownerId) {
     librariesByAccount[state.ownerId] = copyLibrary(state.books, state.shelves);
-  } else if (state.ownerUnassigned && hasLibraryRows(state) && !userId) {
-    librariesByAccount[LEGACY_UNOWNED_LIBRARY_ID] = copyLibrary(state.books, state.shelves);
   }
 
   if (!userId) {
@@ -65,23 +67,16 @@ export function switchLibraryAccount(state: AccountLibraryState, userId: string 
     };
   }
 
+  // A pre-parking library is not scratch for the signing-in account.
+  if (state.ownerUnassigned && !state.ownerId && hasLibraryRows(state)) {
+    librariesByAccount[LEGACY_UNOWNED_LIBRARY_ID] = copyLibrary(state.books, state.shelves);
+  }
+
   const parked = librariesByAccount[userId] ?? emptyLibrary();
   delete librariesByAccount[userId];
 
-  // Session restore after an upgrade: bind the unowned library to the account
-  // that is already signed in. Do not treat it as scratch for a later user.
-  if (state.ownerUnassigned && !state.ownerId) {
-    return {
-      ownerId: userId,
-      ownerUnassigned: false,
-      books: normalizeBooks(migrateBooks(mergeBooksLists(state.books, parked.books))),
-      shelves: mergeShelvesLists(state.shelves, parked.shelves),
-      librariesByAccount,
-    };
-  }
-
-  const unownedBooks = state.ownerId ? [] : state.books;
-  const unownedShelves = state.ownerId ? [] : state.shelves;
+  const unownedBooks = state.ownerId || state.ownerUnassigned ? [] : state.books;
+  const unownedShelves = state.ownerId || state.ownerUnassigned ? [] : state.shelves;
 
   return {
     ownerId: userId,

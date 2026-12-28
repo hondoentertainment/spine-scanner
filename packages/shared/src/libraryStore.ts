@@ -90,6 +90,7 @@ interface BookStore {
    * Show this account's library. Another account's cached rows are parked
    * first so a later refresh cannot upload them under the new user id.
    * Null parks the current account and clears the visible list.
+   * A signed-out library that has no owner stays visible.
    */
   claimAccount: (userId: string | null) => void;
 }
