@@ -145,11 +145,13 @@ export function useScanCapture(online: boolean) {
 
     const queueLiveIsbn = async (alreadyFailed: boolean): Promise<LiveAutoAddResult> => {
       const photo = await photoBlobForQueue(request.previewUrl).catch(() => undefined);
+      const queuedLocation = activeScanShelfLocation();
       const queued = await queueCapturedScan({
         isbn: validIsbn,
         source: 'ocr',
         photo,
         alreadyFailed,
+        ...(queuedLocation ?? {}),
       });
       if (queued.status === 'full') {
         toast('Offline queue is full. Discard a failed scan, or connect and try again.', 'error');
@@ -278,11 +280,13 @@ export function useScanCapture(online: boolean) {
     alreadyFailed: boolean,
   ): Promise<ScanHandlerResult> => {
     const photo = await photoBlobForQueue(options.imageDataUrl).catch(() => undefined);
+    const queuedLocation = activeScanShelfLocation();
     const result = await queueCapturedScan({
       isbn,
       source: options.source ?? 'scan',
       photo,
       alreadyFailed,
+      ...(queuedLocation ?? {}),
     });
     if (result.status === 'full') {
       toast('Offline queue is full. Discard a failed scan, or connect and try again.', 'error');

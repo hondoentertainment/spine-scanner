@@ -791,6 +791,8 @@ describe('LibraryList', () => {
     fireEvent.change(screen.getByLabelText('Search library'), { target: { value: 'Dune' } });
     fireEvent.click(screen.getByRole('button', { name: 'Locate on shelf: Dune' }));
 
+    expect(useProfileStore.getState().preferences.libraryStatusFilter).toBe(DEFAULT_PREFERENCES.libraryStatusFilter);
+    expect(useProfileStore.getState().preferences.libraryViewMode).toBe(DEFAULT_PREFERENCES.libraryViewMode);
     expect(screen.getByRole('tab', { name: 'Shelves' })).toHaveAttribute('aria-selected', 'true');
     expect(screen.getByText('Physical shelf map')).toBeInTheDocument();
     expect(screen.getByRole('treeitem', { name: 'Shelf 2 in Oak, Study, 1 book, selected' })).toBeInTheDocument();
@@ -817,5 +819,23 @@ describe('LibraryList', () => {
     expect(screen.getByRole('tab', { name: 'Shelves' })).toHaveAttribute('aria-selected', 'true');
     expect(document.querySelector('[data-book-id="study"]')).toHaveAttribute('data-highlighted', 'true');
     expect(screen.getByRole('button', { name: 'Open Dune by Frank Herbert' })).toHaveAttribute('aria-current', 'true');
+  });
+
+  it('keeps the list locate control outside the row open button', () => {
+    useProfileStore.setState({
+      preferences: { ...DEFAULT_PREFERENCES, libraryViewMode: 'list' },
+    });
+    useBookStore.setState({
+      books: [
+        makeBook({ id: 'study', title: 'Dune', author: 'Frank Herbert', locationRoom: 'Study', locationCase: 'Oak', locationShelf: '2' }),
+      ],
+    });
+    renderLibraryList(<LibraryList />);
+    fireEvent.click(screen.getByRole('tab', { name: 'All books' }));
+    const locate = screen.getByRole('button', { name: 'Locate on shelf: Dune' });
+    expect(locate.closest('button')).toBe(locate);
+    fireEvent.click(locate);
+    expect(screen.getByRole('tab', { name: 'Shelves' })).toHaveAttribute('aria-selected', 'true');
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
   });
 });

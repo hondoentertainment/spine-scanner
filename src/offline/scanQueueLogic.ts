@@ -31,6 +31,9 @@ export interface QueuedScan {
   lastError?: string;
   createdAt: number;
   updatedAt: number;
+  locationRoom?: string;
+  locationCase?: string;
+  locationShelf?: string;
 }
 
 export interface ScanLookupMetadata {
@@ -56,6 +59,9 @@ export interface IncomingScan {
   attempts?: number;
   nextAttemptAt?: number;
   lastError?: string;
+  locationRoom?: string;
+  locationCase?: string;
+  locationShelf?: string;
 }
 
 export function scanDedupeKey(isbn: string): string {
@@ -134,6 +140,9 @@ export function planEnqueue(
     lastError: incoming.lastError,
     createdAt: now,
     updatedAt: now,
+    ...(incoming.locationRoom ? { locationRoom: incoming.locationRoom } : {}),
+    ...(incoming.locationCase ? { locationCase: incoming.locationCase } : {}),
+    ...(incoming.locationShelf ? { locationShelf: incoming.locationShelf } : {}),
   };
   items.push(item);
   return { items, result: { status: 'queued', item } };
@@ -159,6 +168,9 @@ export function bookFromQueuedLookup(
     dateAdded: new Date(now).toISOString(),
     shelfIds: [],
     metadataSource: metadata.source,
+    ...(item.locationRoom ? { locationRoom: item.locationRoom } : {}),
+    ...(item.locationCase ? { locationCase: item.locationCase } : {}),
+    ...(item.locationShelf ? { locationShelf: item.locationShelf } : {}),
   };
 }
 
@@ -178,6 +190,9 @@ export function bookFromQueuedMiss(item: QueuedScan, bookId: string, now: number
     needsReview: true,
     reviewReason: 'Saved offline. Details were not found when the scan synced.',
     metadataSource: 'manual',
+    ...(item.locationRoom ? { locationRoom: item.locationRoom } : {}),
+    ...(item.locationCase ? { locationCase: item.locationCase } : {}),
+    ...(item.locationShelf ? { locationShelf: item.locationShelf } : {}),
   };
 }
 

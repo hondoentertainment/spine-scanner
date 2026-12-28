@@ -426,6 +426,15 @@ export default function LibraryList({ onStartScanning, initialOpenIsbn, initialO
       });
   }, [books, searchTerm, statusFilter, shelfFilter, reviewOnly, seriesFilter, lentOnly, minPages, maxPages, minRating, locationRoom, locationCase, locationShelf, sortBy, sortAsc, librarySegment]);
 
+  const locateShelfBooks = useMemo(() => {
+    if (!locateShelfView) return filteredAndSorted;
+    return books.filter((book) => matchesPhysicalLocation(book, {
+      locationRoom,
+      locationCase,
+      locationShelf,
+    }));
+  }, [books, filteredAndSorted, locateShelfView, locationRoom, locationCase, locationShelf]);
+
   const selectedShelf = shelves.find((shelf) => shelf.id === shelfFilter) ?? null;
   const filterChips = useMemo(() => {
     const chips: { id: string; label: string; onRemove: () => void }[] = [];
@@ -628,12 +637,10 @@ export default function LibraryList({ onStartScanning, initialOpenIsbn, initialO
     setReviewOnly(false);
     setSeriesFilter(null);
     setLentOnly(false);
-    setStatusFilter('all');
     setLocationRoom(location.locationRoom);
     setLocationCase(location.locationCase);
     setLocationShelf(location.locationShelf);
     setLibrarySegment(mvp ? 'all' : 'shelves');
-    setViewMode('bookshelf');
     setHighlightBookId(book.id);
     setLocateShelfView(true);
     resetActivePresets();
@@ -641,7 +648,7 @@ export default function LibraryList({ onStartScanning, initialOpenIsbn, initialO
       const spine = document.querySelector<HTMLElement>(`[data-book-id="${CSS.escape(book.id)}"]`);
       (spine ?? locateShelfRef.current)?.scrollIntoView?.({ block: 'center', behavior: 'auto' });
     }, 50);
-  }, [books, mvp, resetActivePresets, searchParams, setSearchParams, setStatusFilter, setViewMode, toast]);
+  }, [books, mvp, resetActivePresets, searchParams, setSearchParams, toast]);
 
   useEffect(() => {
     if (!highlightBookId) return undefined;
@@ -1100,9 +1107,9 @@ export default function LibraryList({ onStartScanning, initialOpenIsbn, initialO
               resetActivePresets();
             }}
           />
-          {locateShelfView && librarySegment === 'shelves' && (
+          {locateShelfView && (librarySegment === 'shelves' || mvp) && (
             <VisualBookshelf
-              books={filteredAndSorted}
+              books={locateShelfBooks}
               shelves={shelves}
               highlightBookId={highlightBookId}
               forceGroupBy="location"
@@ -1967,7 +1974,6 @@ export default function LibraryList({ onStartScanning, initialOpenIsbn, initialO
                           <HighlightedText text={formatPhysicalLocation(book)} query={searchTerm} />
                         </span>
                       )}
-                      <LocateOnShelfButton book={book} />
                       {book.needsReview && <span className={s.reviewBadgeInline}>Needs review</span>}
                       {isOnLoan(book) && (
                         <span className={isLoanOverdue(book) ? s.loanBadgeInline : s.reviewBadgeInline}>
@@ -1980,6 +1986,7 @@ export default function LibraryList({ onStartScanning, initialOpenIsbn, initialO
                     </div>
                   </div>
                   </button>
+                  <LocateOnShelfButton book={book} />
                   <span className={`status-badge status-${book.status} ${s.listStatus}`}>
                     {book.status === 'to-read' ? 'Want to read' : book.status === 'dnf' ? 'DNF' : book.status === 'reading' ? 'Reading' : 'Read'}
                   </span>

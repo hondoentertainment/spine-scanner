@@ -37,6 +37,36 @@ function incoming(id: string, isbn = '9780141036144', photo?: Blob) {
 }
 
 describe('scan queue logic', () => {
+  it('keeps a shelf tag on a queued scan and stamps it onto the added book', () => {
+    const planned = planEnqueue([], {
+      id: 'scan-loc',
+      isbn: '9780141036144',
+      source: 'scan',
+      locationRoom: 'Study',
+      locationCase: 'Oak',
+      locationShelf: '2',
+    }, 10);
+    expect(planned.result.status).toBe('queued');
+    const item = planned.items[0];
+    expect(item).toMatchObject({
+      locationRoom: 'Study',
+      locationCase: 'Oak',
+      locationShelf: '2',
+    });
+    expect(bookFromQueuedLookup(item, {
+      title: '1984',
+      authors: ['George Orwell'],
+      pageCount: 328,
+      thumbnail: '',
+      isbn: '9780141036144',
+      source: 'google_books',
+    }, 'book-1', 20)).toMatchObject({
+      locationRoom: 'Study',
+      locationCase: 'Oak',
+      locationShelf: '2',
+    });
+  });
+
   it('backs off and then stops lengthening the wait', () => {
     expect(retryDelayMs(1)).toBe(2_000);
     expect(retryDelayMs(2)).toBe(4_000);
