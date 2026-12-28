@@ -26,6 +26,8 @@ describe('intelligent catalog matching', () => {
     expect(shelfTitleSimilarity('Book of Magic Volume 1', 'Book of Magic Volume 2')).toBe(0);
     expect(shelfTitleSimilarity('Chronicles Part II', 'Chronicles Part III')).toBe(0);
     expect(shelfTitleSimilarity('1984', '1985')).toBe(0);
+    expect(shelfTitleSimilarity('Fride and Prejudice', 'Pride and Prejudice')).toBeGreaterThanOrEqual(0.88);
+    expect(shelfTitleSimilarity('Foundation', 'Foundation and Empire')).toBeLessThan(0.88);
   });
 
   it('verifies full names with optional middle initials; rejects conflicts and weak surname-only evidence', () => {
@@ -88,6 +90,8 @@ describe('intelligent catalog matching', () => {
       hit('An Example Book', 'J R Smith', 'open_library', '0306406152'),
     ]);
     expect(distinctShelfCatalogMatches(initials)).toHaveLength(1);
-    expect(chooseShelfCatalogWork(initials)).toBeNull();
+    expect(chooseShelfCatalogWork(initials)).toMatchObject({ title: 'An Example Book', author: 'J. R. Smith' });
+    expect(shelfAuthorSimilarity('J. R. Smith', 'J. R. Smith')).toBe(1);
+    expect(shelfAuthorSimilarity('O Butler', 'Octavia Butler')).toBeLessThan(0.92);
   });
 });

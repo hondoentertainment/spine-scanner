@@ -164,6 +164,11 @@ function createReplayFetch(catalog: CatalogReplay): typeof fetch {
       .filter((book) => ` ${query} `.includes(` ${normalizeCatalogText(book.title)} `) || fuzzyContains(book.title))
       .sort((a, b) => normalizeCatalogText(b.title).length - normalizeCatalogText(a.title).length);
     if (sequenceHits[0]) return sequenceHits[0];
+    const authorHits = books.filter((book) => {
+      const authorTokens = normalizeCatalogText(book.author).split(' ').filter((token) => token.length >= 3);
+      return authorTokens.length > 0 && authorTokens.every((token) => queryTokens.includes(token));
+    }).sort((a, b) => normalizeCatalogText(b.author).length - normalizeCatalogText(a.author).length);
+    if (authorHits[0]) return authorHits[0];
     let best: CatalogBook | null = null;
     let bestScore = 0;
     for (const book of books) {
@@ -195,13 +200,11 @@ function createReplayFetch(catalog: CatalogReplay): typeof fetch {
   }) as typeof fetch;
 }
 
-function ocrScore(text: string, confidence: number): number {
-  const letters = (text.match(/[A-Za-z]/g) ?? []).length;
-  const words = text.toLowerCase().split(/[^a-z]+/).filter((word) => word.length >= 2);
-  const common = new Set(['the', 'and', 'of', 'a', 'to', 'in', 'new', 'world', 'guide', 'game', 'tale']);
-  const english = words.filter((word) => common.has(word) || (/[aeiouy]/.test(word) && word.length >= 3)).length;
-  const reversed = text.split('').reverse().join('').toLowerCase().split(/[^a-z]+/).filter((word) => common.has(word)).length;
-  return letters + english * 4 - reversed * 6 + confidence / 20;
+function readScore(text: string, confidence: number): number {
+  const parsed = parseSpineText(text);
+  const titled = parsed.title !== 'Unknown Title' ? 40 : 0;
+  const authored = parsed.author !== 'Unknown Author' ? 25 : 0;
+  return confidence * 2 + titled + authored + Math.min(30, (text.match(/[A-Za-z]/g) ?? []).length);
 }
 
 const copyPixel = (src: RgbaImage, sx: number, sy: number, dest: Uint8ClampedArray, di: number): void => {
@@ -277,10 +280,10 @@ async function recognizeCrop(worker: Worker, image: RgbaImage, region: SpineRegi
       const result = await worker.recognize(encodePng(prepared));
       const text = result.data.text ?? '';
       const confidence = result.data.confidence ?? 0;
-      if (ocrScore(text, confidence) > ocrScore(best.text, best.confidence)) {
+      if (readScore(text, confidence) > readScore(best.text, best.confidence)) {
         best = { text, confidence };
       }
-      if (ocrScore(text, confidence) >= 18 && confidence >= 70) return best;
+      if (confidence >= 78 && parseSpineText(text).title !== 'Unknown Title') return best;
     }
   }
   return best;
@@ -408,8 +411,16 @@ async function main() {
       const ocr = await recognizeCrop(worker, image, region);
       const parsed = parseSpineText(ocr.text);
       let hit: ShelfMetadataHit | null = null;
-      if (parsed.title && parsed.title !== 'Unknown Title' && parsed.author && parsed.author !== 'Unknown Author') {
-        hit = await lookupShelfByTitleAuthor(parsed.title, parsed.author, replayFetch);
+      const attempts = [{ title: parsed.title, author: parsed.author }];
+      const words = ocr.text.replace(/\s+/g, ' ').trim().split(' ').filter(Boolean);
+      for (const count of [2, 3, 4]) {
+        if (words.length <= count) continue;
+        attempts.push({ author: words.slice(0, count).join(' '), title: words.slice(count).join(' ') });
+      }
+      for (const attempt of attempts) {
+        if (!attempt.title || attempt.title === 'Unknown Title' || !attempt.author || attempt.author === 'Unknown Author') continue;
+        hit = await lookupShelfByTitleAuthor(attempt.title, attempt.author, replayFetch);
+        if (hit) break;
       }
       ocrMatchTimes.push(performance.now() - ocrStart);
 

@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+### Live shelf recognition
+
+- **Rows, tilt, and stacked books.** Live Look keeps a single inset spine at full height, finds a horizontal stack, and deskews a leaning row before splitting spines.
+- **Spine text and catalog checks.** The parser keeps a longer title from being treated as the author, and catalog matching accepts an exact author that includes initials plus ordinary OCR typos when the author is verified.
+
 ### Friends' shared shelves
 
 - **Follow a public share link.** On `/s/:slug`, Follow shelf saves a friend's public list on this device, with a name you choose. Friends, also reached from Reading, Library, and Profile, lists those shelves. Refresh pulls the latest public share payload, so books hidden from sharing stay off the cached list.

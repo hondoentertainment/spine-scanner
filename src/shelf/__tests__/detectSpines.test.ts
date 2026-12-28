@@ -110,6 +110,23 @@ describe('detectSpineRegions', () => {
     expect(detectSpineRegions(solidImage(200, 80, [250, 250, 250]))).toEqual([]);
   });
 
+  it('keeps the full height of one inset book beside empty shelf', () => {
+    const image = solidImage(240, 180, [214, 198, 168]);
+    fillRect(image, 16, 16, 70, 148, [168, 42, 48]);
+    fillRect(image, 40, 60, 8, 50, [245, 245, 240]);
+    const regions = detectSpineRegions(image);
+    expect(regions).toHaveLength(1);
+    expect(regions[0].height).toBeGreaterThan(120);
+  });
+
+  it('keeps a single horizontal book that is wider than an upright spine', () => {
+    const image = solidImage(320, 160, [214, 198, 168]);
+    fillRect(image, 30, 40, 240, 48, [120, 48, 150]);
+    const regions = detectSpineRegions(image);
+    expect(regions).toHaveLength(1);
+    expect(regions[0].width).toBeGreaterThan(180);
+  });
+
   it('keeps a single book standing on a contrasting background', () => {
     const image = solidImage(240, 100, [245, 245, 245]);
     fillRect(image, 70, 10, 90, 80, [28, 90, 150]);

@@ -69,15 +69,21 @@ export function shelfTitleSimilarity(query: string, candidate: string): number {
       && got === normalizeCatalogText(queryParts[0])) return 0.85;
   // A single changed letter on a short title can be another work.
   if (Array.from(want).length < 6 || Array.from(got).length < 6) return 0;
-  return textSimilarity(want, got);
+  const whole = textSimilarity(want, got);
+  const wantTokens = want.split(' ').filter(Boolean);
+  const gotTokens = got.split(' ').filter(Boolean);
+  // Same word count keeps sequels and companions distinct; per-word OCR typos can still agree.
+  if (wantTokens.length !== gotTokens.length || wantTokens.length < 2) return whole;
+  const tokenScore = wantTokens.reduce((sum, token, index) => sum + textSimilarity(token, gotTokens[index]), 0) / wantTokens.length;
+  return Math.max(whole, tokenScore);
 }
 
 function singleAuthorSimilarity(want: string, got: string): number {
   const a = want.split(' ');
   const b = got.split(' ');
-  if (want === got) return a.length === 1 ? 0.68 : a[0].length === 1 ? 0.86 : 1;
+  if (want === got) return a.length === 1 ? 0.68 : 1;
   if (a.length === 1 || b.length === 1) return a.at(-1) === b.at(-1) ? 0.68 : 0;
-  if (a.at(-1) !== b.at(-1)) return 0;
+  if (a.at(-1) !== b.at(-1) && textSimilarity(a.at(-1) ?? '', b.at(-1) ?? '') < 0.84) return 0;
   // Initials and surname-only reads can rank a suggestion, but do not verify an author.
   if (a[0] !== b[0]) {
     if ((a[0].length === 1 || b[0].length === 1) && a[0][0] === b[0][0]) return 0.86;
@@ -129,7 +135,8 @@ export function rankShelfCatalogMatches(query: ShelfCatalogQuery, candidates: Sh
     if ((candidate.source === 'google_books' || candidate.source === 'open_library') && !sources.includes(candidate.source)) sources.push(candidate.source);
     const base = authorScore === null ? titleScore * 0.92 : titleScore * 0.75 + authorScore * 0.25;
     const score = Math.min(1, base + (sources.length > 1 ? 0.03 : 0));
-    const strong = titleScore >= STRONG_TITLE && (authorScore ?? 0) >= VERIFIED_AUTHOR && score >= 0.89;
+    const titleFloor = (authorScore ?? 0) >= VERIFIED_AUTHOR ? 0.64 : STRONG_TITLE;
+    const strong = titleScore >= titleFloor && (authorScore ?? 0) >= VERIFIED_AUTHOR && score >= 0.78;
     const level: ShelfCatalogMatch['level'] = strong ? 'strong'
       : titleScore >= 0.70 && (authorScore === null || authorScore >= 0.65) ? 'possible' : 'weak';
     return { ...candidate, isbn: validatedCatalogIsbn(candidate.isbn), match: { score, titleScore, authorScore, sources, level } };

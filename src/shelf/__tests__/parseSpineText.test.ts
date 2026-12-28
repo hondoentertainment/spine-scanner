@@ -16,11 +16,31 @@ describe('parseSpineText', () => {
     expect(parsed.author).toBe('Frank Herbert');
   });
 
+  it('keeps a two-word title when the author line is a longer personal name', () => {
+    const parsed = parseSpineText("Orson Scott Card\nEnder's Game");
+    expect(parsed.title).toBe("Ender's Game");
+    expect(parsed.author).toBe('Orson Scott Card');
+  });
+
+  it('does not treat a longer title-shaped line as the author', () => {
+    const parsed = parseSpineText('. George Orwell\nNineteen Eighty-Four');
+    expect(parsed.title).toBe('Nineteen Eighty-Four');
+    expect(parsed.author).toBe('George Orwell');
+  });
+
   it('does not invent an author from a single title line', () => {
     const parsed = parseSpineText('The Dispossessed');
     expect(parsed.title).toBe('The Dispossessed');
     expect(parsed.author).toBe('Unknown Author');
     expect(parsed.isbn).toBeNull();
+    expect(parseSpineText('Brave New World')).toMatchObject({ title: 'Brave New World', author: 'Unknown Author' });
+  });
+
+  it('splits a single OCR line when a personal name is followed by a multi-word title', () => {
+    expect(parseSpineText('Jane Austen Pride and Prejudice')).toMatchObject({
+      title: 'Pride and Prejudice',
+      author: 'Jane Austen',
+    });
   });
   it('rejects product EANs and checksum-invalid literal ISBNs', () => {
     expect(parseSpineText('Plain book\n4006381333931').isbn).toBeNull();
