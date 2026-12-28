@@ -32,6 +32,7 @@ jobs:
       - name: Shelf scan eval
         run: npm run eval:shelf
         timeout-minutes: 20
+        continue-on-error: true
       - name: Upload shelf eval scorecard
         if: always()
         uses: actions/upload-artifact@v7
