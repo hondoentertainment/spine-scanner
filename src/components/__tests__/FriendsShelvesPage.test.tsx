@@ -105,6 +105,10 @@ describe('FriendsShelvesPage', () => {
     fireEvent.change(message, { target: { value: 'Hey Ada, can I borrow Hyperion this weekend?' } });
     fireEvent.click(screen.getByRole('button', { name: 'Track as requested' }));
     expect(screen.getByText('Tracked as requested.')).toBeInTheDocument();
+    fireEvent.change(screen.getByLabelText('Search this shelf'), { target: { value: 'Hyperion' } });
+    expect(screen.getByLabelText('Borrow request message for Hyperion')).toHaveValue(
+      'Hey Ada, can I borrow Hyperion this weekend?',
+    );
   });
 
   it('refreshes a followed shelf from the public share payload', async () => {

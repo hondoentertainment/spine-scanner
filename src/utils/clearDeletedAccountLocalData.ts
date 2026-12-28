@@ -3,7 +3,6 @@ import { useWantStore } from '../store/useWantStore.ts';
 import { useSyncQueue } from '../store/useSyncQueue.ts';
 import { clearCloudLinkDecision } from '../lib/cloudLink.ts';
 import { clearOfflineScanQueue, invalidateOfflineScanQueue } from '../offline/scanQueueService.ts';
-import { clearFollowedShelves } from '../sharing/followedShelves.ts';
 
 /**
  * Drops this device's copy of one account after that account is deleted.
@@ -34,6 +33,5 @@ export function clearDeletedAccountLocalData(userId: string): void {
 
   useSyncQueue.getState().reset();
   clearCloudLinkDecision(userId);
-  clearFollowedShelves();
   void clearOfflineScanQueue();
 }

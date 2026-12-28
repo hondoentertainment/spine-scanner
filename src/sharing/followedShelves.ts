@@ -396,13 +396,19 @@ function foldLatinMarks(value: string): string {
   return value.normalize('NFD').replace(/(\p{Script=Latin})(\p{M}+)/gu, '$1').normalize('NFC');
 }
 
+const AUTHOR_SUFFIXES = new Set(['jr', 'sr', 'ii', 'iii', 'iv', 'phd', 'md']);
+
 function authorMatchText(author: string): string {
   const trimmed = author.trim();
   const comma = trimmed.indexOf(',');
-  const ordered = comma > 0
-    ? `${trimmed.slice(comma + 1).trim()} ${trimmed.slice(0, comma).trim()}`
-    : trimmed;
-  return normalizeShareMatchText(ordered);
+  if (comma <= 0) return normalizeShareMatchText(trimmed);
+  const left = trimmed.slice(0, comma).trim();
+  const right = trimmed.slice(comma + 1).trim();
+  const suffix = normalizeShareMatchText(right).replace(/\s+/g, '');
+  if (!left || !right || AUTHOR_SUFFIXES.has(suffix) || right.includes(',')) {
+    return normalizeShareMatchText(trimmed);
+  }
+  return normalizeShareMatchText(`${right} ${left}`);
 }
 
 /** Lowercase and keep letters from every script so non-Latin titles stay distinct. */

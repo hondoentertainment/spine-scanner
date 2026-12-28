@@ -140,6 +140,10 @@ describe('books in common', () => {
       { title: 'Dune', author: 'Herbert, Frank' },
     )).toBe(true);
     expect(booksMatch(
+      { title: 'Stride Toward Freedom', author: 'Martin Luther King Jr.' },
+      { title: 'Stride Toward Freedom', author: 'Martin Luther King, Jr.' },
+    )).toBe(true);
+    expect(booksMatch(
       { title: 'かき', author: 'Yasunari Kawabata' },
       { title: 'がき', author: 'Yasunari Kawabata' },
     )).toBe(false);

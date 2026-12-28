@@ -28,6 +28,10 @@ function bookKey(book: { title: string; author: string }): string {
   return `${book.title.trim().toLowerCase()}|${book.author.trim().toLowerCase()}`;
 }
 
+function shelfBookKey(books: FollowedBook[], book: FollowedBook): string {
+  return `${books.indexOf(book)}|${book.isbn ?? ''}|${book.title}|${book.author}|${book.coverImg}`;
+}
+
 function lastSyncedCopy(shelf: FollowedShelf): string {
   if (!shelf.lastSyncedAt) return 'Not synced yet';
   const relative = formatRelativeTime(shelf.lastSyncedAt);
@@ -355,8 +359,8 @@ function FriendShelfDetail({ slug }: { slug: string }) {
         </p>
       ) : (
         <ul className={s.list} aria-label={`${shelf.label}'s books`}>
-          {visible.map((book, index) => {
-            const key = `${index}|${book.isbn ?? ''}|${book.title}|${book.author}|${book.coverImg}`;
+          {visible.map((book) => {
+            const key = shelfBookKey(shelf.books, book);
             const state = saveStateFor(book);
             const common = isBookInCommon(book, library);
             const saveLabel = state === 'saved' ? 'Saved ✓' : state === 'owned' ? 'In library' : 'Want to Read';
