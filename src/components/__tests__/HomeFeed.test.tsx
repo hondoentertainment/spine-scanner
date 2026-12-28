@@ -119,13 +119,15 @@ describe('HomeFeed', () => {
 
   it('renders the empty state and starts scanning', () => {
     renderFeed();
-    expect(screen.getByRole('heading', { name: 'Home' })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'Reading' })).toBeInTheDocument();
     expect(screen.getByText('Your shelf is empty.')).toBeInTheDocument();
     expect(screen.getByRole('region', { name: 'Your reading persona' })).toBeInTheDocument();
     expect(screen.getByText('The Open Shelf')).toBeInTheDocument();
     expect(screen.queryByText(/No books yet/)).not.toBeInTheDocument();
-    fireEvent.click(screen.getByRole('button', { name: /Start scanning/ }));
+    fireEvent.click(screen.getByRole('button', { name: /Single book/ }));
     expect(navigate).toHaveBeenCalledWith('/scan');
+    fireEvent.click(screen.getByRole('button', { name: 'Live shelf' }));
+    expect(navigate).toHaveBeenLastCalledWith('/scan?mode=shelf', { state: { returnOnShelfExit: true } });
   });
 
   it('keeps an active reading streak on the empty shelf', () => {
@@ -159,6 +161,8 @@ describe('HomeFeed', () => {
     renderFeed();
     fireEvent.click(screen.getByRole('button', { name: /Add books/ }));
     expect(navigate).toHaveBeenCalledWith('/scan');
+    fireEvent.click(screen.getByRole('button', { name: 'Live shelf' }));
+    expect(navigate).toHaveBeenLastCalledWith('/scan?mode=shelf', { state: { returnOnShelfExit: true } });
     fireEvent.click(screen.getByRole('button', { name: /Open library/ }));
     expect(navigate).toHaveBeenCalledWith('/library');
     fireEvent.click(screen.getByRole('button', { name: 'Open calendar' }));

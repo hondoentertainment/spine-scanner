@@ -3,6 +3,9 @@ import { useNavigate, useSearchParams } from 'react-router-dom';
 import { useWindowVirtualizer } from '@tanstack/react-virtual';
 import {
   ArrowUpDown,
+  Barcode,
+  ChevronDown,
+  Ellipsis,
   BookOpen,
   BookmarkPlus,
   CheckCircle,
@@ -497,11 +500,26 @@ export default function LibraryList({ onStartScanning, initialOpenIsbn, initialO
     return chips;
   }, [searchTerm, statusFilter, selectedShelf, reviewOnly, seriesFilter, lentOnly, locationRoom, locationCase, locationShelf, minPages, maxPages, minRating, setStatusFilter]);
 
+  const libraryRef = useRef<HTMLElement>(null);
   const listParentRef = useRef<HTMLDivElement>(null);
   const gridParentRef = useRef<HTMLDivElement>(null);
   const explorerRef = useRef<HTMLDivElement>(null);
+  const toolsRef = useRef<HTMLDetailsElement>(null);
+  useEffect(() => {
+    const dismissTools = (event: Event) => {
+      const menu = toolsRef.current;
+      if (menu?.open && !menu.contains(event.target as Node)) menu.open = false;
+    };
+    document.addEventListener('pointerdown', dismissTools);
+    document.addEventListener('focusin', dismissTools);
+    return () => {
+      document.removeEventListener('pointerdown', dismissTools);
+      document.removeEventListener('focusin', dismissTools);
+    };
+  }, []);
   const [gridColumns, setGridColumns] = useState(3);
-  const gridColumnWidth = 220;
+  const gridColumnWidth = 258;
+  const hasResults = filteredAndSorted.length > 0;
   const effectiveGridColumns = viewMode === 'masonry' ? 2 : gridColumns;
 
   useEffect(() => {
@@ -517,7 +535,7 @@ export default function LibraryList({ onStartScanning, initialOpenIsbn, initialO
     });
     observer.observe(container);
     return () => observer.disconnect();
-  }, [viewMode]);
+  }, [viewMode, librarySegment, hasResults]);
 
   const [listScrollMargin, setListScrollMargin] = useState(0);
   const [gridScrollMargin, setGridScrollMargin] = useState(0);
@@ -525,13 +543,21 @@ export default function LibraryList({ onStartScanning, initialOpenIsbn, initialO
 
   useEffect(() => {
     const measure = () => {
-      setListScrollMargin(listParentRef.current?.offsetTop ?? 0);
-      setGridScrollMargin(gridParentRef.current?.offsetTop ?? 0);
+      const topOf = (node: HTMLDivElement | null) => node ? node.getBoundingClientRect().top + window.scrollY : 0;
+      setListScrollMargin(topOf(listParentRef.current));
+      setGridScrollMargin(topOf(gridParentRef.current));
     };
     measure();
+    // Opening library tools, adding a filter or changing the recent shelf
+    // moves the first virtual row even if the number of results is unchanged.
+    const observer = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(measure);
+    if (libraryRef.current) observer?.observe(libraryRef.current);
     window.addEventListener('resize', measure);
-    return () => window.removeEventListener('resize', measure);
-  }, [viewMode, filteredAndSorted.length]);
+    return () => {
+      observer?.disconnect();
+      window.removeEventListener('resize', measure);
+    };
+  }, [viewMode, librarySegment, filteredAndSorted.length]);
 
   // Window scroll keeps the grid in the page instead of a nested scroller.
   const virtualizer = useWindowVirtualizer({
@@ -868,7 +894,7 @@ export default function LibraryList({ onStartScanning, initialOpenIsbn, initialO
   const pullAnnounces = pull.phase === 'pulling' || pull.phase === 'ready' || pull.phase === 'refreshing';
 
   return (
-    <section className={s.container} aria-busy={pull.phase === 'refreshing'}>
+    <section ref={libraryRef} className={s.container} aria-busy={pull.phase === 'refreshing'}>
       {pull.enabled && pull.phase !== 'idle' && (
         <div
           className={`${s.pullIndicator} ${pull.reducedMotion ? s.pullIndicatorReduced : s.pullIndicatorTravel} ${pullSettled ? s.pullSettled : ''} ${pull.phase === 'success' ? s.pullSuccess : ''} ${pull.phase === 'error' ? s.pullError : ''}`}
@@ -886,14 +912,117 @@ export default function LibraryList({ onStartScanning, initialOpenIsbn, initialO
           {pull.label}
         </div>
       )}
+      <div className={s.compactHeading}>
+        <h1 className={s.title}>Library</h1>
+        {!emptyLibrary && (
+          <div className={s.scanActions}>
+            <button type="button" className={s.primaryAction} onClick={() => navigate('/scan?mode=shelf', { state: { returnOnShelfExit: true } })}>
+              <ScanLine size={19} aria-hidden /> Live shelf
+            </button>
+            <button type="button" className={s.singleScan} onClick={scanMissingBook} aria-label="Scan one book" title="Scan another book">
+              <Barcode size={20} aria-hidden /><span>One book</span>
+            </button>
+          </div>
+        )}
+        {!mvp && (
+          <details className={s.moreTools} ref={toolsRef} onKeyDown={(event) => {
+            if (event.key === 'Escape') {
+              event.currentTarget.open = false;
+              event.currentTarget.querySelector('summary')?.focus();
+            }
+          }}>
+            <summary aria-label="Library tools" title="Library tools"><Ellipsis size={21} aria-hidden /></summary>
+            <nav className={s.libraryTools} aria-label="Library sections">
+              <button type="button" onClick={() => navigate('/recommendations')} aria-label="Recommended for your shelves">
+                Recommended
+              </button>
+              <button type="button" onClick={() => navigate('/want')}>
+                Wishlist
+              </button>
+              <button type="button" onClick={() => navigate('/stats')} aria-label="Reading stats">
+                Reading stats
+              </button>
+              <button type="button" onClick={() => navigate('/series')} aria-label="Series shelf">
+                Series shelf
+              </button>
+              {!emptyLibrary && (
+                <button type="button" onClick={(event) => {
+                  event.currentTarget.closest('details')?.removeAttribute('open');
+                  setLibrarySegment('all');
+                  setStatusFilter('to-read');
+                }}>
+                  To read in my library
+                </button>
+              )}
+              <button type="button" onClick={() => navigate('/data')}>Import & export</button>
+              {!emptyLibrary && (
+                <>
+                  <button type="button" onClick={() => navigate('/data#catalog-import')}>
+                    Import from Goodreads or StoryGraph
+                  </button>
+                  <LibraryExportButtons books={books} shelves={shelves} />
+                </>
+              )}
+            </nav>
+          </details>
+        )}
+      </div>
+      {!emptyLibrary && (
+        <div className={s.compactStrip}>
+          <dl className={s.compactStats}>
+            <div>
+              <dt>Books</dt>
+              <dd>{insights.totalBooks}</dd>
+            </div>
+            <div>
+              <dt>Reading</dt>
+              <dd>{insights.readingCount}</dd>
+            </div>
+            <div>
+              <dt>Finished</dt>
+              <dd>{insights.readCount}</dd>
+            </div>
+            <div>
+              <dt>
+                <button type="button" className={s.statLink} aria-label="Review incomplete books"
+                  onClick={() => {
+                    clearFilters();
+                    setReviewOnly(true);
+                    setLibrarySegment('all');
+                  }}>
+                  Needs review
+                </button>
+              </dt>
+              <dd>{insights.reviewCount}</dd>
+            </div>
+          </dl>
+          {insights.reviewCount > 0 && (
+            <p className={s.compactHint}>Needs review means a title, author, or ISBN still needs a quick check.</p>
+          )}
+        </div>
+      )}
+
       {!emptyLibrary && !mvp && (
-        <div className={s.segmentBar} role="tablist" aria-label="Library scope">
+        <div className={s.segmentBar} role="tablist" aria-label="Library scope"
+          onKeyDown={(event) => {
+            const tabs = [...event.currentTarget.querySelectorAll<HTMLButtonElement>('[role="tab"]')];
+            const index = tabs.indexOf(event.target as HTMLButtonElement);
+            const target = event.key === 'ArrowRight' ? (index + 1) % tabs.length
+              : event.key === 'ArrowLeft' ? (index + tabs.length - 1) % tabs.length
+              : event.key === 'Home' ? 0 : event.key === 'End' ? tabs.length - 1 : -1;
+            if (target < 0) return;
+            event.preventDefault();
+            tabs[target].focus();
+            tabs[target].click();
+          }}
+        >
           {(['foryou', 'shelves', 'all'] as const).map((seg) => (
             <button
               key={seg}
               type="button"
               role="tab"
               aria-selected={librarySegment === seg}
+              tabIndex={librarySegment === seg ? 0 : -1}
               className={`glass ${s.segmentBtn} ${librarySegment === seg ? s.segmentBtnActive : ''}`}
               onClick={() => setLibrarySegment(seg)}
             >
@@ -902,79 +1031,6 @@ export default function LibraryList({ onStartScanning, initialOpenIsbn, initialO
           ))}
         </div>
       )}
-
-      {librarySegment === 'foryou' && !emptyLibrary && (
-        <p className={s.segmentHint}>
-          A short look at what you added. Use{' '}
-          <button type="button" className={s.segmentLink} onClick={() => setLibrarySegment('all')}>
-            All books
-          </button>
-          {' '}for saved views, filters, and every sort.
-        </p>
-      )}
-
-      <div className={s.compactStrip}>
-        <div className={s.compactHeading}>
-          <h1 className={s.title}>Library</h1>
-          <button type="button" className={`glass ${s.primaryAction}`} onClick={onStartScanning}>
-            <ScanLine size={16} />
-            {books.length === 0 ? 'Start scanning' : 'Scan another book'}
-          </button>
-        </div>
-        <dl className={s.compactStats}>
-          <div>
-            <dt>Books</dt>
-            <dd>{insights.totalBooks}</dd>
-          </div>
-          <div>
-            <dt>Reading</dt>
-            <dd>{insights.readingCount}</dd>
-          </div>
-          <div>
-            <dt>Finished</dt>
-            <dd>{insights.readCount}</dd>
-          </div>
-          <div>
-            <dt>
-              <button type="button" className={s.statLink} onClick={() => { setReviewOnly(true); setLibrarySegment('all'); }}>
-                Needs review
-              </button>
-            </dt>
-            <dd>{insights.reviewCount}</dd>
-          </div>
-        </dl>
-        {insights.reviewCount > 0 && (
-          <p className={s.compactHint}>Needs review means a title, author, or ISBN still needs a quick check.</p>
-        )}
-        {!mvp && (
-          <nav className={s.libraryTools} aria-label="Library sections">
-            <button type="button" onClick={() => navigate('/recommendations')} aria-label="Recommended for your shelves">
-              Recommended
-            </button>
-            <button type="button" onClick={() => navigate('/want')} aria-label="Want to read, books you don't own yet">
-              Want to read
-            </button>
-            <button type="button" onClick={() => navigate('/stats')} aria-label="Reading stats">
-              Reading stats
-            </button>
-            <button type="button" onClick={() => navigate('/series')} aria-label="Series shelf">
-              Series shelf
-            </button>
-            <button type="button" onClick={() => { setLibrarySegment('all'); setStatusFilter('to-read'); }}>
-              Wishlist
-            </button>
-            <button type="button" onClick={() => navigate('/data')}>Import & export</button>
-            {!emptyLibrary && (
-              <>
-                <button type="button" onClick={() => navigate('/data#catalog-import')}>
-                  Import from Goodreads or StoryGraph
-                </button>
-                <LibraryExportButtons books={books} shelves={shelves} />
-              </>
-            )}
-          </nav>
-        )}
-      </div>
 
       {librarySegment === 'shelves' && !emptyLibrary && (
         <>
@@ -1000,234 +1056,9 @@ export default function LibraryList({ onStartScanning, initialOpenIsbn, initialO
         </>
       )}
 
-      {!emptyLibrary && filterChips.length === 0 && (mvp || librarySegment === 'foryou') && (
-        <ReadNextFromShelf onOpenBook={setSelectedBook} />
-      )}
-
-      {librarySegment === 'foryou' && !emptyLibrary && filterChips.length === 0 && insights.recentlyAdded.length > 0 && (
-        <div className={s.recentSection} aria-label="Recently added">
-          <div className={s.recentHeader}>
-            <span className={s.sectionLabel}>
-              <Clock size={14} />
-              Recently added
-            </span>
-          </div>
-          <div className={s.recentRail}>
-            {insights.recentlyAdded.slice(0, 8).map((book) => (
-              <button
-                key={book.id}
-                type="button"
-                className={`glass ${s.recentCard}`}
-                onClick={() => setSelectedBook(book)}
-              >
-                <BookCover
-                  coverImg={book.coverImg}
-                  title={book.title}
-                  author={book.author}
-                  alt=""
-                  className={s.recentCover}
-                  loading="lazy"
-                  decoding="async"
-                  fetchPriority="low"
-                />
-                <div className={s.recentMeta}>
-                  <strong>{book.title}</strong>
-                  <span>{book.author}</span>
-                </div>
-              </button>
-            ))}
-          </div>
-        </div>
-      )}
-
-      {librarySegment === 'foryou' && !emptyLibrary && reviewBooks.length > 0 && (
-        <div className={`glass ${s.reviewBanner}`}>
-          <Inbox size={16} aria-hidden />
-          <p>{pluralize(reviewBooks.length, 'book')} still need a title, author, or ISBN check.</p>
-          <button
-            type="button"
-            className={`glass ${s.clearBtn}`}
-            onClick={() => {
-              setReviewOnly(true);
-              setLibrarySegment('all');
-            }}
-          >
-            Review
-          </button>
-        </div>
-      )}
-
-      {librarySegment !== 'shelves' && (
-      <div className={s.header} ref={explorerRef}>
-        <div className="sr-only" aria-live="polite" aria-atomic="true">
-          {!emptyLibrary &&
-            `${filteredAndSorted.length} book${filteredAndSorted.length === 1 ? '' : 's'} match your filters.`}
-        </div>
-        <div>
-          {librarySegment !== 'foryou' && (
-            <span className={s.sectionLabel}>
-              <LibraryBig size={14} />
-              Library explorer
-            </span>
-          )}
-          <h2 className={s.heading}>
-            {librarySegment === 'foryou' ? 'Your books' : `${pluralize(filteredAndSorted.length, 'book')} ready to browse`}
-          </h2>
-          {librarySegment !== 'foryou' && (
-            <p className={s.resultsSummary}>
-              {seriesFilter
-                ? `Showing ${pluralize(filteredAndSorted.length, 'book')} in ${seriesFilter}.`
-                : lentOnly
-                  ? `Showing ${pluralize(filteredAndSorted.length, 'book')} that ${filteredAndSorted.length === 1 ? 'is' : 'are'} with someone else.`
-                  : reviewOnly
-                    ? `Showing ${pluralize(filteredAndSorted.length, 'book')} that still ${filteredAndSorted.length === 1 ? 'needs' : 'need'} a metadata check.`
-                    : 'Tune the view, save the filters you reuse, and tidy batches in one place.'}
-            </p>
-          )}
-        </div>
-        <div className={s.headerActions}>
-          <button
-            type="button"
-            className={`glass ${s.iconBtn}`}
-            onClick={() => setSelectionMode(!selectionMode)}
-            aria-pressed={selectionMode}
-          >
-            <CheckSquare size={16} />
-            {selectionMode ? 'Done selecting' : 'Select books'}
-          </button>
-          {mvp && !emptyLibrary && (
-            <>
-              <button
-                type="button"
-                className={`glass ${s.manageBtn}`}
-                onClick={() => navigate('/data')}
-              >
-                <Settings size={16} />
-                Import & export
-              </button>
-              <button
-                type="button"
-                className={`glass ${s.manageBtn}`}
-                onClick={() => navigate('/data#catalog-import')}
-              >
-                Import from Goodreads or StoryGraph
-              </button>
-              <LibraryExportButtons books={books} shelves={shelves} className={`glass ${s.manageBtn}`} showIcon />
-            </>
-          )}
-        </div>
-      </div>
-      )}
-
       {!emptyLibrary && librarySegment !== 'shelves' && (
         <>
-          {!mvp && librarySegment !== 'foryou' && (
-          <div className={s.savedTools}>
-            <div className={s.presetGroup}>
-              <div className={s.recentHeader}>
-                <span className={s.sectionLabel}>
-                  <BookmarkPlus size={14} />
-                  Saved views
-                </span>
-                <button type="button" className={`glass ${s.clearBtn}`} onClick={() => setShowSaveViewForm(!showSaveViewForm)}>
-                  {showSaveViewForm ? 'Cancel' : 'Save current view'}
-                </button>
-              </div>
-              {showSaveViewForm && (
-                <div className={`glass ${s.inlineForm}`}>
-                  <input
-                    className={s.inlineInput}
-                    type="text"
-                    value={newViewName}
-                    onChange={(event) => setNewViewName(event.target.value)}
-                    placeholder="Weekend browsing"
-                    aria-label="Saved view name"
-                  />
-                  <button type="button" className={`glass ${s.secondaryAction}`} onClick={saveCurrentView}>
-                    Save view
-                  </button>
-                </div>
-              )}
-              <div className={s.presetRow}>
-                {savedViews.length === 0 && <span className={s.filterCount}>No saved views yet.</span>}
-                {savedViews.map((view) => (
-                  <div key={view.id} className={s.cardWrap}>
-                    <button
-                      type="button"
-                      className={`glass ${s.presetChip} ${activeSavedViewId === view.id ? s.presetChipActive : ''}`}
-                      onClick={() => applySavedView(view)}
-                    >
-                      {view.name}
-                    </button>
-                    <button
-                      type="button"
-                      className={s.chipRemove}
-                      onClick={() => removeSavedView(view.id)}
-                      aria-label={`Delete ${view.name}`}
-                    >
-                      <Trash2 size={12} />
-                    </button>
-                  </div>
-                ))}
-              </div>
-            </div>
-
-            <div className={s.presetGroup}>
-              <div className={s.recentHeader}>
-                <span className={s.sectionLabel}>
-                  <WandSparkles size={14} />
-                  Smart shelves
-                </span>
-                <button type="button" className={`glass ${s.clearBtn}`} onClick={() => setShowSmartShelfForm(!showSmartShelfForm)}>
-                  {showSmartShelfForm ? 'Cancel' : 'Create smart shelf'}
-                </button>
-              </div>
-              {showSmartShelfForm && (
-                <div className={`glass ${s.inlineForm}`}>
-                  <input
-                    className={s.inlineInput}
-                    type="text"
-                    value={newSmartShelfName}
-                    onChange={(event) => setNewSmartShelfName(event.target.value)}
-                    placeholder="Long reads to finish"
-                    aria-label="Smart shelf name"
-                  />
-                  <button type="button" className={`glass ${s.secondaryAction}`} onClick={saveCurrentSmartShelf}>
-                    Create shelf
-                  </button>
-                </div>
-              )}
-              <div className={s.presetRow}>
-                {smartShelves.length === 0 && <span className={s.filterCount}>No smart shelves yet.</span>}
-                {smartShelves.map((smartShelf) => {
-                  const matches = books.filter((book) => bookMatchesSmartShelf(book, smartShelf)).length;
-                  return (
-                    <div key={smartShelf.id} className={s.cardWrap}>
-                      <button
-                        type="button"
-                        className={`glass ${s.presetChip} ${activeSmartShelfId === smartShelf.id ? s.presetChipActive : ''}`}
-                        style={{ borderColor: `${smartShelf.color}55` }}
-                        onClick={() => applySmartShelf(smartShelf)}
-                      >
-                        {smartShelf.name} · {matches}
-                      </button>
-                      <button
-                        type="button"
-                        className={s.chipRemove}
-                        onClick={() => removeSmartShelf(smartShelf.id)}
-                        aria-label={`Delete ${smartShelf.name}`}
-                      >
-                        <Trash2 size={12} />
-                      </button>
-                    </div>
-                  );
-                })}
-              </div>
-            </div>
-          </div>
-          )}
-
-          <div className={s.searchRow}>
+          <div className={s.searchRow} ref={explorerRef}>
             <label className={s.searchWrap}>
               <Search size={16} className={s.searchIcon} />
               <span className="sr-only">Search library</span>
@@ -1245,13 +1076,15 @@ export default function LibraryList({ onStartScanning, initialOpenIsbn, initialO
                 onKeyDown={(event) => {
                   if (event.key === 'Enter') rememberSearch(searchTerm);
                 }}
-                placeholder="Search title, author, notes, series, ISBN, location, or borrower"
+                placeholder="Search your books"
+                title="Search by title, author, notes, series, ISBN, location or borrower"
               />
             </label>
-            <button type="button" className={`glass ${s.clearBtn}`} onClick={clearFilters}>
-              <RotateCcw size={16} />
-              Clear filters
-            </button>
+            {(filterChips.length > 0 || advancedFilterCount > 0) && (
+              <button type="button" className={s.clearBtn} onClick={clearFilters} aria-label="Clear filters">
+                <RotateCcw size={16} aria-hidden /> Clear
+              </button>
+            )}
           </div>
 
           {recentSearches.length > 0 && (
@@ -1310,6 +1143,7 @@ export default function LibraryList({ onStartScanning, initialOpenIsbn, initialO
                   <button
                     key={option.value}
                     type="button"
+                    aria-pressed={statusFilter === option.value}
                     className={`glass ${s.filterBtn} ${statusFilter === option.value ? s.viewBtnActive : ''}`}
                     onClick={() => {
                       setStatusFilter(option.value);
@@ -1534,12 +1368,197 @@ export default function LibraryList({ onStartScanning, initialOpenIsbn, initialO
           </div>
           )}
 
-          <div className={s.sortRow}>
-            <span className={s.sectionLabel}>View</span>
+          {!mvp && librarySegment !== 'foryou' && (
+          <details className={s.presetTools}>
+            <summary><BookmarkPlus size={16} aria-hidden /> Saved views and smart shelves <ChevronDown size={16} aria-hidden /></summary>
+            <div className={s.savedTools}>
+              <div className={s.presetGroup}>
+                <div className={s.recentHeader}>
+                  <span className={s.sectionLabel}>
+                    <BookmarkPlus size={14} />
+                    Saved views
+                  </span>
+                  <button type="button" className={`glass ${s.clearBtn}`} onClick={() => setShowSaveViewForm(!showSaveViewForm)}>
+                    {showSaveViewForm ? 'Cancel' : 'Save current view'}
+                  </button>
+                </div>
+                {showSaveViewForm && (
+                  <div className={`glass ${s.inlineForm}`}>
+                    <input
+                      className={s.inlineInput}
+                      type="text"
+                      value={newViewName}
+                      onChange={(event) => setNewViewName(event.target.value)}
+                      placeholder="Weekend browsing"
+                      aria-label="Saved view name"
+                    />
+                    <button type="button" className={`glass ${s.secondaryAction}`} onClick={saveCurrentView}>
+                      Save view
+                    </button>
+                  </div>
+                )}
+                <div className={s.presetRow}>
+                  {savedViews.length === 0 && <span className={s.filterCount}>No saved views yet.</span>}
+                  {savedViews.map((view) => (
+                    <div key={view.id} className={s.cardWrap}>
+                      <button
+                        type="button"
+                        className={`glass ${s.presetChip} ${activeSavedViewId === view.id ? s.presetChipActive : ''}`}
+                        onClick={() => applySavedView(view)}
+                      >
+                        {view.name}
+                      </button>
+                      <button
+                        type="button"
+                        className={s.chipRemove}
+                        onClick={() => removeSavedView(view.id)}
+                        aria-label={`Delete ${view.name}`}
+                      >
+                        <Trash2 size={12} />
+                      </button>
+                    </div>
+                  ))}
+                </div>
+              </div>
+
+              <div className={s.presetGroup}>
+                <div className={s.recentHeader}>
+                  <span className={s.sectionLabel}>
+                    <WandSparkles size={14} />
+                    Smart shelves
+                  </span>
+                  <button type="button" className={`glass ${s.clearBtn}`} onClick={() => setShowSmartShelfForm(!showSmartShelfForm)}>
+                    {showSmartShelfForm ? 'Cancel' : 'Create smart shelf'}
+                  </button>
+                </div>
+                {showSmartShelfForm && (
+                  <div className={`glass ${s.inlineForm}`}>
+                    <input
+                      className={s.inlineInput}
+                      type="text"
+                      value={newSmartShelfName}
+                      onChange={(event) => setNewSmartShelfName(event.target.value)}
+                      placeholder="Long reads to finish"
+                      aria-label="Smart shelf name"
+                    />
+                    <button type="button" className={`glass ${s.secondaryAction}`} onClick={saveCurrentSmartShelf}>
+                      Create shelf
+                    </button>
+                  </div>
+                )}
+                <div className={s.presetRow}>
+                  {smartShelves.length === 0 && <span className={s.filterCount}>No smart shelves yet.</span>}
+                  {smartShelves.map((smartShelf) => {
+                    const matches = books.filter((book) => bookMatchesSmartShelf(book, smartShelf)).length;
+                    return (
+                      <div key={smartShelf.id} className={s.cardWrap}>
+                        <button
+                          type="button"
+                          className={`glass ${s.presetChip} ${activeSmartShelfId === smartShelf.id ? s.presetChipActive : ''}`}
+                          style={{ borderColor: `${smartShelf.color}55` }}
+                          onClick={() => applySmartShelf(smartShelf)}
+                        >
+                          {smartShelf.name} · {matches}
+                        </button>
+                        <button
+                          type="button"
+                          className={s.chipRemove}
+                          onClick={() => removeSmartShelf(smartShelf.id)}
+                          aria-label={`Delete ${smartShelf.name}`}
+                        >
+                          <Trash2 size={12} />
+                        </button>
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+            </div>
+          </details>
+          )}
+
+        </>
+      )}
+
+      {librarySegment === 'foryou' && !emptyLibrary && filterChips.length === 0 && insights.recentlyAdded.length > 0 && (
+        <div className={s.recentSection} aria-label="Recently added">
+          <div className={s.recentHeader}>
+            <h2 className={s.sectionLabel}>Recently added</h2>
+          </div>
+          <div className={s.recentRail}>
+            {insights.recentlyAdded.slice(0, 8).map((book) => (
+              <button
+                key={book.id}
+                type="button"
+                className={`glass ${s.recentCard}`}
+                onClick={() => setSelectedBook(book)}
+              >
+                <BookCover
+                  coverImg={book.coverImg}
+                  title={book.title}
+                  author={book.author}
+                  alt=""
+                  className={s.recentCover}
+                  loading="lazy"
+                  decoding="async"
+                  fetchPriority="low"
+                />
+                <div className={s.recentMeta}>
+                  <strong>{book.title}</strong>
+                  <span>{book.author}</span>
+                </div>
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
+
+      {!emptyLibrary && filterChips.length === 0 && (mvp || librarySegment === 'foryou') && (
+        <ReadNextFromShelf onOpenBook={setSelectedBook} />
+      )}
+
+      {librarySegment === 'foryou' && !emptyLibrary && filterChips.length === 0 && reviewBooks.length > 0 && (
+        <div className={`glass ${s.reviewBanner}`}>
+          <Inbox size={16} aria-hidden />
+          <p>{pluralize(reviewBooks.length, 'book')} still {reviewBooks.length === 1 ? 'needs' : 'need'} a title, author, or ISBN check.</p>
+          <button
+            type="button"
+            className={`glass ${s.clearBtn}`}
+            onClick={() => {
+              setReviewOnly(true);
+              setLibrarySegment('all');
+            }}
+          >
+            Review
+          </button>
+        </div>
+      )}
+
+      {!emptyLibrary && librarySegment !== 'shelves' && (
+        <div className={s.header}>
+          <div className="sr-only" aria-live="polite" aria-atomic="true">
+            {`${filteredAndSorted.length} book${filteredAndSorted.length === 1 ? '' : 's'} match your filters.`}
+          </div>
+          <div>
+            <h2 className={s.heading}>
+              {librarySegment === 'foryou' ? 'Your books' : pluralize(filteredAndSorted.length, 'book')}
+            </h2>
+            {(seriesFilter || lentOnly || reviewOnly) && (
+              <p className={s.resultsSummary}>
+                {seriesFilter
+                  ? `Showing ${pluralize(filteredAndSorted.length, 'book')} in ${seriesFilter}.`
+                  : lentOnly
+                    ? `Showing ${pluralize(filteredAndSorted.length, 'book')} that ${filteredAndSorted.length === 1 ? 'is' : 'are'} with someone else.`
+                    : `Showing ${pluralize(filteredAndSorted.length, 'book')} that still ${filteredAndSorted.length === 1 ? 'needs' : 'need'} a metadata check.`}
+              </p>
+            )}
+          </div>
+          <div className={s.headerActions}>
             <div className={s.viewToggle} role="group" aria-label="Library layout">
               <button
                 type="button"
                 className={`${s.viewBtn} ${viewMode === 'grid' ? s.viewBtnActive : ''}`}
+                aria-pressed={viewMode === 'grid'}
                 onClick={() => setViewMode('grid')}
                 aria-label="Show grid view"
                 title="Grid"
@@ -1550,6 +1569,7 @@ export default function LibraryList({ onStartScanning, initialOpenIsbn, initialO
               <button
                 type="button"
                 className={`${s.viewBtn} ${viewMode === 'masonry' ? s.viewBtnActive : ''}`}
+                aria-pressed={viewMode === 'masonry'}
                 onClick={() => setViewMode('masonry')}
                 aria-label="Show cover columns view"
                 title="Covers"
@@ -1560,6 +1580,7 @@ export default function LibraryList({ onStartScanning, initialOpenIsbn, initialO
               <button
                 type="button"
                 className={`${s.viewBtn} ${viewMode === 'list' ? s.viewBtnActive : ''}`}
+                aria-pressed={viewMode === 'list'}
                 onClick={() => setViewMode('list')}
                 aria-label="Show list view"
                 title="List"
@@ -1570,6 +1591,7 @@ export default function LibraryList({ onStartScanning, initialOpenIsbn, initialO
               <button
                 type="button"
                 className={`${s.viewBtn} ${viewMode === 'bookshelf' ? s.viewBtnActive : ''}`}
+                aria-pressed={viewMode === 'bookshelf'}
                 onClick={() => setViewMode('bookshelf')}
                 aria-label="Show bookshelf view"
                 title="Bookshelf"
@@ -1578,8 +1600,38 @@ export default function LibraryList({ onStartScanning, initialOpenIsbn, initialO
                 <span>Bookshelf</span>
               </button>
             </div>
+
+            <button
+              type="button"
+              className={`glass ${s.iconBtn}`}
+              onClick={() => setSelectionMode(!selectionMode)}
+              aria-pressed={selectionMode}
+            >
+              <CheckSquare size={16} />
+              {selectionMode ? 'Done selecting' : 'Select books'}
+            </button>
+            {mvp && (
+              <>
+                <button
+                  type="button"
+                  className={`glass ${s.manageBtn}`}
+                  onClick={() => navigate('/data')}
+                >
+                  <Settings size={16} />
+                  Import & export
+                </button>
+                <button
+                  type="button"
+                  className={`glass ${s.manageBtn}`}
+                  onClick={() => navigate('/data#catalog-import')}
+                >
+                  Import from Goodreads or StoryGraph
+                </button>
+                <LibraryExportButtons books={books} shelves={shelves} className={`glass ${s.manageBtn}`} showIcon />
+              </>
+            )}
           </div>
-        </>
+        </div>
       )}
 
       {selectionMode && !emptyLibrary && librarySegment !== 'shelves' && (
@@ -1671,28 +1723,42 @@ export default function LibraryList({ onStartScanning, initialOpenIsbn, initialO
       )}
 
       {emptyLibrary && (
-        <div className={`glass ${s.emptyState}`}>
-          <div className={s.emptyIcon}>
-            <LibraryBig size={28} />
+        <div className={s.firstShelf}>
+          <div className={s.shelfArt} aria-hidden="true">
+            <div className={s.artBooks}>
+              <i /><i /><i /><i /><i /><i /><i />
+            </div>
+            <span className={s.artFrame} />
           </div>
-          <h3>Start your library</h3>
-          <p className={s.heroText}>Scan a first stack, then come back here to review, sort, and save views for later.</p>
-          <div className={s.emptyActions}>
-            <button type="button" className={`glass ${s.primaryAction}`} onClick={onStartScanning}>
-              <ScanLine size={16} />
-              Add your first book
-            </button>
-            {mvp && (
-              <button type="button" className={`glass ${s.secondaryAction}`} onClick={() => navigate('/data')}>
-                <Settings size={16} />
-                Import & export
+          <div className={s.firstShelfCopy}>
+            <h2>Start your library</h2>
+            <p>Point the camera at a row of books. Check the titles and choose which ones to keep.</p>
+            <div className={s.emptyActions}>
+              <button type="button" className={s.primaryAction} onClick={() => navigate('/scan?mode=shelf', { state: { returnOnShelfExit: true } })}>
+                <ScanLine size={20} aria-hidden /> Live shelf
               </button>
-            )}
-            <button type="button" className={`glass ${s.secondaryAction}`} onClick={() => navigate('/data#catalog-import')}>
-              Import from Goodreads or StoryGraph
-            </button>
-            <LibraryExportButtons books={books} shelves={shelves} className={`glass ${s.secondaryAction}`} showIcon />
+              <button type="button" className={s.secondaryAction} onClick={scanMissingBook}>
+                <Barcode size={19} aria-hidden /> Add your first book
+              </button>
+            </div>
           </div>
+        </div>
+      )}
+
+      {emptyLibrary && (
+        <div className={s.emptyImport}>
+          <button type="button" className={s.manageBtn} onClick={() => navigate('/data#catalog-import')}>
+            Import from Goodreads or StoryGraph
+          </button>
+          {mvp && (
+            <button type="button" className={s.secondaryAction} onClick={() => navigate('/data')}>
+              <Settings size={16} aria-hidden /> Import & export
+            </button>
+          )}
+          <details>
+            <summary>CSV templates <ChevronDown size={15} aria-hidden /></summary>
+            <LibraryExportButtons books={books} shelves={shelves} className={s.secondaryAction} showIcon />
+          </details>
         </div>
       )}
 
@@ -1742,6 +1808,7 @@ export default function LibraryList({ onStartScanning, initialOpenIsbn, initialO
                     top: 0,
                     left: 0,
                     width: '100%',
+                    gridTemplateColumns: `repeat(${effectiveGridColumns}, minmax(0, 1fr))`,
                     transform: `translateY(${virtualRow.start - gridScrollMargin}px)`,
                   }}
                 >
@@ -1857,6 +1924,7 @@ export default function LibraryList({ onStartScanning, initialOpenIsbn, initialO
                       type="button"
                       className={`${s.listStatusChip} ${book.status === 'to-read' ? s.listStatusChipActive : ''}`}
                       onClick={() => updateBookStatus(book.id, 'to-read')}
+                      aria-pressed={book.status === 'to-read'}
                       aria-label={`Mark ${book.title} as want to read`}
                     >
                       <Clock size={12} />
@@ -1865,6 +1933,7 @@ export default function LibraryList({ onStartScanning, initialOpenIsbn, initialO
                       type="button"
                       className={`${s.listStatusChip} ${book.status === 'reading' ? s.listStatusChipActive : ''}`}
                       onClick={() => updateBookStatus(book.id, 'reading')}
+                      aria-pressed={book.status === 'reading'}
                       aria-label={`Mark ${book.title} as reading`}
                     >
                       <BookOpen size={12} />
@@ -1873,6 +1942,7 @@ export default function LibraryList({ onStartScanning, initialOpenIsbn, initialO
                       type="button"
                       className={`${s.listStatusChip} ${book.status === 'read' ? s.listStatusChipActive : ''}`}
                       onClick={() => updateBookStatus(book.id, 'read')}
+                      aria-pressed={book.status === 'read'}
                       aria-label={`Mark ${book.title} as read`}
                     >
                       <CheckCircle size={12} />

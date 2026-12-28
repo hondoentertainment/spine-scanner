@@ -1,7 +1,7 @@
 import React from 'react';
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { render, screen, fireEvent, act, within } from '@testing-library/react';
-import { MemoryRouter, Route, Routes } from 'react-router-dom';
+import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom';
 import LibraryList from '../LibraryList';
 import { ToastProvider } from '../Toast';
 import { registerLibraryCloudRefresh } from '../../hooks/libraryCloudRefresh';
@@ -58,12 +58,18 @@ const makeShelf = (overrides: Partial<Shelf> = {}): Shelf => ({
   ...overrides,
 });
 
+function ScannerDestination() {
+  return <span>{useLocation().search}</span>;
+}
+
 function renderLibraryList(ui: React.ReactElement) {
   return render(
     <MemoryRouter initialEntries={['/library']}>
       <ToastProvider>
         <Routes>
           <Route path="/library" element={ui} />
+          <Route path="/scan" element={<ScannerDestination />} />
+          <Route path="/want" element={<div>Wishlist page</div>} />
           <Route path="/data" element={<div data-testid="data-route">Data management</div>} />
         </Routes>
       </ToastProvider>
@@ -77,6 +83,41 @@ describe('LibraryList', () => {
     localStorage.removeItem('spine-scanner-bookshelf-group');
     useBookStore.setState({ books: [], shelves: [] });
     useProfileStore.setState({ preferences: { ...DEFAULT_PREFERENCES } });
+  });
+
+  it.each([0, 1])('opens live shelf scanning directly with %i books', (count) => {
+    useBookStore.setState({ books: count ? [makeBook()] : [] });
+    renderLibraryList(<LibraryList />);
+    fireEvent.click(screen.getByRole('button', { name: 'Live shelf' }));
+    expect(screen.getByText('?mode=shelf')).toBeInTheDocument();
+  });
+
+  it('links Wishlist to books outside the library', () => {
+    renderLibraryList(<LibraryList />);
+    fireEvent.click(screen.getByLabelText('Library tools'));
+    fireEvent.click(screen.getByRole('button', { name: 'Wishlist' }));
+    expect(screen.getByText('Wishlist page')).toBeInTheDocument();
+  });
+
+  it('moves keyboard focus and activation together across library tabs', () => {
+    useBookStore.setState({ books: [makeBook()] });
+    renderLibraryList(<LibraryList />);
+    fireEvent.keyDown(screen.getByRole('tab', { name: 'For you' }), { key: 'ArrowLeft' });
+    const all = screen.getByRole('tab', { name: 'All books' });
+    expect(all).toHaveFocus();
+    expect(all).toHaveAttribute('aria-selected', 'true');
+    fireEvent.keyDown(all, { key: 'Home' });
+    expect(screen.getByRole('tab', { name: 'For you' })).toHaveFocus();
+  });
+
+  it('dismisses library tools with Escape and restores focus', () => {
+    renderLibraryList(<LibraryList />);
+    const summary = screen.getByLabelText('Library tools');
+    fireEvent.click(summary);
+    expect(summary.parentElement).toHaveAttribute('open');
+    fireEvent.keyDown(screen.getByLabelText('Reading stats'), { key: 'Escape' });
+    expect(summary.parentElement).not.toHaveAttribute('open');
+    expect(summary).toHaveFocus();
   });
 
   it('shows only lent books when opened from the lent-out link', () => {
@@ -383,7 +424,7 @@ describe('LibraryList', () => {
 
     renderLibraryList(<LibraryList />);
 
-    fireEvent.click(screen.getByText('Read'));
+    fireEvent.click(screen.getByRole('button', { name: 'Read' }));
     expect(screen.getByText('Status: read')).toBeInTheDocument();
     expect(screen.getAllByText('1984').length).toBeGreaterThan(0);
     expect(screen.queryByText('Gatsby')).not.toBeInTheDocument();
@@ -472,7 +513,7 @@ describe('LibraryList', () => {
     expect(onOpenComplete).toHaveBeenCalled();
   });
 
-  it('treats wishlist as want-to-read and links suggestions', () => {
+  it('filters owned books to read and links suggestions from the tools menu', () => {
     useBookStore.setState({
       books: [
         makeBook({ id: 'a', title: 'Owned read', status: 'read' }),
@@ -490,11 +531,13 @@ describe('LibraryList', () => {
       </MemoryRouter>,
     );
 
-    fireEvent.click(screen.getByRole('button', { name: 'Wishlist' }));
+    fireEvent.click(screen.getByLabelText('Library tools'));
+    fireEvent.click(screen.getByRole('button', { name: 'To read in my library' }));
     expect(screen.getByText('Status: Want to read')).toBeInTheDocument();
     expect(screen.getByText('Wanted')).toBeInTheDocument();
     expect(screen.queryByText('Owned read')).not.toBeInTheDocument();
 
+    fireEvent.click(screen.getByLabelText('Library tools'));
     fireEvent.click(screen.getByRole('button', { name: 'Recommended for your shelves' }));
     expect(screen.getByText('Suggestions page')).toBeInTheDocument();
   });
@@ -722,6 +765,7 @@ describe('LibraryList', () => {
     useBookStore.setState({ books: [makeBook()] });
     renderLibraryList(<LibraryList />);
 
+    fireEvent.click(screen.getByLabelText('Library tools'));
     expect(screen.getAllByRole('button', { name: 'Import & export' })).toHaveLength(1);
     expect(screen.getByRole('button', { name: 'Import from Goodreads or StoryGraph' })).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Import & export' }));

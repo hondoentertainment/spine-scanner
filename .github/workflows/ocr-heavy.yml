@@ -24,8 +24,8 @@ jobs:
           cache: 'npm'
       - name: Install dependencies
         run: npm install
-      - name: Generate OCR fixture
-        run: npm run generate-ocr-fixture
+      - name: Verify committed OCR fixture
+        run: npm run generate-ocr-fixture -- --check
       - name: OCR integration tests
         run: npm run test:integration
         timeout-minutes: 20

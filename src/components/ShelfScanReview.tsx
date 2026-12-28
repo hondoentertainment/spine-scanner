@@ -1,5 +1,5 @@
 import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { Camera, Check, Pencil, Plus, Search, Trash2, X } from 'lucide-react';
+import { Camera, Check, CircleCheck, CircleMinus, Copy, Pencil, Plus, Search, SlidersHorizontal, Trash2, X, ZoomIn, ZoomOut } from 'lucide-react';
 import { lookupReplacementByIsbn } from '../barcode/lookupReplacement.ts';
 import {
   boxAroundTap,
@@ -10,8 +10,10 @@ import {
   type PhotoSize,
 } from '../shelf/overlayLayout.ts';
 import { planShelfImport } from '../shelf/reviewImport.ts';
+import { canMatchLiveReviewWork, matchLiveReviewWorks, applyLiveReviewMatches, MAX_REVIEW_MATCHES } from '../shelf/reviewCatalogBatch.ts';
 import { searchShelfMatches } from '../shelf/shelfLookup.ts';
-import type { ShelfMetadataHit, ShelfReviewItem } from '../shelf/types.ts';
+import { normalizeCatalogText, validatedCatalogIsbn } from '../shelf/catalogRanking.ts';
+import type { ShelfMetadataHit, ShelfPhotoCoverage, ShelfReviewItem } from '../shelf/types.ts';
 import { useBookStore } from '../store/useBookStore.ts';
 import type { BookEntry, Shelf } from '../types.ts';
 import { formatPhysicalLocation, normalizePhysicalLocation, hasPhysicalLocation } from '../utils/physicalLocation.ts';
@@ -21,9 +23,13 @@ import s from './ShelfScanReview.module.css';
 
 interface ShelfScanReviewProps {
   items: ShelfReviewItem[];
+  live?: boolean;
+  coverage?: ShelfPhotoCoverage;
   onChange: (items: ShelfReviewItem[]) => void;
   onConfirm: (items: ShelfReviewItem[]) => void;
   onCancel: () => void;
+  /** Let the live scanner remember a rejection even after the row is deleted. */
+  onRemove?: (item: ShelfReviewItem) => void;
   /** Captured whole-shelf photo. Overlay boxes need this image. */
   photoUrl?: string;
   /** Named shelves for inline assignment. Defaults to the library store. */
@@ -43,13 +49,23 @@ const STATUS_OPTIONS: { value: BookEntry['status']; label: string }[] = [
   { value: 'dnf', label: 'Did Not Finish' },
 ];
 
+// Even clicking the already-selected Keep/Skip is an explicit user decision.
+function markLiveReviewed(item: ShelfReviewItem): ShelfReviewItem {
+  return item.liveReview
+    ? { ...item, liveReview: { ...item.liveReview, userEdited: true } }
+    : item;
+}
+
 function offerIsbnBarcode(item: ShelfReviewItem, editing: boolean): boolean {
   if (editing) return true;
   return item.needsReview || item.confidence < 0.85;
 }
 
 function confidenceHint(item: ShelfReviewItem): string {
+  if (item.reviewReason && (item.decision === 'reject' || item.title === 'Unknown Title')) return item.reviewReason;
+  if (item.liveReview && item.isbn && item.metadataSource !== 'manual' && item.reviewReason) return item.reviewReason;
   if (item.detectionMethod === 'manual') return 'Added by hand. Confirm the title and author.';
+  if (item.detectionMethod === 'text-search' && !item.isbn && item.reviewReason) return item.reviewReason;
   if (item.confidence >= 0.85 && !item.needsReview) return 'Looks right';
   if (item.confidence >= 0.6) return 'Check this match';
   if (item.reviewReason) return item.reviewReason;
@@ -60,14 +76,70 @@ function bookLabel(item: ShelfReviewItem, index: number): string {
   return item.title.trim() || `spine ${index + 1}`;
 }
 
+function LiveSpinePreview({ item, index }: { item: ShelfReviewItem; index: number }) {
+  const [expanded, setExpanded] = useState(false);
+  const [portrait, setPortrait] = useState(false);
+  const toggle = useRef<HTMLButtonElement>(null);
+  const zoom = useRef<HTMLDivElement>(null);
+  const detailId = React.useId();
+  const label = `spine ${index + 1}, ${bookLabel(item, index)}`;
+  useLayoutEffect(() => {
+    if (!expanded) return;
+    zoom.current?.focus({ preventScroll: true });
+    zoom.current?.scrollIntoView?.({ block: 'nearest' });
+  }, [expanded]);
+  return (
+    <div className={s.capture} onKeyDown={(event) => {
+      if (expanded && event.key === 'Escape') {
+        event.stopPropagation();
+        setExpanded(false);
+        toggle.current?.focus();
+      }
+    }}>
+      <button type="button" ref={toggle} className={s.inspect} aria-expanded={expanded}
+        aria-label={`${expanded ? 'Collapse' : 'Enlarge'} scanned ${label}`}
+        aria-controls={detailId} onClick={() => setExpanded(value => !value)}>
+        {expanded ? <><ZoomOut size={18} aria-hidden /> Show full spine</> : (
+          <>
+            <img src={item.previewUrl} alt={`Scanned ${label}`} loading="lazy"
+              onLoad={({ currentTarget }) => setPortrait(currentTarget.naturalHeight > currentTarget.naturalWidth)} />
+            <ZoomIn size={19} aria-hidden />
+          </>
+        )}
+      </button>
+      <div id={detailId} hidden={!expanded}>
+        {expanded && (
+          <>
+            <div ref={zoom} role="region" aria-label={`Enlarged ${label}`} aria-describedby={`${detailId}-hint`}
+              tabIndex={0} className={s.enlarged}>
+              <img src={item.previewUrl} alt={`Scanned ${label}`} className={portrait ? s.portrait : undefined}
+                onLoad={() => {
+                  const viewport = zoom.current;
+                  if (viewport) viewport.scrollLeft = (viewport.scrollWidth - viewport.clientWidth) / 2;
+                }} />
+            </div>
+            <p className={s.zoomHint} id={`${detailId}-hint`}>Swipe or use the arrow keys to see more.</p>
+            {item.rawText.trim() && (
+              <p className={s.readText}><strong>Text read from spine</strong>{item.rawText.trim()}</p>
+            )}
+          </>
+        )}
+      </div>
+    </div>
+  );
+}
+
 const ShelfScanReview: React.FC<ShelfScanReviewProps> = ({
   items,
+  live = false,
+  coverage,
   onChange,
   onConfirm,
   onCancel,
+  onRemove,
   photoUrl,
   shelves: shelvesProp,
-  searchMatches = searchShelfMatches,
+  searchMatches,
   lookupIsbn = lookupReplacementByIsbn,
   readBarcode,
 }) => {
@@ -76,6 +148,7 @@ const ShelfScanReview: React.FC<ShelfScanReviewProps> = ({
   const itemNodes = useRef<Record<string, HTMLLIElement | null>>({});
   const latestItems = useRef(items);
   const searchRequest = useRef(0);
+  const batchMatchRequest = useRef<AbortController | null>(null);
   const focusMissedId = useRef<string | null>(null);
   const storeBooks = useBookStore((state) => state.books);
   const storeShelves = useBookStore((state) => state.shelves);
@@ -85,11 +158,15 @@ const ShelfScanReview: React.FC<ShelfScanReviewProps> = ({
   const [barcodeId, setBarcodeId] = useState<string | null>(null);
   const [matches, setMatches] = useState<ShelfMetadataHit[]>([]);
   const [searching, setSearching] = useState(false);
+  const [batchMatching, setBatchMatching] = useState(false);
+  const [batchMatchNote, setBatchMatchNote] = useState('');
+  const matchableCount = items.filter(canMatchLiveReviewWork).length;
   const [searchNote, setSearchNote] = useState('');
   const [noteForId, setNoteForId] = useState<string | null>(null);
   const [photoSize, setPhotoSize] = useState<PhotoSize | null>(null);
   const [liveNote, setLiveNote] = useState('');
   const [batchShelfId, setBatchShelfId] = useState('');
+  const [organizing, setOrganizing] = useState(false);
   const [batchStatus, setBatchStatus] = useState<BookEntry['status'] | ''>('');
   const [batchLocation, setBatchLocation] = useState({ locationRoom: '', locationCase: '', locationShelf: '' });
   const hasBatchLocation = hasPhysicalLocation(batchLocation);
@@ -107,9 +184,10 @@ const ShelfScanReview: React.FC<ShelfScanReviewProps> = ({
   const hasBoxes = boxedItems.length > 0;
 
   useEffect(() => {
-    headingRef.current?.focus();
-    return () => { searchRequest.current += 1; };
-  }, []);
+    headingRef.current?.focus({ preventScroll: live });
+    if (live) headingRef.current?.scrollIntoView?.({ block: 'start' });
+    return () => { searchRequest.current += 1; batchMatchRequest.current?.abort(); };
+  }, [live]);
 
   useLayoutEffect(() => {
     latestItems.current = items;
@@ -135,7 +213,7 @@ const ShelfScanReview: React.FC<ShelfScanReviewProps> = ({
   const update = (id: string, patch: Partial<ShelfReviewItem>) => {
     // A barcode lookup may finish after the reader organizes other rows.
     // Merge into the latest review instead of the lookup's original snapshot.
-    onChange(latestItems.current.map((item) => (item.id === id ? { ...item, ...patch } : item)));
+    onChange(latestItems.current.map((item) => (item.id === id ? markLiveReviewed({ ...item, ...patch }) : item)));
   };
 
   const updateIdentity = (id: string, patch: Partial<ShelfReviewItem>) => {
@@ -149,14 +227,14 @@ const ShelfScanReview: React.FC<ShelfScanReviewProps> = ({
     const location = normalizePhysicalLocation(batchLocation);
     onChange(items.map((item) => {
       if (!addIds.has(item.id)) return item;
-      return {
+      return markLiveReviewed({
         ...item,
         ...(batchStatus ? { status: batchStatus } : {}),
         ...(batchShelf ? { shelfIds: [...new Set([...(item.shelfIds ?? []), batchShelf.id])] } : {}),
         ...(location.locationRoom ? { locationRoom: location.locationRoom } : {}),
         ...(location.locationCase ? { locationCase: location.locationCase } : {}),
         ...(location.locationShelf ? { locationShelf: location.locationShelf } : {}),
-      };
+      });
     }));
     setBatchShelfId('');
     setBatchStatus('');
@@ -190,6 +268,8 @@ const ShelfScanReview: React.FC<ShelfScanReviewProps> = ({
   };
 
   const removeItem = (id: string) => {
+    const removed = items.find((item) => item.id === id);
+    if (removed) onRemove?.(removed);
     const next = items.filter((item) => item.id !== id);
     onChange(next);
     if (editingId === id) {
@@ -238,6 +318,30 @@ const ShelfScanReview: React.FC<ShelfScanReviewProps> = ({
     placeMissedFromPhoto(event);
   };
 
+  const matchReadableTitles = async () => {
+    if (batchMatchRequest.current) return;
+    const controller = new AbortController();
+    batchMatchRequest.current = controller;
+    setBatchMatching(true);
+    setBatchMatchNote('');
+    try {
+      const matches = await matchLiveReviewWorks(latestItems.current, undefined, controller.signal);
+      if (controller.signal.aborted) return;
+      const current = latestItems.current;
+      const applied = current.filter(item => matches.has(item));
+      const editions = applied.filter(item => matches.get(item)?.isbn).length;
+      onChange(applyLiveReviewMatches(current, matches));
+      setBatchMatchNote(applied.length
+        ? `Matched by ISBN · ${editions}. Matched by title and author · ${applied.length - editions}. Check editions before adding.`
+        : 'No strong catalog matches. The original reads are unchanged.');
+    } finally {
+      if (!controller.signal.aborted) {
+        batchMatchRequest.current = null;
+        setBatchMatching(false);
+      }
+    }
+  };
+
   const findMatch = async (item: ShelfReviewItem) => {
     const query = `${item.title} ${item.author}`.replace(/\s+/g, ' ').trim();
     const request = ++searchRequest.current;
@@ -246,7 +350,9 @@ const ShelfScanReview: React.FC<ShelfScanReviewProps> = ({
     setSearchNote('');
     setMatches([]);
     try {
-      const found = await searchMatches(query);
+      const found = searchMatches
+        ? await searchMatches(query)
+        : await searchShelfMatches(query, fetch, { title: item.title, author: item.author });
       if (searchRequest.current !== request) return;
       setMatches(found);
       setSearchNote(found.length === 0 ? 'No other match. Edit the title, then search again.' : '');
@@ -260,47 +366,76 @@ const ShelfScanReview: React.FC<ShelfScanReviewProps> = ({
   };
 
   const applyMatch = (item: ShelfReviewItem, hit: ShelfMetadataHit, fromBarcode = false) => {
+    const isbn = fromBarcode ? normalizeToIsbn13(hit.isbn) : validatedCatalogIsbn(hit.isbn);
     update(item.id, {
       title: hit.title,
       author: hit.author,
-      isbn: fromBarcode ? normalizeToIsbn13(hit.isbn) : hit.isbn,
-      pageCount: hit.pageCount,
-      coverImg: hit.thumbnail || item.coverImg,
+      isbn,
+      pageCount: isbn ? hit.pageCount : 0,
+      coverImg: isbn ? hit.thumbnail || '' : '',
       metadataSource: hit.source,
-      confidence: 0.92,
+      confidence: isbn ? 0.92 : item.confidence,
       decision: 'accept',
-      needsReview: false,
-      reviewReason: '',
-      ...(fromBarcode ? { detectionMethod: 'barcode' as const } : {}),
+      needsReview: !isbn,
+      reviewReason: isbn ? '' : 'Catalog work selected. Scan its ISBN or keep it without a confirmed edition.',
+      ...(fromBarcode ? { detectionMethod: 'barcode' as const } : !isbn ? { detectionMethod: 'text-search' as const } : {}),
     });
     clearSearch();
     setBarcodeId(null);
     setNoteForId(item.id);
-    setSearchNote('Match updated.');
+    setSearchNote(isbn ? 'Match updated.' : 'Title and author updated. Edition not confirmed.');
   };
 
   return (
-    <section className={`${s.panel} ${hasPhoto ? s.panelWide : ''}`} aria-labelledby="shelf-review-heading">
+    <section className={`${s.panel} ${hasPhoto ? s.panelWide : ''} ${live ? s.livePanel : ''}`} aria-labelledby="shelf-review-heading">
       <div className={s.header}>
         <h2 id="shelf-review-heading" ref={headingRef} tabIndex={-1} className={s.title}>
           Check these books
         </h2>
-        <p className={s.lead}>
+        <p className={live && items.length ? 'sr-only' : s.lead}>
           {items.length === 0
-            ? 'No books left from this photo. Add a missed spine, or scan another photo.'
-            : `${items.length === 1 ? '1 book' : `${items.length} books`} from this photo. Keep the ones you want. Nothing is saved until you add them.`}
+            ? (hasPhoto ? 'No books left from this photo. Add a missed spine, or scan another photo.' : 'No books left in this review. Add a missed spine, or scan again.')
+            : live ? 'Check each match. Only kept books will be added.'
+            : `${items.length === 1 ? '1 book' : `${items.length} books`} in this scan. Keep the ones you want. Nothing is saved until you add them.`}
         </p>
         <p className={s.tally} role="status">
           {kept} kept · {skipped} skipped
         </p>
+        {coverage && (coverage.deferred > 0 || coverage.omitted > 0) && (
+          <p className={s.duplicateSummary} role="status">
+            {coverage.detected} spine regions detected; {coverage.plannedReads} selected for reading.
+            {coverage.deferred > 0 && ` ${coverage.deferred} unread regions shown for manual review.`}
+            {coverage.omitted > 0 && ` ${coverage.omitted} additional regions not shown.`}
+            {' Scan remaining rows closer in smaller sections.'}
+          </p>
+        )}
         {duplicates > 0 && (
           <p className={s.duplicateSummary} role="status">
             {addable} to add · {duplicates} duplicate {duplicates === 1 ? 'ISBN will' : 'ISBNs will'} be skipped
           </p>
         )}
+        {(matchableCount > 0 || batchMatching || (live && addable > 0)) && (
+          <div className={s.reviewTools}>
+            {(matchableCount > 0 || batchMatching) && (
+              <button type="button" className={s.searchBtn} disabled={batchMatching} onClick={() => void matchReadableTitles()}>
+                <Search size={17} aria-hidden />
+                {batchMatching ? 'Checking catalog…' : `Check catalog (${Math.min(matchableCount, MAX_REVIEW_MATCHES)})`}
+              </button>
+            )}
+            {live && addable > 0 && (
+              <button type="button" className={s.organizeToggle} aria-expanded={organizing}
+                aria-label={organizing ? 'Hide shelf and status' : 'Set shelf and reading status'}
+                onClick={() => setOrganizing(value => !value)}>
+                <SlidersHorizontal size={17} aria-hidden />
+                {organizing ? 'Hide options' : 'Organize'}
+              </button>
+            )}
+          </div>
+        )}
+        {batchMatchNote && <p role="status" className={s.lead}>{batchMatchNote}</p>}
       </div>
 
-      {addable > 0 && (
+      {addable > 0 && (!live || organizing) && (
         <fieldset className={s.batchFields}>
           <legend>Organize books to add</legend>
           <div className={s.batchControls}>
@@ -409,7 +544,7 @@ const ShelfScanReview: React.FC<ShelfScanReviewProps> = ({
                 </p>
               )}
             </div>
-          ) : (
+          ) : !live && (
             <p className={s.fallbackNote} data-testid="shelf-photo-fallback">
               This review has no shelf photo to mark up. Use the list to keep, edit, or remove each book.
             </p>
@@ -432,11 +567,14 @@ const ShelfScanReview: React.FC<ShelfScanReviewProps> = ({
             const editing = editingId === item.id;
             const selected = selectedId === item.id;
             const scanningBarcode = barcodeId === item.id;
-            const cover = item.coverImg || item.previewUrl;
+            const cover = item.coverImg || (!live && item.previewUrl);
             const inputId = `shelf-${item.id}`;
             const bookName = item.title || 'this book';
+            const searchableTitle = normalizeCatalogText(item.title);
             const shelfId = item.shelfIds?.[0] ?? '';
             const { decision: importDecision, possibleEditions } = importPlan[index];
+            const duplicate = importDecision === 'in-library' || importDecision === 'in-photo';
+            const hint = confidenceHint(item);
             const physicalLocation = formatPhysicalLocation(item);
             const assignedShelves = shelves.filter((shelf) => item.shelfIds?.includes(shelf.id)).map((shelf) => shelf.name);
             const statusLabel = STATUS_OPTIONS.find((option) => option.value === item.status)?.label;
@@ -446,38 +584,80 @@ const ShelfScanReview: React.FC<ShelfScanReviewProps> = ({
                 ref={(node) => { itemNodes.current[item.id] = node; }}
                 className={`${s.card} ${skippedRow ? s.cardSkipped : ''} ${selected ? s.cardSelected : ''}`}
                 data-testid={`shelf-review-${item.id}`}
+                aria-labelledby={live ? `${inputId}-name` : undefined}
+                aria-describedby={live ? `${inputId}-byline ${inputId}-decision` : undefined}
                 tabIndex={-1}
               >
-                <button
-                  type="button"
-                  className={s.rowButton}
-                  aria-pressed={selected}
-                  aria-label={`Show spine ${index + 1}, ${bookLabel(item, index)}, on the photo`}
-                  onClick={() => revealItem(item.id, false)}
-                >
-                  <span className={s.spineBadge} aria-hidden="true">{index + 1}</span>
-                  {cover ? (
-                    <img className={s.cover} alt="" src={cover} />
-                  ) : (
-                    <span className={s.coverFallback} aria-hidden="true">
-                      {(item.title || '?').slice(0, 1).toUpperCase()}
-                    </span>
-                  )}
-                  <span className={s.copy}>
-                    <h3 className={s.bookTitle}>{item.title || 'Untitled'}</h3>
-                    <span className={s.author}>{item.author || 'Unknown author'}</span>
-                    <span className={s.hint}>{confidenceHint(item)}</span>
-                    {importDecision === 'in-library' && <span className={s.duplicateSummary}>ISBN already in library</span>}
-                    {importDecision === 'in-photo' && <span className={s.duplicateSummary}>Same ISBN as an earlier kept spine</span>}
+                {live ? (
+                  <>
+                    <div className={s.bookIntro}>
+                      <button type="button" className={s.selectBook} aria-pressed={selected}
+                        aria-label={`Select detection ${index + 1}, ${bookLabel(item, index)}`}
+                        onClick={() => revealItem(item.id, false)}>
+                        {cover && <img className={s.cover} src={cover} alt="" loading="lazy" />}
+                        <span className={s.spineBadge} aria-hidden="true">{index + 1}</span>
+                      </button>
+                      <div className={s.copy}>
+                        <h3 className={s.bookTitle} id={`${inputId}-name`}>{item.title || 'Untitled'}</h3>
+                        <span className={s.author} id={`${inputId}-byline`}>{item.author || 'Unknown author'}</span>
+                        {(item.isbn || item.rowIndex) && (
+                          <span className={s.identifier}>
+                            {[item.isbn && `ISBN ${item.isbn}`, item.rowIndex && `Row ${item.rowIndex}`].filter(Boolean).join(' · ')}
+                          </span>
+                        )}
+                      </div>
+                      <span id={`${inputId}-decision`} className={s.decision}>
+                        {duplicate ? <><Copy size={15} aria-hidden /> Duplicate</>
+                          : skippedRow ? <><CircleMinus size={15} aria-hidden /> Skipped</>
+                          : <><CircleCheck size={15} aria-hidden /> Kept</>}
+                      </span>
+                    </div>
+                    {item.previewUrl && <LiveSpinePreview item={item} index={index} />}
+                    {duplicate ? (
+                      <span className={s.duplicateSummary}>
+                        {importDecision === 'in-library' ? 'ISBN already in library' : 'Same ISBN as an earlier kept spine'}
+                      </span>
+                    ) : (skippedRow || item.reviewReason && hint === item.reviewReason) && (
+                      <span className={s.hint}>{hint}</span>
+                    )}
                     {possibleEditions.length > 0 && (
                       <span className={s.duplicateSummary}>Possible other edition in library ({possibleEditions.length}). Keep or skip this copy.</span>
                     )}
-                    {physicalLocation && <span className={s.assignment}>{physicalLocation}</span>}
-                    {(statusLabel || assignedShelves.length > 0) && (
-                      <span className={s.assignment}>{[statusLabel, ...assignedShelves].filter(Boolean).join(' · ')}</span>
+                    {(statusLabel || assignedShelves.length > 0 || physicalLocation) && (
+                      <span className={s.assignment}>{[statusLabel, ...assignedShelves, physicalLocation].filter(Boolean).join(' · ')}</span>
                     )}
-                  </span>
-                </button>
+                  </>
+                ) : (
+                  <button
+                    type="button"
+                    className={s.rowButton}
+                    aria-pressed={selected}
+                    aria-label={`Show spine ${index + 1}, ${bookLabel(item, index)}, on the photo`}
+                    onClick={() => revealItem(item.id, false)}
+                  >
+                    <span className={s.spineBadge} aria-hidden="true">{index + 1}</span>
+                    {cover ? (
+                      <img className={s.cover} alt="" src={cover} />
+                    ) : (
+                      <span className={s.coverFallback} aria-hidden="true">
+                        {(item.title || '?').slice(0, 1).toUpperCase()}
+                      </span>
+                    )}
+                    <span className={s.copy}>
+                      <h3 className={s.bookTitle}>{item.title || 'Untitled'}</h3>
+                      <span className={s.author}>{item.author || 'Unknown author'}{item.rowIndex ? ` · Row ${item.rowIndex}` : ''}</span>
+                      <span className={s.hint}>{hint}</span>
+                      {importDecision === 'in-library' && <span className={s.duplicateSummary}>ISBN already in library</span>}
+                      {importDecision === 'in-photo' && <span className={s.duplicateSummary}>Same ISBN as an earlier kept spine</span>}
+                      {possibleEditions.length > 0 && (
+                        <span className={s.duplicateSummary}>Possible other edition in library ({possibleEditions.length}). Keep or skip this copy.</span>
+                      )}
+                      {(statusLabel || assignedShelves.length > 0 || physicalLocation) && (
+                        <span className={s.assignment}>{[statusLabel, ...assignedShelves, physicalLocation].filter(Boolean).join(' · ')}</span>
+                      )}
+                    </span>
+                  </button>
+                )}
 
                 <div className={s.choices} role="group" aria-label={`Actions for ${item.title || 'this book'}`}>
                   <button
@@ -516,27 +696,39 @@ const ShelfScanReview: React.FC<ShelfScanReviewProps> = ({
                   </button>
                 </div>
 
-                <button
-                  type="button"
-                  className={s.removeBtn}
-                  aria-label={`Remove ${item.title || `spine ${index + 1}`}`}
-                  onClick={() => removeItem(item.id)}
-                >
-                  <Trash2 size={16} aria-hidden />
-                  Remove detection
-                </button>
+                <div className={s.bookTools}>
+                  {offerIsbnBarcode(item, editing) && !scanningBarcode && (
+                    <button
+                      type="button"
+                      className={s.searchBtn}
+                      aria-label={`Scan ISBN barcode for ${bookName}`}
+                      onClick={() => openBarcode(item.id)}
+                    >
+                      <Camera size={18} aria-hidden />
+                      {live ? 'Scan ISBN' : 'Scan ISBN barcode'}
+                    </button>
+                  )}
 
-                {offerIsbnBarcode(item, editing) && !scanningBarcode && (
+                  {!editing && !scanningBarcode && item.needsReview && !item.isbn
+                    && searchableTitle.length >= 2 && searchableTitle !== 'unknown title' && (
+                      <button type="button" className={s.searchBtn}
+                        aria-label={`Find catalog match for ${bookName}`}
+                        onClick={() => { revealItem(item.id, true); void findMatch(item); }}
+                      >
+                        <Search size={18} aria-hidden />
+                        {live ? 'Match' : 'Find catalog match'}
+                      </button>
+                    )}
                   <button
                     type="button"
-                    className={s.searchBtn}
-                    aria-label={`Scan ISBN barcode for ${bookName}`}
-                    onClick={() => openBarcode(item.id)}
+                    className={s.removeBtn}
+                    aria-label={`Remove ${item.title || `spine ${index + 1}`}`}
+                    onClick={() => removeItem(item.id)}
                   >
-                    <Camera size={18} aria-hidden />
-                    Scan ISBN barcode
+                    <Trash2 size={16} aria-hidden />
+                    {live ? 'Remove' : 'Remove detection'}
                   </button>
-                )}
+                </div>
 
                 {scanningBarcode && (
                   <IsbnBarcodeFallback
@@ -611,16 +803,28 @@ const ShelfScanReview: React.FC<ShelfScanReviewProps> = ({
                     {searchNote ? <p className={s.note} role="status">{searchNote}</p> : null}
                     {matches.length > 0 && (
                       <ul className={s.matchList} aria-label={`Other matches for ${item.title}`}>
-                        {matches.map((hit) => (
-                          <li key={`${hit.source}-${hit.isbn || hit.title}`}>
+                        {matches.map((hit, index) => (
+                          <li key={`${hit.source}-${hit.isbn || hit.title}-${hit.author}-${index}`}>
                             <button
                               type="button"
                               className={s.matchBtn}
                               aria-label={`Use ${hit.title} by ${hit.author}`}
+                              aria-describedby={`${inputId}-match-evidence-${index}`}
                               onClick={() => applyMatch(item, hit)}
                             >
                               <span className={s.matchTitle}>{hit.title}</span>
                               <span className={s.matchAuthor}>{hit.author}</span>
+                              <span id={`${inputId}-match-evidence-${index}`} className={s.matchAuthor}>
+                                {hit.match && (
+                                  <>
+                                    {hit.match.level === 'strong' ? 'Strong match' : hit.match.level === 'possible' ? 'Possible match' : 'Check match'}
+                                    {' · '}{hit.match.authorScore !== null && hit.match.authorScore >= 0.92 ? 'Author verified' : 'Author unverified'}
+                                    {' · '}{hit.match.sources.length > 1 ? '2 catalogs agree on work' : hit.source === 'google_books' ? 'Google Books' : 'Open Library'}
+                                    {' · '}
+                                  </>
+                                )}
+                                {hit.isbn ? `ISBN ${hit.isbn}` : 'Edition not identified'}
+                              </span>
                             </button>
                           </li>
                         ))}
@@ -636,7 +840,8 @@ const ShelfScanReview: React.FC<ShelfScanReviewProps> = ({
 
       <div className={s.actions}>
         <button type="button" className={s.secondary} onClick={onCancel}>
-          Scan another photo
+          {live && <Camera size={17} aria-hidden />}
+          {live ? 'Back to live scan' : 'Scan another photo'}
         </button>
         <button
           type="button"
@@ -649,7 +854,7 @@ const ShelfScanReview: React.FC<ShelfScanReviewProps> = ({
           onClick={() => onConfirm(items)}
         >
           <Check size={18} aria-hidden />
-          {duplicates > 0 ? `Add ${addable} new ${addable === 1 ? 'book' : 'books'}` : 'Add all kept'}
+          {duplicates > 0 ? `Add ${addable} new ${addable === 1 ? 'book' : 'books'}` : live && addable ? `Add ${addable} ${addable === 1 ? 'book' : 'books'}` : 'Add all kept'}
         </button>
       </div>
     </section>

@@ -4,7 +4,7 @@ import { useBookStore } from '../../store/useBookStore.ts';
 import { importShelfBooks, planShelfImport, shelfItemsToBooks } from '../reviewImport.ts';
 import { scanShelfPhoto } from '../scanShelf.ts';
 import type { ShelfMetadataHit, ShelfReviewItem } from '../types.ts';
-import { shelfRowImage } from './imageFixture.ts';
+import { shelfRowImage, solidImage, fillRect } from './imageFixture.ts';
 
 const hit = (isbn: string, title: string, author: string): ShelfMetadataHit => ({
   isbn,
@@ -87,6 +87,20 @@ describe('shelf scan → review → import', () => {
     expect(detected[0].author).toBe('Ursula K. Le Guin');
     expect(detected[0].isbn).toBe('9780441478125');
     expect(detected[0].metadataSource).toBe('manual');
+  });
+
+  it('enriches a title-only scan without assigning a catalog ISBN, edition cover, or page count', async () => {
+    const detected = await scanFixture({
+      recognizeText: async () => ({ text: 'Harbr Field Notes\nby Avery North', confidence: 80 }),
+      lookupByQuery: async () => hit('9780306406157', 'Harbor Field Notes', 'Avery North'),
+    });
+    expect(detected[0]).toMatchObject({
+      title: 'Harbor Field Notes', author: 'Avery North', isbn: '', pageCount: 0, coverImg: '',
+      detectionMethod: 'text-search', metadataSource: 'google_books', needsReview: true,
+      reviewReason: expect.stringContaining('choose the edition'),
+    });
+    const imported = shelfItemsToBooks([detected[0]], [], { createId: () => 'selected-work' });
+    expect(imported.books[0]).toMatchObject({ isbn: 'photo-selected-work', isPhotoOnly: true, needsReview: true });
   });
 
   it('skips an ISBN that is already in the library', () => {
@@ -227,7 +241,7 @@ describe('shelf scan → review → import', () => {
     });
   });
 
-  it('uses vision text only to fill spines the OCR pass could not read', async () => {
+  it('keeps unlocated vision suggestions separate and unchecked rather than assigning them to arbitrary boxes', async () => {
     const detected = await scanFixture({
       recognizeText: async () => ({ text: '', confidence: 0 }),
       lookupByIsbn: async () => null,
@@ -237,18 +251,15 @@ describe('shelf scan → review → import', () => {
         { title: '', author: '', isbn: '' },
       ],
     });
-    expect(detected[0]).toMatchObject({
-      title: 'The Dispossessed',
-      author: 'Ursula K. Le Guin',
-      detectionMethod: 'vision',
-    });
-    expect(detected[1].title).toBe('Dune');
-    expect(detected[1].isbn).toBe('9780441172719');
-    expect(detected[2].decision).toBe('reject');
+    expect(detected.slice(0, 3).every((row) => row.title === 'Unknown Title' && row.box && row.decision === 'reject')).toBe(true);
+    expect(detected.slice(3)).toHaveLength(2);
+    expect(detected[3]).toMatchObject({ title: 'The Dispossessed', author: 'Ursula K. Le Guin', detectionMethod: 'vision', decision: 'reject', isbn: '' });
+    expect(detected[3].box).toBeUndefined();
+    expect(detected[4]).toMatchObject({ title: 'Dune', decision: 'reject', isbn: '' });
+    expect(detected[4].box).toBeUndefined();
   });
 
   it('falls back to vision books when the photo has no separable spines', async () => {
-    const { solidImage } = await import('./imageFixture.ts');
     const detected = await scanShelfPhoto(solidImage(80, 40, [240, 240, 240]), {
       recognizeText: async () => ({ text: '', confidence: 0 }),
       visionBooks: [{ title: 'Kindred', author: 'Octavia Butler', isbn: '9780807083697' }],
@@ -258,4 +269,32 @@ describe('shelf scan → review → import', () => {
     expect(detected[0].detectionMethod).toBe('vision');
     expect(detected[0].needsReview).toBe(true);
   });
+  it('does not replace an observed ISBN with a mismatched catalog hit', async () => {
+    const detected = await scanFixture({ lookupByIsbn: async () => hit('9780306406157', 'Wrong Title', 'Wrong Author') });
+    expect(detected[0]).toMatchObject({ isbn: '9780441478125', title: 'The Left Hand of Darkness', metadataSource: 'manual' });
+  });
+
+  it('requires explicit review for conflicting barcode and OCR identifiers', async () => {
+    const detected = await scanFixture({ decodeBarcode: async () => '9780306406157' });
+    expect(detected[0]).toMatchObject({ isbn: '', decision: 'reject', needsReview: true, reviewReason: expect.stringContaining('Conflicting') });
+  });
+
+  it('fairly reads all four rows and exposes deferred regions when detection exceeds its OCR budget', async () => {
+    const image = solidImage(320, 400, [245, 245, 245]);
+    for (let row = 0; row < 4; row++) {
+      for (let i = 0; i < 15; i++) fillRect(image, 12 + i * 19, 10 + row * 95, 14, 75, i % 2 ? [36, 72, 168] : [170, 42, 42]);
+    }
+    const readRows: number[] = [];
+    let coverage: unknown;
+    const items = await scanShelfPhoto(image, {
+      recognizeText: async region => { readRows.push(region.rowIndex ?? 1); return { text: 'Title of Book', confidence: 90 }; },
+      onCoverage: value => { coverage = value; },
+    });
+    expect(items).toHaveLength(60);
+    expect(readRows).toHaveLength(48);
+    expect([...new Set(readRows)]).toEqual([1, 2, 3, 4]);
+    expect(items.filter(item => item.reviewReason.includes('not read in this batch'))).toHaveLength(12);
+    expect(coverage).toEqual({ detected: 60, plannedReads: 48, deferred: 12, omitted: 0 });
+  });
+
 });

@@ -41,7 +41,7 @@ describe('OnboardingModal', () => {
     // Step 1 -> 2
     await user.click(screen.getByRole('button', { name: /^next$/i }));
     expect(screen.getByText(/step 2 of 4/i)).toBeInTheDocument();
-    expect(screen.getByRole('heading', { name: /point your camera at a barcode/i })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: /frame a row of books/i })).toBeInTheDocument();
 
     // Step 2 -> 3
     await user.click(screen.getByRole('button', { name: /^next$/i }));

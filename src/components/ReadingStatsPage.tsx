@@ -6,6 +6,7 @@ import { useReadingSessionStore } from '../store/useReadingSessionStore.ts';
 import { getReadingStats, type HeatmapDay, type MonthlyBucket } from '../stats/readingStats.ts';
 import { formatLocaleDate } from '../utils/formatDate.ts';
 import { pluralize } from '../utils/plural.ts';
+import layout from './ReadingLayout.module.css';
 import s from './ReadingStatsPage.module.css';
 
 type MonthRange = 'year' | 'rolling';
@@ -25,6 +26,7 @@ function MonthlyChart({ buckets, metric }: { buckets: MonthlyBucket[]; metric: '
   return (
     <div
       className={s.chart}
+      tabIndex={0}
       role="img"
       aria-label={metric === 'books' ? 'Books finished each month' : 'Pages finished each month'}
     >
@@ -70,32 +72,32 @@ export default function ReadingStatsPage() {
 
   if (books.length === 0) {
     return (
-      <div className={s.wrap}>
-        <header className={`glass ${s.hero}`}>
-          <span className={s.eyebrow}>
-            <BarChart3 size={14} aria-hidden />
-            Reading stats
-          </span>
-          <h1 className={s.title}>Reading stats</h1>
-          <p className={s.lede}>
-            Finish a few books with dates and this page fills in a year heatmap, monthly totals, and page-length spread.
+      <div className={layout.page}>
+        <header className={layout.header}>
+          <h1 className={layout.title}>Reading stats</h1>
+          <p className={layout.lede}>
+            Add a finish date to a book to see it in your monthly totals.
           </p>
-          <div className={s.heroActions}>
-            <button type="button" className={`glass ${s.primary}`} onClick={() => navigate('/scan')}>
+          <div className={layout.actions}>
+            <button type="button" className={layout.primary} onClick={() => navigate('/scan?mode=shelf', { state: { returnOnShelfExit: true } })}>
+              <Library size={18} aria-hidden />
+              Live shelf
+            </button>
+            <button type="button" className={layout.secondary} onClick={() => navigate('/scan')}>
               <ScanLine size={18} aria-hidden />
               Start scanning
             </button>
-            <button type="button" className={`glass ${s.secondary}`} onClick={() => navigate('/library')}>
+            <button type="button" className={layout.secondary} onClick={() => navigate('/library')}>
               <Library size={18} aria-hidden />
               Open library
             </button>
-            <button type="button" className={`glass ${s.secondary}`} onClick={() => navigate('/calendar')}>
+            <button type="button" className={layout.secondary} onClick={() => navigate('/calendar')}>
               <CalendarDays size={18} aria-hidden />
               Open calendar
             </button>
           </div>
         </header>
-        <section className={`glass ${s.empty}`} aria-label="No reading stats yet">
+        <section className={s.empty} aria-label="No reading stats yet">
           <p>Your shelf is empty, so there is nothing to chart yet.</p>
         </section>
       </div>
@@ -103,15 +105,11 @@ export default function ReadingStatsPage() {
   }
 
   return (
-    <div className={s.wrap}>
-      <header className={`glass ${s.hero}`}>
-        <span className={s.eyebrow}>
-          <BarChart3 size={14} aria-hidden />
-          On this device
-        </span>
-        <h1 className={s.title}>Reading stats</h1>
-        <p className={s.lede}>
-          A year view of finishes and reading days, plus monthly totals. Goals, streaks, and Year in Books stay on Home and Profile.
+    <div className={layout.page}>
+      <header className={layout.header}>
+        <h1 className={layout.title}>Reading stats</h1>
+        <p className={layout.lede}>
+          Explore your reading days, finished books and pages.
         </p>
         <div className={s.toolbar}>
           <label className={s.field}>
@@ -126,17 +124,17 @@ export default function ReadingStatsPage() {
               ))}
             </select>
           </label>
-          <button type="button" className={`glass ${s.secondary}`} onClick={() => navigate('/calendar')}>
+          <button type="button" className={layout.secondary} onClick={() => navigate('/calendar')}>
             <CalendarDays size={16} aria-hidden />
             Open calendar
           </button>
         </div>
       </header>
 
-      <section className={`glass ${s.panel}`} aria-labelledby="heatmap-heading">
+      <section className={layout.section} aria-labelledby="heatmap-heading">
         <div className={s.panelHead}>
           <CalendarDays size={16} aria-hidden />
-          <h2 id="heatmap-heading" className={s.panelTitle}>Reading activity</h2>
+          <h2 id="heatmap-heading" className={layout.heading}>Reading activity</h2>
         </div>
         {stats.heatmap.totalEvents === 0 ? (
           <p className={s.emptyCopy}>
@@ -196,10 +194,10 @@ export default function ReadingStatsPage() {
         )}
       </section>
 
-      <section className={`glass ${s.panel}`} aria-labelledby="monthly-heading">
+      <section className={layout.section} aria-labelledby="monthly-heading">
         <div className={s.panelHead}>
           <BarChart3 size={16} aria-hidden />
-          <h2 id="monthly-heading" className={s.panelTitle}>Books and pages by month</h2>
+          <h2 id="monthly-heading" className={layout.heading}>Books and pages by month</h2>
         </div>
         <div className={s.toggleRow} role="group" aria-label="Month range and chart metric">
           <button
@@ -268,10 +266,10 @@ export default function ReadingStatsPage() {
         )}
       </section>
 
-      <section className={`glass ${s.panel}`} aria-labelledby="spread-heading">
+      <section className={layout.section} aria-labelledby="spread-heading">
         <div className={s.panelHead}>
           <BookOpen size={16} aria-hidden />
-          <h2 id="spread-heading" className={s.panelTitle}>Page-count spread</h2>
+          <h2 id="spread-heading" className={layout.heading}>Page-count spread</h2>
         </div>
         {stats.pageSpreadSource === 'none' ? (
           <p className={s.emptyCopy}>Add page counts to see whether your shelf leans short, medium, long, or epic.</p>
@@ -309,10 +307,10 @@ export default function ReadingStatsPage() {
         )}
       </section>
 
-      <section className={`glass ${s.panel}`} aria-labelledby="taste-heading">
+      <section className={layout.section} aria-labelledby="taste-heading">
         <div className={s.panelHead}>
           <Library size={16} aria-hidden />
-          <h2 id="taste-heading" className={s.panelTitle}>Authors and shelves</h2>
+          <h2 id="taste-heading" className={layout.heading}>Authors and shelves</h2>
         </div>
         <div className={s.tasteGrid}>
           <div>

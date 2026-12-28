@@ -1,5 +1,5 @@
 import type { MetadataConflict, MetadataSource } from './types';
-import { isbn10To13, isbn13To10 } from './isbn';
+import { isbn10To13, isbn13To10, isValidIsbn, normalizeToIsbn13 } from './isbn';
 
 export interface IsbnLookupResult {
   title: string;
@@ -43,14 +43,29 @@ const fetchWithRetry = async (url: string, retries = 2): Promise<Response> => {
   throw new Error('Max retries exceeded');
 };
 
-const lookupGoogleBooks = async (isbn: string): Promise<RawBookMetadata | null> => {
+const canonicalIsbn = (input: unknown): string => {
+  if (typeof input !== 'string') return '';
+  const cleaned = input.replace(/[\s-]/g, '').toUpperCase();
+  if (!isValidIsbn(cleaned) || /^0+$/.test(cleaned) || (cleaned.length === 13 && !/^97[89]/.test(cleaned))) return '';
+  return normalizeToIsbn13(cleaned);
+};
+
+const lookupGoogleBooks = async (isbn: string, strictIsbn = false): Promise<RawBookMetadata | null> => {
   const response = await fetchWithRetry(
     `https://www.googleapis.com/books/v1/volumes?q=isbn:${isbn}`,
   );
   const data = await response.json();
   if (!data.items || data.totalItems === 0) return null;
 
-  const volumeInfo = data.items[0].volumeInfo;
+  // Search results are not an exact edition lookup. In strict mode select
+  // only a volume explicitly carrying the requested ISBN-10/13 equivalent.
+  const expected = canonicalIsbn(isbn);
+  const items = Array.isArray(data.items) ? data.items : [];
+  const volumeInfo = strictIsbn ? items.find((item: { volumeInfo?: { industryIdentifiers?: Array<{ type?: string; identifier?: string }> } }) =>
+    expected && Array.isArray(item.volumeInfo?.industryIdentifiers)
+      && item.volumeInfo.industryIdentifiers.some(id => (id.type === 'ISBN_10' || id.type === 'ISBN_13') && canonicalIsbn(id.identifier) === expected)
+  )?.volumeInfo : items[0]?.volumeInfo;
+  if (!volumeInfo) return null;
   return {
     title: volumeInfo.title || 'Unknown Title',
     authors: volumeInfo.authors || ['Unknown Author'],
@@ -61,13 +76,19 @@ const lookupGoogleBooks = async (isbn: string): Promise<RawBookMetadata | null> 
   };
 };
 
-const lookupOpenLibrary = async (isbn: string): Promise<RawBookMetadata | null> => {
+const lookupOpenLibrary = async (isbn: string, strictIsbn = false): Promise<RawBookMetadata | null> => {
   const response = await fetchWithRetry(
     `https://openlibrary.org/api/books?bibkeys=ISBN:${isbn}&format=json&jscmd=data`,
   );
   const data = await response.json();
   const entry = data[`ISBN:${isbn}`];
   if (!entry) return null;
+  if (strictIsbn) {
+    const expected = canonicalIsbn(isbn);
+    const ids = [...(Array.isArray(entry.identifiers?.isbn_10) ? entry.identifiers.isbn_10 : []),
+      ...(Array.isArray(entry.identifiers?.isbn_13) ? entry.identifiers.isbn_13 : [])];
+    if (!expected || (ids.length && !ids.some(id => canonicalIsbn(id) === expected))) return null;
+  }
 
   return {
     title: entry.title || 'Unknown Title',
@@ -105,10 +126,10 @@ const detectConflicts = (google: RawBookMetadata, openLib: RawBookMetadata): Met
 };
 
 /** Google Books + Open Library for one ISBN. Same rules as the web scanner. */
-export const fetchBookMetadata = async (isbn: string): Promise<IsbnLookupResult | null> => {
+export const fetchBookMetadata = async (isbn: string, strictIsbn = false): Promise<IsbnLookupResult | null> => {
   const [googleSettled, openLibSettled] = await Promise.allSettled([
-    lookupGoogleBooks(isbn),
-    lookupOpenLibrary(isbn),
+    lookupGoogleBooks(isbn, strictIsbn),
+    lookupOpenLibrary(isbn, strictIsbn),
   ]);
 
   const google = googleSettled.status === 'fulfilled' ? googleSettled.value : null;

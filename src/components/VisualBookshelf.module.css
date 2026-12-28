@@ -39,8 +39,8 @@
 }
 
 .groupBtnActive {
-  color: #fff;
-  background: #1d4ed8;
+  color: var(--on-gold);
+  background: var(--gold);
   border-color: transparent;
 }
 
@@ -70,8 +70,7 @@
 }
 
 .groupTitle {
-  font-size: 0.95rem;
-  font-weight: 700;
+  font: 600 1.25rem var(--font-display);
   color: var(--text-main);
 }
 
@@ -101,9 +100,7 @@
   -webkit-overflow-scrolling: touch;
   padding: 0.35rem 0.2rem 0;
   border-radius: 0.7rem 0.7rem 0.35rem 0.35rem;
-  background:
-    linear-gradient(180deg, rgba(15, 23, 42, 0.18), transparent 42%),
-    rgba(15, 23, 42, 0.22);
+  background: var(--body-bg-color);
 }
 
 .track:focus-visible {
@@ -122,6 +119,7 @@
 }
 
 .spine {
+  min-width: 44px;
   position: relative;
   flex: 0 0 auto;
   display: flex;
@@ -189,30 +187,24 @@
 }
 
 .spineTitle {
-  font-size: 0.74rem;
-  font-weight: 700;
+  font: 600 .9rem/1.1 var(--font-display);
   letter-spacing: 0.01em;
   flex: 1 1 auto;
   min-height: 0;
 }
 
 .spineAuthor {
-  font-size: 0.62rem;
+  font-size: .7rem;
   font-weight: 600;
   opacity: 0.9;
   max-height: 42%;
 }
 
 .board {
-  height: 14px;
-  margin-top: -1px;
-  border-radius: 0 0 0.4rem 0.4rem;
-  background:
-    linear-gradient(180deg, rgba(255, 255, 255, 0.16), transparent 38%),
-    linear-gradient(90deg, #6b4220, #8b5a2b 42%, #6a3f1c);
-  box-shadow:
-    0 8px 14px -10px rgba(0, 0, 0, 0.7),
-    inset 0 1px 0 rgba(255, 255, 255, 0.18);
+  height: 10px;
+  background: var(--text-muted);
+  border-radius: 0 0 .3rem .3rem;
+  box-shadow: 0 4px 6px #0001;
 }
 
 .emptyShelf {
@@ -227,21 +219,6 @@
   margin-top: 0.35rem;
   color: var(--text-muted);
   font-size: 0.88rem;
-}
-
-:global([data-theme="light"]) .track {
-  background:
-    linear-gradient(180deg, rgba(90, 58, 28, 0.12), transparent 48%),
-    rgba(120, 83, 42, 0.16);
-}
-
-:global([data-theme="light"]) .board {
-  background:
-    linear-gradient(180deg, rgba(255, 255, 255, 0.35), transparent 40%),
-    linear-gradient(90deg, #b07a45, #d4a066 45%, #a56d38);
-  box-shadow:
-    0 8px 14px -10px rgba(90, 52, 20, 0.35),
-    inset 0 1px 0 rgba(255, 255, 255, 0.45);
 }
 
 :global([data-theme="high-contrast"]) .track {

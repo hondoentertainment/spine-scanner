@@ -1,9 +1,9 @@
 import { useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { CalendarDays, ChevronLeft, ChevronRight, CheckCircle, Clock } from 'lucide-react';
+import { ChevronLeft, ChevronRight, CheckCircle, Clock } from 'lucide-react';
 import { useBookStore } from '../store/useBookStore.ts';
 import { useReadingSessionStore } from '../store/useReadingSessionStore.ts';
-import { getBookCoverSrc } from '../utils/bookPresentation.ts';
+import BookCover from './BookCover.tsx';
 import { localDateKey } from '../utils/formatDate.ts';
 import { pluralize } from '../utils/plural.ts';
 import {
@@ -18,6 +18,7 @@ import {
   monthTotals,
   shiftMonth,
 } from '../utils/readingCalendar.ts';
+import layout from './ReadingLayout.module.css';
 import s from './ReadingCalendarPage.module.css';
 
 function sessionBookTitle(title: string | undefined): string {
@@ -62,19 +63,15 @@ export default function ReadingCalendarPage() {
   };
 
   return (
-    <div className={s.wrap}>
-      <header className={`glass ${s.hero}`}>
-        <span className={s.eyebrow}>
-          <CalendarDays size={14} aria-hidden />
-          Reading calendar
-        </span>
-        <h1 className={s.title}>This month on the shelf</h1>
-        <p className={s.lede}>
-          Sessions you logged and books you finished, laid out by day. Move between months to look back at earlier reading.
+    <div className={layout.page}>
+      <header className={layout.header}>
+        <h1 className={layout.title}>This month on the shelf</h1>
+        <p className={layout.lede}>
+          Choose a day to see your reading sessions and finished books.
         </p>
       </header>
 
-      <section className={`glass ${s.calendarCard}`} aria-label="Month calendar">
+      <section className={s.calendarCard} aria-label="Month calendar">
         <div className={s.monthBar}>
           <button
             type="button"
@@ -185,9 +182,9 @@ export default function ReadingCalendarPage() {
         </ul>
       </section>
 
-      <section className={`glass ${s.detailCard}`} aria-label="Selected day">
+      <section className={s.detailCard} aria-label="Selected day">
         <div className={s.detailHead}>
-          <h2 className={s.detailTitle}>{formatDayHeading(selectedKey)}</h2>
+          <h2 className={layout.heading}>{formatDayHeading(selectedKey)}</h2>
           {selectedKey === todayKey && <span className={s.todayPill}>Today</span>}
         </div>
 
@@ -217,8 +214,10 @@ export default function ReadingCalendarPage() {
                             : `Unknown book session, ${session.durationMin} min`
                         }
                       >
-                        <img
-                          src={getBookCoverSrc(book?.coverImg ?? '')}
+                        <BookCover
+                          coverImg={book?.coverImg ?? ''}
+                          title={sessionBookTitle(book?.title)}
+                          author={book?.author}
                           alt=""
                           className={s.eventCover}
                         />
@@ -251,8 +250,10 @@ export default function ReadingCalendarPage() {
                         onClick={() => openBook(book.isbn)}
                         aria-label={`Open ${book.title}`}
                       >
-                        <img
-                          src={getBookCoverSrc(book.coverImg)}
+                        <BookCover
+                          coverImg={book.coverImg}
+                          title={book.title}
+                          author={book.author}
                           alt=""
                           className={s.eventCover}
                         />
