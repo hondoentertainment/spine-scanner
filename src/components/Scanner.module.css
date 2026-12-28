@@ -1431,6 +1431,7 @@
   color: #f8fafc; background: #202b3d; border: 1px solid #53637b; border-radius: .65rem; font-size: .8rem; font-weight: 650; cursor: pointer;
 }
 .compactShelf .scanModeSelector, .compactShelf .secondaryRow { display: none; }
+.compactShelf .visionAssist, .shelfTools .visionAssist, .unavailableShelf .visionAssist { display: none; }
 .coverageStrip { display: flex; align-items: center; gap: .45rem; flex-wrap: wrap; }
 .coverageStrip .rowCoverage { min-width: 0; flex: 1 1 9rem; }
 .coverageStrip .rowCoverage[open] { flex-basis: 100%; }

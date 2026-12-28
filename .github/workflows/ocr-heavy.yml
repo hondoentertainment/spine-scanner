@@ -29,3 +29,15 @@ jobs:
       - name: OCR integration tests
         run: npm run test:integration
         timeout-minutes: 20
+      - name: Shelf scan eval
+        run: npm run eval:shelf
+        timeout-minutes: 20
+      - name: Upload shelf eval scorecard
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: shelf-eval-report
+          path: |
+            evals/last-report.json
+            evals/last-report.md
+          if-no-files-found: ignore

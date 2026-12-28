@@ -8,6 +8,10 @@
 - **Boost a difficult shelf.** When on-device OCR struggles in Live Look or Shelf Photo Review, Boost with AI Vision reads the frame, checks each result against the catalog, and leaves unlocated or unconfirmed titles unchecked in review.
 - **Works without a vision key.** If `/api/shelf-vision` is not configured, the scanner shows a clear notice and keeps the on-device result. API keys stay on the server.
 
+### Shelf scan eval
+
+- **Offline shelf scorecard.** `npm run eval:shelf` replays a labeled shelf corpus through the current on-device detector, OCR, catalog ranking, and live auto-add. Nightly OCR checks run the same gate.
+
 ### Loan reminder
 
 - **Remind the borrower.** A lent book has a Remind action on the card and in book details. It opens a ready-made message with the title and due date. Share uses the device share sheet. Text and Email open Messages or Mail with that message filled in, and you choose the borrower.

@@ -1,0 +1,24 @@
+{
+  "id": "trap-great-gatsby",
+  "bucket": "adversarial",
+  "image": "images/trap-great-gatsby.png",
+  "width": 420,
+  "height": 500,
+  "spines": [
+    {
+      "id": "trap-great-gatsby-spine-1",
+      "box": {
+        "x": 16,
+        "y": 22,
+        "width": 118,
+        "height": 452
+      },
+      "title": "The Great Gatsby",
+      "author": "F. Scott Fitzgerald",
+      "isbn": "9780743273565",
+      "spineText": "THE GREAT GATSBY\nF SCOTT FITZGERALD",
+      "legible": true,
+      "trap": "ambiguous"
+    }
+  ]
+}

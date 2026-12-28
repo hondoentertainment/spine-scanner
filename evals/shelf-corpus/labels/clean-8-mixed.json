@@ -1,0 +1,129 @@
+{
+  "id": "clean-8-mixed",
+  "bucket": "clean",
+  "image": "images/clean-8-mixed.png",
+  "width": 720,
+  "height": 500,
+  "spines": [
+    {
+      "id": "clean-8-mixed-spine-1",
+      "box": {
+        "x": 16,
+        "y": 22,
+        "width": 81,
+        "height": 452
+      },
+      "title": "Beloved",
+      "author": "Toni Morrison",
+      "isbn": "9781400033416",
+      "spineText": "Beloved\nToni Morrison",
+      "legible": true,
+      "trap": null
+    },
+    {
+      "id": "clean-8-mixed-spine-2",
+      "box": {
+        "x": 103,
+        "y": 22,
+        "width": 75,
+        "height": 452
+      },
+      "title": "The Catcher in the Rye",
+      "author": "J.D. Salinger",
+      "isbn": "9780316769488",
+      "spineText": "The Catcher in the Rye\nJ.D. Salinger",
+      "legible": true,
+      "trap": null
+    },
+    {
+      "id": "clean-8-mixed-spine-3",
+      "box": {
+        "x": 184,
+        "y": 22,
+        "width": 67,
+        "height": 452
+      },
+      "title": "To Kill a Mockingbird",
+      "author": "Harper Lee",
+      "isbn": "9780061120084",
+      "spineText": "To Kill a Mockingbird\nHarper Lee",
+      "legible": true,
+      "trap": null
+    },
+    {
+      "id": "clean-8-mixed-spine-4",
+      "box": {
+        "x": 257,
+        "y": 22,
+        "width": 66,
+        "height": 452
+      },
+      "title": "Fahrenheit 451",
+      "author": "Ray Bradbury",
+      "isbn": "9781451673319",
+      "spineText": "Fahrenheit 451\nRay Bradbury",
+      "legible": true,
+      "trap": null
+    },
+    {
+      "id": "clean-8-mixed-spine-5",
+      "box": {
+        "x": 329,
+        "y": 22,
+        "width": 66,
+        "height": 452
+      },
+      "title": "The Handmaid's Tale",
+      "author": "Margaret Atwood",
+      "isbn": "9780385490818",
+      "spineText": "The Handmaid's Tale\nMargaret Atwood",
+      "legible": true,
+      "trap": null
+    },
+    {
+      "id": "clean-8-mixed-spine-6",
+      "box": {
+        "x": 401,
+        "y": 22,
+        "width": 65,
+        "height": 452
+      },
+      "title": "The Dispossessed",
+      "author": "Ursula K. Le Guin",
+      "isbn": "9780061054884",
+      "spineText": "The Dispossessed\nUrsula K. Le Guin",
+      "legible": true,
+      "trap": null
+    },
+    {
+      "id": "clean-8-mixed-spine-7",
+      "box": {
+        "x": 472,
+        "y": 22,
+        "width": 67,
+        "height": 452
+      },
+      "title": "Hyperion",
+      "author": "Dan Simmons",
+      "isbn": "9780553283686",
+      "spineText": "Hyperion\nDan Simmons",
+      "legible": true,
+      "trap": null
+    },
+    {
+      "id": "clean-8-mixed-spine-8",
+      "box": {
+        "x": 545,
+        "y": 22,
+        "width": 75,
+        "height": 452
+      },
+      "title": "Ender's Game",
+      "author": "Orson Scott Card",
+      "isbn": "9780812550702",
+      "spineText": "Ender's Game\nOrson Scott Card",
+      "legible": true,
+      "trap": null
+    }
+  ]
+}

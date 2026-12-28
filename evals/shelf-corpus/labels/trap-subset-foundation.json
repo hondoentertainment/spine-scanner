@@ -1,0 +1,39 @@
+{
+  "id": "trap-subset-foundation",
+  "bucket": "adversarial",
+  "image": "images/trap-subset-foundation.png",
+  "width": 460,
+  "height": 500,
+  "spines": [
+    {
+      "id": "trap-subset-foundation-spine-1",
+      "box": {
+        "x": 16,
+        "y": 22,
+        "width": 118,
+        "height": 452
+      },
+      "title": "Foundation",
+      "author": "Isaac Asimov",
+      "isbn": "9780553293357",
+      "spineText": "FOUNDATION\nISAAC ASIMOV",
+      "legible": true,
+      "trap": "subset"
+    },
+    {
+      "id": "trap-subset-foundation-spine-2",
+      "box": {
+        "x": 140,
+        "y": 22,
+        "width": 118,
+        "height": 452
+      },
+      "title": "Foundation and Empire",
+      "author": "Isaac Asimov",
+      "isbn": "9780553293371",
+      "spineText": "FOUNDATION AND EMPIRE\nISAAC ASIMOV",
+      "legible": true,
+      "trap": "sequel"
+    }
+  ]
+}

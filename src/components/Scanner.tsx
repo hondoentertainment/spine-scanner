@@ -1229,14 +1229,16 @@ const Scanner: React.FC<ScannerProps> = ({
                     ))}
                 </div>
 
-                <VisionAssistControls
-                    enabled={visionAssistEnabled}
-                    onToggle={toggleVisionAssist}
-                    showBoost={visionAssistEnabled && liveLookEnabled && liveLookLooksDifficult(liveTracks)}
-                    boosting={visionBoosting}
-                    notice={visionNotice}
-                    onBoost={() => { void boostWithVision(captureLiveFrame(), 'live'); }}
-                />
+                {!compactShelf && !shelfTools && !unavailableShelf && (
+                    <VisionAssistControls
+                        enabled={visionAssistEnabled}
+                        onToggle={toggleVisionAssist}
+                        showBoost={visionAssistEnabled && liveLookEnabled && liveLookLooksDifficult(liveTracks)}
+                        boosting={visionBoosting}
+                        notice={visionNotice}
+                        onBoost={() => { void boostWithVision(captureLiveFrame(), 'live'); }}
+                    />
+                )}
 
                 {compactShelf && (
                     <LiveShelfReadout spines={numbered} activeId={activeTrackId} latest={latestRead}
