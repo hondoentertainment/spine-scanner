@@ -10,7 +10,7 @@
 
 - **Outlines on the live camera.** In Auto and Shelf, the scanner finds book spines in the live video and draws a box around each one. The boxes follow the spines as the camera moves. After a spine is read, its title sits on the outline.
 - **Adds confident books automatically.** A spine is added to the library once the read is stable and confident. A weak read stays outlined and is not added yet. The same spine is not added again while it stays in view, and a book already in the library is skipped. The scanner shows what was just added, with Undo.
-- **Converts a row to the matching books.** Live look keeps a titled spine as one outline, reads the spine text, and adds a catalog match only when the title and author agree with that read. A nearby or partial search hit stays outlined instead of entering the library.
+- **Keeps a titled spine as one book.** When lettering splits a spine into two same-colored halves, the scanner joins them again so the read covers the whole book. Neighboring books stay separate.
 - **Captured shelf photos still review first.** Scan shelf still opens the review list for a photo. Barcode and single-spine capture are unchanged.
 
 ### Read next from your shelf
@@ -50,6 +50,10 @@
 - **Recent searches.** A search of at least two letters is kept after you leave the box or press Enter. The recent row appears after that tap finishes, so it does not move Scan it or Add to want to read. Tap a recent search to run it again, or clear the list.
 
 ### Shelf photo review
+
+- **Organize a shelf in one pass.** The review can add every importable book to a named shelf and set its reading status before saving. Existing assignments are preserved; skipped and duplicate rows are left alone.
+- **Know what will be added.** ISBN-10 and ISBN-13 duplicates already in the library or repeated within the photo are marked before import, with the exact number of new books. Correcting an ISBN or skipping the earlier occurrence updates the preview.
+- **Safer corrections.** Changing or switching a review row discards stale match-search results. A delayed barcode match no longer overwrites other rows’ batch edits, and a newly added missed spine focuses its title field.
 
 - **See the spines on the photo.** After a whole-shelf scan, the captured picture shows numbered boxes for each detected book. Tap a box to open that row, or tap a row to highlight its box. Edit the title, author, shelf, and status, or remove a false detection, without leaving the review screen.
 - **Add a missed spine.** Tap an empty spot on the photo, or use Add missed spine, to place a book the scan skipped. The button works from the keyboard and does not require a tap on the photo. Removing the last detection keeps the review open so a missed book can still be added. Scans without box geometry still review as a list.

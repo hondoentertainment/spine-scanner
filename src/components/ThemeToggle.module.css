@@ -1,26 +1,3 @@
-.toggle {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  padding: 0;
-  border-radius: 9999px;
-  background: var(--glass-bg);
-  border: 1px solid var(--glass-border);
-  cursor: pointer;
-  width: 44px;
-  height: 44px;
-  color: var(--text-main);
-  transition: background 0.3s, color 0.3s, border-color 0.3s;
-}
-
-.toggle:hover {
-  background: var(--primary);
-  color: #fff;
-}
-
-.iconWrap {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  color: inherit;
-}
+.toggle, .iconWrap { display: inline-grid; place-items: center; }
+.toggle { width:44px; height:44px; flex:none; background:none; color:var(--text-muted); border-radius:50%; }
+.toggle:hover { background:var(--glass-bg); color:var(--text-main); }

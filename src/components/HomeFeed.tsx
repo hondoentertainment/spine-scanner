@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { BookOpen, Library, ScanLine, Sparkles, Clock, Target, Cloud, Inbox, BarChart3, Download, Share2, CalendarDays } from 'lucide-react';
+import { BookOpen, Library, ScanLine, Flame, Clock, Target, Cloud, Inbox, BarChart3, Download, Share2, CalendarDays } from 'lucide-react';
 import { useBookStore } from '../store/useBookStore.ts';
 import { useProfileStore } from '../store/useProfileStore.ts';
 import { useAuthStore } from '../store/useAuthStore.ts';
@@ -25,6 +25,7 @@ import {
   yearCardShareDetails,
 } from '../sharing/yearInBooksImage.ts';
 import type { BookEntry } from '../types.ts';
+import layout from './ReadingLayout.module.css';
 import s from './HomeFeed.module.css';
 
 const statusLabel: Record<BookEntry['status'], string> = {
@@ -73,15 +74,11 @@ export default function HomeFeed() {
   );
 
   const activity = useMemo(() => {
-    const reading = books.filter((b) => b.status === 'reading');
-    const rest = sortedRecent.filter((b) => !reading.some((r) => r.id === b.id));
-    const shownReading = reading.slice(0, 12);
-    const shownRest = rest.slice(0, Math.max(0, 12 - shownReading.length));
-    return {
-      items: [...shownReading, ...shownRest],
-      hidden: books.length - shownReading.length - shownRest.length,
-    };
-  }, [books, sortedRecent]);
+    const reading = sortedRecent.filter((book) => book.status === 'reading');
+    const rest = sortedRecent.filter((book) => book.status !== 'reading');
+    const items = [...reading, ...rest].slice(0, 4);
+    return { items, hidden: sortedRecent.length - items.length };
+  }, [sortedRecent]);
 
   const strip = sortedRecent.slice(0, 12);
 
@@ -227,93 +224,72 @@ export default function HomeFeed() {
   }, [books, shelves]);
   const unownedSuggestions = loadedSuggestions ?? peekedSuggestions;
 
-  if (books.length === 0) {
-    return (
-      <div className={s.wrap}>
-        {user && (pendingChanges > 0 || lastSyncedAt) && (
-          <div className={`glass ${s.syncStrip}`} aria-live="polite">
-            <Cloud size={16} className={s.syncIcon} aria-hidden />
-            <span>
-              {pendingChanges > 0
-                ? `${pendingChanges} local change${pendingChanges === 1 ? '' : 's'} waiting to sync`
-                : lastSyncedAt
-                  ? `Last synced ${formatRelativeTime(lastSyncedAt)}`
-                  : 'Cloud sync ready'}
-            </span>
+  const empty = books.length === 0;
+  const top = (
+    <>
+      <header className={layout.header}>
+        <h1 className={layout.title}>Reading</h1>
+        {empty && (
+          <div className={s.empty} role="region" aria-label="Empty library">
+            <svg viewBox="0 0 116 80" width="116" height="80" aria-hidden="true">
+              <rect x="8" y="12" width="17" height="61" rx="2" fill="var(--gold)" />
+              <path d="M12 20h9M12 24h9M12 66h9" stroke="var(--on-gold)" strokeWidth="2" />
+              <rect x="29" y="25" width="12" height="48" rx="2" fill="var(--text-main)" />
+              <rect x="45" y="5" width="19" height="68" rx="2" fill="var(--accent-blue)" />
+              <path d="M49 15h11M49 62h11M49 66h11" stroke="var(--body-bg-color)" strokeWidth="2" />
+              <g transform="rotate(-20 90 72)">
+                <rect x="90" y="10" width="16" height="62" rx="2" stroke="currentColor" strokeWidth="2" fill="none" />
+                <path d="M94 18h8M94 64h8" stroke="currentColor" strokeWidth="2" />
+              </g>
+              <path d="M1 76h114" stroke="currentColor" strokeWidth="2" />
+            </svg>
+            <div>
+              <h2 className={layout.heading}>Your shelf is empty.</h2>
+              <p className={layout.lede}>Scan a row of spines or start with one book.</p>
+            </div>
           </div>
         )}
-        {currentStreak >= 1 && (
-          <section className={`glass ${s.streak}`} aria-label="Reading streak">
-            <div className={s.streakMain}>
-              <span className={s.streakEmoji} aria-hidden>🔥</span>
-              <div className={s.streakInfo}>
-                <span className={s.streakValue}>{currentStreak}-day streak</span>
-                {longestStreak > currentStreak && (
-                  <span className={s.streakBest}>Best: {longestStreak} days</span>
-                )}
-              </div>
-            </div>
-          </section>
-        )}
-        <section className={`glass ${s.empty}`} aria-label="Empty library">
-          <h1 className={s.title}>Home</h1>
-          <p className={s.lede}>Your shelf is empty.</p>
-          <div className={s.emptyActions}>
-            <button type="button" className={`glass ${s.primary}`} onClick={() => navigate('/scan')}>
-              <ScanLine size={18} aria-hidden />
-              Start scanning
-            </button>
-            <button type="button" className={`glass ${s.secondary}`} onClick={() => navigate('/scan?focus=isbn')}>
+        <div className={layout.actions}>
+          <button type="button" className={layout.primary} onClick={() => navigate('/scan?mode=shelf', { state: { returnOnShelfExit: true } })}>
+            <Library size={18} aria-hidden />
+            Live shelf
+          </button>
+          <button type="button" className={layout.secondary} onClick={() => navigate('/scan')}>
+            <ScanLine size={18} aria-hidden />
+            {empty ? (
+              <>Single book<span className="sr-only"> · Start scanning</span></>
+            ) : 'Add books'}
+          </button>
+        </div>
+        {empty ? (
+          <div className={s.shortcuts}>
+            <button type="button" className={layout.link} onClick={() => navigate('/scan?focus=isbn')}>
               Type an ISBN
             </button>
-            <button type="button" className={`glass ${s.secondary}`} onClick={() => navigate('/data#catalog-import')}>
+            <button type="button" className={layout.link} onClick={() => navigate('/data#catalog-import')}>
               Import from Goodreads or StoryGraph
             </button>
-            <button type="button" className={`glass ${s.secondary}`} onClick={() => navigate('/calendar')}>
+            <button type="button" className={layout.link} onClick={() => navigate('/calendar')}>
               <CalendarDays size={18} aria-hidden />
               Reading calendar
             </button>
           </div>
-        </section>
-        <ReadingPersonaCard books={books} shelves={shelves} />
-      </div>
-    );
-  }
-
-  return (
-    <div className={s.wrap}>
-      <header className={`glass ${s.hero}`}>
-        <span className={s.eyebrow}>
-          <Sparkles size={14} aria-hidden />
-          Your shelf
-        </span>
-        <h1 className={s.title}>Home</h1>
-        <p className={s.lede}>
-          A calm feed of what you are reading and what you added recently — like a stories row, with your real library behind it.
-        </p>
-        <div className={s.heroActions}>
-          <button type="button" className={`glass ${s.primary}`} onClick={() => navigate('/scan')}>
-            <ScanLine size={18} aria-hidden />
-            Add books
-          </button>
-          <button type="button" className={`glass ${s.secondary}`} onClick={() => navigate('/library')}>
-            <Library size={18} aria-hidden />
-            Open library
-          </button>
-          <button type="button" className={`glass ${s.secondary}`} onClick={() => navigate('/stats')}>
-            <BarChart3 size={18} aria-hidden />
-            Reading stats
-          </button>
-          <button type="button" className={`glass ${s.secondary}`} onClick={() => navigate('/series')}>
-            Series shelf
-          </button>
-        </div>
+        ) : (
+          <div className={s.shortcuts}>
+            <button type="button" className={layout.link} onClick={() => navigate('/library')}>
+              Open library
+            </button>
+            <button type="button" className={layout.link} onClick={() => navigate('/stats')}>
+              Reading stats
+            </button>
+            <button type="button" className={layout.link} onClick={() => navigate('/series')}>
+              Series shelf
+            </button>
+          </div>
+        )}
       </header>
-
-      <BackupReminder />
-
       {user && (pendingChanges > 0 || lastSyncedAt) && (
-        <div className={`glass ${s.syncStrip}`} aria-live="polite">
+        <div className={s.syncStrip} aria-live="polite">
           <Cloud size={16} className={s.syncIcon} aria-hidden />
           <span>
             {pendingChanges > 0
@@ -325,9 +301,9 @@ export default function HomeFeed() {
         </div>
       )}
       {currentStreak >= 1 && (
-        <section className={`glass ${s.streak}`} aria-label="Reading streak">
+        <section className={s.streak} aria-label="Reading streak">
           <div className={s.streakMain}>
-            <span className={s.streakEmoji} aria-hidden>🔥</span>
+            <Flame aria-hidden size={20} />
             <div className={s.streakInfo}>
               <span className={s.streakValue}>{currentStreak}-day streak</span>
               {longestStreak > currentStreak && (
@@ -337,142 +313,22 @@ export default function HomeFeed() {
           </div>
         </section>
       )}
-      <section className={s.feedSection} aria-label="Activity">
-        <div className={s.sectionHead}>
-          <BookOpen size={16} aria-hidden />
-          <h2 className={s.sectionTitle}>Reading activity</h2>
-        </div>
-        <ul className={s.feedList}>
-          {activity.items.map((book) => (
-              <li key={book.id}>
-                <button
-                  type="button"
-                  className={`glass ${s.feedCard}`}
-                  onClick={() => navigate(`/library?isbn=${encodeURIComponent(book.isbn)}`)}
-                >
-                  <BookCover
-                    coverImg={book.coverImg}
-                    title={book.title}
-                    author={book.author}
-                    alt=""
-                    className={s.feedCover}
-                    loading="lazy"
-                    decoding="async"
-                  />
-                  <div className={s.feedBody}>
-                    <span className={`${s.badge} ${s[`badge_${book.status.replace('-', '_')}`]}`}>
-                      {statusLabel[book.status]}
-                    </span>
-                    <h3 className={s.feedTitle}>{book.title}</h3>
-                    <p className={s.feedAuthor}>{book.author}</p>
-                    <p className={s.feedMeta}>Added {formatAdded(book.dateAdded)}</p>
-                  </div>
-                </button>
-              </li>
-            ))}
-        </ul>
-        {activity.hidden > 0 && (
-          <button type="button" className={s.goalLink} onClick={() => navigate('/library')}>
-            See all {pluralize(books.length, 'book')} in your library
-          </button>
-        )}
-      </section>
-      {strip.length > 0 && (
-        <section className={s.storiesSection} aria-label="Recently added">
-          <div className={s.sectionHead}>
-            <Clock size={16} aria-hidden />
-            <h2 className={s.sectionTitle}>Recently added</h2>
-          </div>
-          <ul className={s.storiesRow}>
-            {strip.map((book) => (
-              <li key={book.id}>
-              <button
-                type="button"
-                className={s.storyRing}
-                onClick={() => navigate(`/library?isbn=${encodeURIComponent(book.isbn)}`)}
-              >
-                <span className={s.storyImgWrap}>
-                  <BookCover
-                    coverImg={book.coverImg}
-                    title={book.title}
-                    author={book.author}
-                    alt=""
-                    className={s.storyImg}
-                    loading="lazy"
-                    decoding="async"
-                  />
-                </span>
-                <span className={s.storyCaption}>{book.title}</span>
-              </button>
-              </li>
-            ))}
-          </ul>
-        </section>
-      )}
-      {(dueLoans.length > 0 || lentCount > 0) && (
-        <section className={`glass ${s.seriesCard}`} aria-label="Lent out">
-          <div className={s.sectionHead}>
-            <h2 className={s.sectionTitle}>Lent out</h2>
-          </div>
-          <p className={s.lede}>
-            {pluralize(lentCount, 'book')} with someone else
-            {overdueCount > 0
-              ? `, ${overdueCount} overdue.`
-              : dueLoans.length > 0
-                ? `, ${dueLoans.length} due soon.`
-                : '.'}
-          </p>
-          {dueLoans.length > 0 && (
-            <ul className={s.suggestionList}>
-              {dueLoans.slice(0, 4).map((book) => (
-                <li key={book.id}>
-                  <button
-                    type="button"
-                    className={`glass ${s.suggestionCard}`}
-                    onClick={() => navigate(`/library?isbn=${encodeURIComponent(book.isbn)}`)}
-                  >
-                    <div>
-                      <span className={s.suggestionReason}>{formatLoanDue(book)} · {book.loan?.borrowerName || book.lentTo}</span>
-                      <span className={s.suggestionTitle}>{book.title}</span>
-                    </div>
-                  </button>
-                </li>
-              ))}
-            </ul>
-          )}
-          <button type="button" className={s.goalLink} onClick={() => navigate('/library?lent=1')}>
-            View lent books
-          </button>
-        </section>
-      )}
-      {insights.reviewCount > 0 && (
-        <div className={`glass ${s.reviewBanner}`}>
-          <Inbox size={18} aria-hidden />
-          <div className={s.reviewBannerBody}>
-            <strong>Review queue</strong>
-            <span>
-              {insights.reviewCount === 1
-                ? '1 book needs a quick metadata check.'
-                : `${pluralize(insights.reviewCount, 'book')} need a quick metadata check.`}
-            </span>
-          </div>
-          <button type="button" className={s.reviewBannerBtn} onClick={() => navigate('/library?review=1')}>
-            Open queue
-          </button>
-        </div>
-      )}
-      <section className={`glass ${s.discover}`} aria-label="Reading calendar">
-        <div className={s.discoverTop}>
-          <div className={s.discoverBody}>
-            <strong>Reading calendar</strong>
-            <span>See sessions and finished books on a month view, then step through earlier months.</span>
-          </div>
-          <button type="button" className={s.discoverBtn} onClick={() => navigate('/calendar')}>
-            Open calendar
-          </button>
-        </div>
-      </section>
-      <section className={`glass ${s.stats}`} aria-label="Library snapshot">
+    </>
+  );
+
+  if (empty) {
+    return (
+      <div className={layout.page}>
+        {top}
+        <ReadingPersonaCard books={books} shelves={shelves} />
+      </div>
+    );
+  }
+
+  return (
+    <div className={layout.page}>
+      {top}
+      <section className={s.stats} aria-label="Library snapshot">
         <div className={s.stat}>
           <span className={s.statValue}>{insights.totalBooks}</span>
           <span className={s.statLabel}>Books</span>
@@ -486,15 +342,149 @@ export default function HomeFeed() {
           <span className={s.statLabel}>Done</span>
         </div>
       </section>
+      {insights.reviewCount > 0 && (
+        <div className={s.reviewBanner}>
+          <Inbox size={18} aria-hidden />
+          <div className={s.reviewBannerBody}>
+            <strong>Review queue</strong>
+            <span>
+              {insights.reviewCount === 1
+                ? '1 book needs a quick metadata check.'
+                : `${pluralize(insights.reviewCount, 'book')} need a quick metadata check.`}
+            </span>
+          </div>
+          <button type="button" className={layout.secondary} onClick={() => navigate('/library?review=1')}>
+            Open queue
+          </button>
+        </div>
+      )}
+      <BackupReminder />
+      <section className={layout.section} aria-label="Activity">
+        <div className={s.sectionHead}>
+          <BookOpen size={16} aria-hidden />
+          <h2 className={layout.heading}>Reading activity</h2>
+        </div>
+        <ul className={s.feedList}>
+          {activity.items.map((book) => (
+              <li key={book.id}>
+                <button
+                  type="button"
+                  className={s.feedCard}
+                  onClick={() => navigate(`/library?isbn=${encodeURIComponent(book.isbn)}`)}
+                >
+                  <BookCover
+                    coverImg={book.coverImg}
+                    title={book.title}
+                    author={book.author}
+                    alt=""
+                    className={s.feedCover}
+                    loading="lazy"
+                    decoding="async"
+                  />
+                  <div className={s.feedBody}>
+                    <span className={s.badge}>
+                      {statusLabel[book.status]}
+                    </span>
+                    <h3 className={s.feedTitle}>{book.title}</h3>
+                    <p className={s.feedAuthor}>{book.author}</p>
+                    <p className={s.feedMeta}>Added {formatAdded(book.dateAdded)}</p>
+                  </div>
+                </button>
+              </li>
+            ))}
+        </ul>
+        {activity.hidden > 0 && (
+          <button type="button" className={layout.link} onClick={() => navigate('/library')}>
+            See all {pluralize(books.length, 'book')} in your library
+          </button>
+        )}
+      </section>
+      {strip.length > 0 && (
+        <section className={layout.section} aria-label="Recently added">
+          <div className={s.sectionHead}>
+            <Clock size={16} aria-hidden />
+            <h2 className={layout.heading}>Recently added</h2>
+          </div>
+          <ul className={s.storiesRow}>
+            {strip.map((book) => (
+              <li key={book.id}>
+              <button
+                type="button"
+                className={s.storyBook}
+                onClick={() => navigate(`/library?isbn=${encodeURIComponent(book.isbn)}`)}
+              >
+                  <BookCover
+                    coverImg={book.coverImg}
+                    title={book.title}
+                    author={book.author}
+                    alt=""
+                    className={s.storyImg}
+                    loading="lazy"
+                    decoding="async"
+                  />
+                <span className={s.storyCaption}>{book.title}</span>
+              </button>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
+      {(dueLoans.length > 0 || lentCount > 0) && (
+        <section className={layout.section} aria-label="Lent out">
+          <div className={s.sectionHead}>
+            <h2 className={layout.heading}>Lent out</h2>
+          </div>
+          <p className={layout.lede}>
+            {pluralize(lentCount, 'book')} with someone else
+            {overdueCount > 0
+              ? `, ${overdueCount} overdue.`
+              : dueLoans.length > 0
+                ? `, ${dueLoans.length} due soon.`
+                : '.'}
+          </p>
+          {dueLoans.length > 0 && (
+            <ul className={s.suggestionList}>
+              {dueLoans.slice(0, 4).map((book) => (
+                <li key={book.id}>
+                  <button
+                    type="button"
+                    className={s.suggestionCard}
+                    onClick={() => navigate(`/library?isbn=${encodeURIComponent(book.isbn)}`)}
+                  >
+                    <div>
+                      <span className={s.suggestionReason}>{formatLoanDue(book)} · {book.loan?.borrowerName || book.lentTo}</span>
+                      <span className={s.suggestionTitle}>{book.title}</span>
+                    </div>
+                  </button>
+                </li>
+              ))}
+            </ul>
+          )}
+          <button type="button" className={layout.link} onClick={() => navigate('/library?lent=1')}>
+            View lent books
+          </button>
+        </section>
+      )}
+      <section className={layout.section} aria-label="Reading calendar">
+        <div className={s.discoverTop}>
+          <div className={s.discoverBody}>
+            <h2 className={layout.heading}>Reading calendar</h2>
+            <span>Browse your reading sessions and finished books by month.</span>
+          </div>
+          <button type="button" className={layout.secondary} onClick={() => navigate('/calendar')}>
+            Open calendar
+          </button>
+        </div>
+      </section>
       <ReadNextFromShelf onOpenBook={(book) => navigate(`/library?isbn=${encodeURIComponent(book.isbn)}`)} />
       {books.some(countsTowardShelf) && (
-        <section className={`glass ${s.discover}`} aria-label="Recommended for your shelves">
+        <section className={layout.section} aria-label="Recommended for your shelves">
           <div className={s.discoverTop}>
             <div className={s.discoverBody}>
-              <strong>Recommended for your shelves</strong>
-              <span>Books you don&apos;t own yet, based on your shelves, authors, and loans.</span>
+              <h2 className={layout.heading}>Recommended for your shelves</h2>
+              <span>Discover new books from your favorite authors and shelves.</span>
             </div>
-            <button type="button" className={s.discoverBtn} onClick={() => navigate('/recommendations')}>
+            <button type="button" className={layout.secondary} onClick={() => navigate('/recommendations')}>
               See recommendations
             </button>
           </div>
@@ -504,7 +494,7 @@ export default function HomeFeed() {
                 <li key={suggestion.id}>
                   <button
                     type="button"
-                    className={`glass ${s.suggestionCard}`}
+                    className={s.suggestionCard}
                     onClick={() => navigate('/recommendations')}
                   >
                     <BookCover coverImg={suggestion.coverImg} title={suggestion.title} author={suggestion.author} alt="" className={s.suggestionCover} loading="lazy" decoding="async" />
@@ -521,10 +511,10 @@ export default function HomeFeed() {
         </section>
       )}
       {(showBookGoal || showPageGoal) && (
-        <section className={`glass ${s.goals}`} aria-label="Reading goals this year">
+        <section className={layout.section} aria-label="Reading goals this year">
           <div className={s.sectionHead}>
             <Target size={16} aria-hidden />
-            <h2 className={s.sectionTitle}>{new Date().getFullYear()} goals</h2>
+            <h2 className={layout.heading}>{new Date().getFullYear()} goals</h2>
           </div>
           {showBookGoal && (
             <div className={s.goalRow}>
@@ -552,15 +542,15 @@ export default function HomeFeed() {
               </div>
             </div>
           )}
-          <button type="button" className={s.goalLink} onClick={() => navigate('/profile')}>
+          <button type="button" className={layout.link} onClick={() => navigate('/profile')}>
             Adjust goals in profile
           </button>
         </section>
       )}
       {topSeries && (
-        <section className={`glass ${s.seriesCard}`} aria-label="Continue a series">
+        <section className={layout.section} aria-label="Continue a series">
           <div className={s.sectionHead}>
-            <span className={s.seriesHeading}>Continue a series</span>
+            <h2 className={layout.heading}>Continue a series</h2>
           </div>
           <strong className={s.seriesName}>{topSeries.name}</strong>
           <div className={s.goalRow}>
@@ -583,7 +573,7 @@ export default function HomeFeed() {
           </div>
           <button
             type="button"
-            className={s.goalLink}
+            className={layout.link}
             onClick={() => navigate(`/series?name=${encodeURIComponent(topSeries.name)}`)}
           >
             View series
@@ -592,10 +582,10 @@ export default function HomeFeed() {
       )}
       <ReadingPersonaCard books={books} shelves={shelves} />
       {yearStats.booksRead > 0 && (
-        <section className={`glass ${s.yearStats}`} aria-label="Your reading year">
+        <section className={layout.section} aria-label="Your reading year">
           <div className={s.sectionHead}>
             <BarChart3 size={16} aria-hidden />
-            <h2 className={s.sectionTitle}>{yearStats.currentYear} in books</h2>
+            <h2 className={layout.heading}>{yearStats.currentYear} in books</h2>
           </div>
           <div className={s.yearStatsGrid}>
             <div className={s.yearStatTile}>
@@ -620,7 +610,7 @@ export default function HomeFeed() {
           <div className={s.yearActions}>
             <button
               type="button"
-              className={s.yearShare}
+              className={layout.secondary}
               onClick={() => { void shareYearCard(); }}
               disabled={sharingYear}
               aria-busy={sharingYear}
@@ -636,7 +626,7 @@ export default function HomeFeed() {
               <p className={s.yearShareNote} role="status">{yearShareNote}</p>
             )}
           </div>
-          <button type="button" className={s.goalLink} onClick={() => navigate('/stats')}>
+          <button type="button" className={layout.link} onClick={() => navigate('/stats')}>
             See reading stats
           </button>
         </section>

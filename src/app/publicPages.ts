@@ -68,6 +68,7 @@ export function legacyHashToPath(hash: string): string | null {
 /** One line under the logo — changes with route so each area feels distinct. */
 const ROUTE_BRANDING_SUBTITLE: Record<string, string> = {
   '/home': 'Your reading feed, library snapshot, and quick paths to scan.',
+  '/': 'Scan a shelf, barcode, or spine, upload a photo, or enter an ISBN.',
   '/scan': 'Scan a barcode or type an ISBN.',
   '/library': 'Browse, search, and organize your saved books.',
   '/stats': 'Heatmap, monthly totals, and page-length spread for your reading.',
@@ -91,7 +92,7 @@ export function getBrandingSubtitle(pathname: string, publicPage: PublicPage | n
 export function getDocumentTitle(pathname: string, publicPage: PublicPage | null): string {
   if (publicPage) return PUBLIC_PAGE_META[publicPage].title;
   const inner: Record<string, string> = {
-    '/home': `Home · ${APP_TITLE}`,
+    '/home': `Reading · ${APP_TITLE}`,
     '/scan': APP_TITLE,
     '/library': `Library · ${APP_TITLE}`,
     '/stats': `Reading stats · ${APP_TITLE}`,
@@ -106,4 +107,4 @@ export function getDocumentTitle(pathname: string, publicPage: PublicPage | null
 }
 
 export type MainPath = '/home' | '/scan' | '/library' | '/data' | '/profile';
-export type AppView = 'home' | 'scan' | 'library' | 'profile';
+export type AppView = 'want' | 'home' | 'scan' | 'library' | 'profile';

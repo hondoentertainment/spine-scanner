@@ -1,5 +1,4 @@
-import { isValidIsbn } from '../utils/isbnValidation.ts';
-import { tryFixChecksum } from '../utils/ocr.ts';
+import { validatedCatalogIsbn } from './catalogRanking.ts';
 
 /**
  * One-shot ZXing decode of a spine crop. Uses the same ISBN formats as the
@@ -25,9 +24,7 @@ export async function decodeSpineBarcode(imageSrc: string): Promise<string | nul
       delayBetweenScanSuccess: 0,
     });
     const result = await reader.decodeFromImageUrl(imageSrc);
-    const digits = result.getText().replace(/[^0-9Xx]/g, '').replace(/x$/i, 'X');
-    if (isValidIsbn(digits)) return digits;
-    return tryFixChecksum(digits);
+    return validatedCatalogIsbn(result.getText()) || null;
   } catch {
     return null;
   }

@@ -157,8 +157,8 @@
 }
 
 .primaryBtn {
-  color: white;
-  background: linear-gradient(135deg, var(--accent-blue), var(--primary));
+  color: var(--on-gold);
+  background: var(--gold);
 }
 
 .secondaryBtn {

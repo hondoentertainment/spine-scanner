@@ -22,6 +22,37 @@ const createBookId = (): string => (
 
 const cleanIsbn = (value: string): string => value.replace(/[^0-9Xx]/g, '').replace(/x$/i, 'X');
 
+export type ShelfImportDecision = 'add' | 'rejected' | 'in-library' | 'in-photo';
+
+export interface ShelfImportPlanRow {
+  item: ShelfReviewItem;
+  isbn13: string | null;
+  decision: ShelfImportDecision;
+}
+
+/** Preview exactly the same ISBN deduplication that import will perform.
+ * The first kept occurrence wins. Unconfirmed ISBNs are never deduplicated.
+ * This is read-only: no IDs are allocated, and no library entries are created.
+ */
+export function planShelfImport(
+  items: ShelfReviewItem[],
+  existing: BookEntry[] = [],
+): ShelfImportPlanRow[] {
+  const seen = new Set<string>();
+  return items.map((item) => {
+    const isbn = cleanIsbn(item.isbn);
+    const isbn13 = (isbn.length === 10 || isbn.length === 13) && isValidIsbn(isbn)
+      ? normalizeToIsbn13(isbn)
+      : null;
+    let decision: ShelfImportDecision = 'add';
+    if (item.decision !== 'accept') decision = 'rejected';
+    else if (isbn13 && isbnExistsInLibrary(isbn13, existing)) decision = 'in-library';
+    else if (isbn13 && seen.has(isbn13)) decision = 'in-photo';
+    else if (isbn13) seen.add(isbn13);
+    return { item, isbn13, decision };
+  });
+}
+
 /**
  * Turn accepted review rows into library entries.
  * Rejected rows are dropped. An ISBN already in the library is skipped.
@@ -36,21 +67,16 @@ export function shelfItemsToBooks(
   const createId = options.createId ?? createBookId;
   const books: BookEntry[] = [];
   let skippedDuplicates = 0;
-  const library = [...existing];
-
-  for (const item of items) {
-    if (item.decision !== 'accept') continue;
+  for (const { item, isbn13, decision } of planShelfImport(items, existing)) {
+    if (decision === 'rejected') continue;
+    if (decision !== 'add') {
+      skippedDuplicates += 1;
+      continue;
+    }
     const title = item.title.trim() || 'Unknown Title';
     const author = item.author.trim() || 'Unknown Author';
-    const isbn = cleanIsbn(item.isbn);
-    const validIsbn = (isbn.length === 10 || isbn.length === 13) && isValidIsbn(isbn);
 
-    if (validIsbn) {
-      const isbn13 = normalizeToIsbn13(isbn);
-      if (isbnExistsInLibrary(isbn13, library)) {
-        skippedDuplicates += 1;
-        continue;
-      }
+    if (isbn13) {
       const needsReview = title.toLowerCase() === 'unknown title'
         || author.toLowerCase() === 'unknown author'
         || item.detectionMethod === 'text-search'
@@ -74,7 +100,6 @@ export function shelfItemsToBooks(
         metadataSource: needsReview && item.metadataSource === 'manual' ? 'manual' : item.metadataSource,
       };
       books.push(book);
-      library.push(book);
       continue;
     }
 
@@ -97,7 +122,6 @@ export function shelfItemsToBooks(
       metadataSource: 'manual',
     };
     books.push(book);
-    library.push(book);
   }
 
   return { books, skippedDuplicates };

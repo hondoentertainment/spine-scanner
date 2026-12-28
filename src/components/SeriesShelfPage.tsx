@@ -3,8 +3,9 @@ import { useNavigate, useSearchParams } from 'react-router-dom';
 import { Layers, Library, ScanLine } from 'lucide-react';
 import { useBookStore } from '../store/useBookStore.ts';
 import { groupSeriesShelf } from '../stats/seriesShelf.ts';
-import { getBookCoverSrc } from '../utils/bookPresentation.ts';
+import BookCover from './BookCover.tsx';
 import { pluralize } from '../utils/plural.ts';
+import layout from './ReadingLayout.module.css';
 import s from './SeriesShelfPage.module.css';
 
 const statusLabel: Record<string, string> = {
@@ -27,28 +28,28 @@ export default function SeriesShelfPage() {
 
   if (groups.length === 0) {
     return (
-      <div className={s.wrap}>
-        <header className={`glass ${s.hero}`}>
-          <span className={s.eyebrow}>
-            <Layers size={14} aria-hidden />
-            Series shelf
-          </span>
-          <h1 className={s.title}>Series shelf</h1>
-          <p className={s.lede}>
-            Group the volumes you own, see how far through a series you are, and jump to the next unread book.
+      <div className={layout.page}>
+        <header className={layout.header}>
+          <h1 className={layout.title}>Series shelf</h1>
+          <p className={layout.lede}>
+            Track the volumes you own and pick up where you left off.
           </p>
         </header>
-        <section className={`glass ${s.empty}`} aria-label="No series tagged yet">
-          <h2 className={s.emptyTitle}>No series tagged yet</h2>
+        <section className={s.empty} aria-label="No series tagged yet">
+          <h2 className={layout.heading}>No series tagged yet</h2>
           <p>
-            Open a book, tap edit, and fill in Series plus an optional volume number. Fractional numbers such as 1.5 sit between whole volumes. Books without a number stay at the end of the stack.
+            Open a book, tap Edit, and fill in Series. Add a volume number to put it in order.
           </p>
-          <div className={s.heroActions}>
-            <button type="button" className={`glass ${s.primary}`} onClick={() => navigate('/library')}>
+          <div className={layout.actions}>
+            <button type="button" className={layout.primary} onClick={() => navigate('/library')}>
               <Library size={18} aria-hidden />
               Open library
             </button>
-            <button type="button" className={`glass ${s.secondary}`} onClick={() => navigate('/scan')}>
+            <button type="button" className={layout.secondary} onClick={() => navigate('/scan?mode=shelf', { state: { returnOnShelfExit: true } })}>
+              <Layers size={18} aria-hidden />
+              Live shelf
+            </button>
+            <button type="button" className={layout.secondary} onClick={() => navigate('/scan')}>
               <ScanLine size={18} aria-hidden />
               Scan a book
             </button>
@@ -59,15 +60,11 @@ export default function SeriesShelfPage() {
   }
 
   return (
-    <div className={s.wrap}>
-      <header className={`glass ${s.hero}`}>
-        <span className={s.eyebrow}>
-          <Layers size={14} aria-hidden />
-          {pluralize(groups.length, 'series', 'series')}
-        </span>
-        <h1 className={s.title}>Series shelf</h1>
-        <p className={s.lede}>
-          Volumes are ordered by series number. The next unread book is marked so you can pick up where you left off.
+    <div className={layout.page}>
+      <header className={layout.header}>
+        <h1 className={layout.title}>Series shelf</h1>
+        <p className={layout.lede}>
+          {pluralize(groups.length, 'series', 'series')} · The next unread volume is highlighted.
         </p>
       </header>
 
@@ -77,11 +74,11 @@ export default function SeriesShelfPage() {
           return (
             <li key={group.name}>
               <article
-                className={`glass ${s.card} ${focused ? s.cardFocus : ''}`}
+                className={`${layout.section} ${focused ? s.cardFocus : ''}`}
                 aria-labelledby={`series-${encodeURIComponent(group.name)}`}
               >
                 <div className={s.cardHead}>
-                  <h2 id={`series-${encodeURIComponent(group.name)}`} className={s.seriesName}>{group.name}</h2>
+                  <h2 id={`series-${encodeURIComponent(group.name)}`} className={layout.heading}>{group.name}</h2>
                   <span className={s.progressLabel}>{group.read} of {group.owned} read</span>
                 </div>
                 <div
@@ -112,8 +109,10 @@ export default function SeriesShelfPage() {
                           onClick={() => openBook(book.id)}
                           aria-label={`${book.title}${indexLabel ? `, book ${indexLabel}` : ''}${isNext ? ', next unread' : ''}`}
                         >
-                          <img
-                            src={getBookCoverSrc(book.coverImg)}
+                          <BookCover
+                            coverImg={book.coverImg}
+                            title={book.title}
+                            author={book.author}
                             alt=""
                             className={s.cover}
                             loading="lazy"

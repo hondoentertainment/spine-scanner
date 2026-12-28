@@ -47,6 +47,18 @@ describe('DataManagement — missing-cover recovery', () => {
     refreshMetadata.mockReset();
   });
 
+  it('updates format guidance and switches tabs with arrow keys', () => {
+    renderPanel();
+    expect(screen.getByText(/Back up your books and shelves/)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'HTML (Print-friendly)' }));
+    expect(screen.getByText(/printable catalog/)).toBeInTheDocument();
+    fireEvent.keyDown(screen.getByRole('tab', { name: 'Export' }), { key: 'ArrowLeft' });
+    expect(screen.getByRole('tab', { name: 'Maintain' })).toHaveFocus();
+    fireEvent.keyDown(screen.getByRole('tab', { name: 'Maintain' }), { key: 'ArrowRight' });
+    expect(screen.getByRole('tab', { name: 'Export' })).toHaveFocus();
+    expect(screen.getByText(/printable catalog/)).toBeInTheDocument();
+  });
+
   it('exposes the Goodreads import section for deep links', () => {
     window.location.hash = '#goodreads-import';
     renderPanel();

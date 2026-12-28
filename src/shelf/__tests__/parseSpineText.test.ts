@@ -22,19 +22,72 @@ describe('parseSpineText', () => {
     expect(parsed.author).toBe('Unknown Author');
     expect(parsed.isbn).toBeNull();
   });
+  it('rejects product EANs and checksum-invalid literal ISBNs', () => {
+    expect(parseSpineText('Plain book\n4006381333931').isbn).toBeNull();
+    expect(parseSpineText('Plain book\n9780441478126').isbn).toBeNull();
+  });
 
-  it('keeps an ambiguous one-line spine intact instead of guessing the title', () => {
-    expect(parseSpineText('| FRANK HERBERT DUNE |')).toMatchObject({
-      title: 'FRANK HERBERT DUNE',
-      author: 'Unknown Author',
+  it('canonicalizes equivalent identifiers and abstains from conflicting editions', () => {
+    expect(parseSpineText('ISBN 0-306-40615-2\n9780306406157').isbn).toBe('9780306406157');
+    expect(parseSpineText('9780306406157\n9780441478125')).toMatchObject({ isbn: null, conflictingIsbns: true });
+  });
+
+  it.each([
+    ['1984\nGeorge Orwell', '1984', 'George Orwell'],
+    ['1Q84\nby Haruki Murakami', '1Q84', 'Haruki Murakami'],
+    ['V\nby Thomas Pynchon', 'V', 'Thomas Pynchon'],
+  ])('preserves short and numeric titles: %s', (text, title, author) => {
+    expect(parseSpineText(text)).toMatchObject({ title, author });
+  });
+  it.each(['ISBN 9780306406157 90000','2026 9780306406157','ISBN-13: 9780306406157 ISBN-10: 0306406152','ISBN 978 0 306 40615 7 90000'])('extracts complete printed identifiers without merging supplements: %s', text => {
+    expect(parseSpineText(text).isbn).toBe('9780306406157');
+  });
+  it('does not manufacture an ISBN by slicing an uninterrupted invalid EAN', () => {
+    expect(parseSpineText('978030640615790000').isbn).toBeNull();
+  });
+  it('reports conflicting complete same-line identifiers', () => {
+    expect(parseSpineText('9780306406157 9780441478125')).toMatchObject({ isbn: null, conflictingIsbns: true });
+  });
+
+  it.each([
+    'Kindred ISBN 9780807083697\nby Octavia Butler',
+    '9780807083697 Kindred\nOctavia Butler',
+    'Kindred | ISBN-13: 978-0-8070-8369-7 | by Octavia Butler',
+    'Kindred\nby Octavia Butler ISBN-10: 0807083690',
+    'Kindred 978 0 8070 8369 7 90000 by Octavia Butler',
+  ])('keeps adjacent title and author text alongside a printed identifier: %s', text => {
+    expect(parseSpineText(text)).toMatchObject({
+      title: 'Kindred', author: 'Octavia Butler', isbn: '9780807083697',
     });
-    expect(parseSpineText('DUNE FRANK HERBERT')).toMatchObject({
-      title: 'DUNE FRANK HERBERT',
-      author: 'Unknown Author',
+  });
+
+  it.each([
+    '1984 ISBN 9780306406157 90000',
+    '1984 9780306406157 51999',
+    'ISBN 9780306406157 1984',
+  ])('keeps numeric titles distinct from supplements: %s', text => {
+    expect(parseSpineText(text)).toMatchObject({ title: '1984', isbn: '9780306406157' });
+  });
+
+  it.each([
+    'ISBN 9780306406157 90000',
+    'ISBN-13: 9780306406157 ISBN-10: 0306406152',
+    '9780306406157 USD $10.99 / CAN $12.99',
+    'ISBN 9780306406157\nPrice: $18.95\n£8.99 GBP',
+  ])('does not promote supplements, labels or prices to title evidence: %s', text => {
+    expect(parseSpineText(text)).toMatchObject({
+      title: 'Unknown Title', author: 'Unknown Author', isbn: '9780306406157', confidence: 0.55,
     });
-    expect(parseSpineText('BRAVE NEW WORLD')).toMatchObject({
-      title: 'BRAVE NEW WORLD',
-      author: 'Unknown Author',
+  });
+
+  it.each(['ISBN 978-O-8O7O-8369-7', '978-O-8O7O-8369-7', '978080708369O', 'ISBN-13: 1234', 'ISBN-10:'])(
+    'does not manufacture title or edition evidence from malformed identifiers: %s',
+    text => expect(parseSpineText(text)).toMatchObject({ title: 'Unknown Title', isbn: null }),
+  );
+
+  it('keeps a readable title when same-line editions conflict but abstains from edition choice', () => {
+    expect(parseSpineText('Kindred ISBN 9780807083697 ISBN 9780441478125')).toMatchObject({
+      title: 'Kindred', isbn: null, conflictingIsbns: true, confidence: 0.55,
     });
   });
 });

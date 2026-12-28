@@ -1,58 +1,86 @@
-import { extractIsbnCandidates } from '../utils/ocr.ts';
-import { isValidIsbn } from '../utils/isbnValidation.ts';
+import { validatedCatalogIsbn } from './catalogRanking.ts';
 
 export interface ParsedSpineText {
   title: string;
   author: string;
   isbn: string | null;
   confidence: number;
+  /** Several different printed identifiers in one crop: do not choose an edition. */
+  conflictingIsbns?: boolean;
 }
-
-const NAME_WORD = /^[A-Z][a-zA-Z.'’-]*$/;
-const INITIAL = /^[A-Z]\.$/;
-
-const cleanLine = (line: string): string => (
-  line.replace(/[|¦_~*]+/g, ' ').replace(/\s+/g, ' ').trim()
-);
 
 const looksLikeAuthor = (line: string): boolean => {
   if (/^(the|a|an)\b/i.test(line)) return false;
   const words = line.split(/\s+/);
   if (words.length < 2 || words.length > 4) return false;
-  return words.every((word) => NAME_WORD.test(word) || INITIAL.test(word));
+  return words.every((word) => /^[A-Z][a-zA-Z.'’-]*$/.test(word) || /^[A-Z]\.$/.test(word));
 };
 
-const isIsbnLine = (line: string, isbn: string | null): boolean => {
-  if (/^isbn\b/i.test(line)) return true;
-  const digits = line.replace(/[^0-9Xx]/g, '');
-  if (isbn && digits.includes(isbn)) return true;
-  return digits.length >= 10 && digits.length <= 13 && digits.length / Math.max(line.replace(/\s/g, '').length, 1) > 0.6;
-};
+/** Prefer a complete ISBN-13 over an overlapping ISBN-10. Never slice
+ * digits out of an uninterrupted invalid identifier. */
+function extractRun(run: string, found: Set<string>): string {
+  const groups = run.split(/[ \u00a0-]+/);
+  const used = new Set<number>();
+  for (const length of [13, 10]) {
+    for (let i = 0; i < groups.length; i++) {
+      let value = '';
+      for (let j = i; j < groups.length && !used.has(j); j++) {
+        value += groups[j];
+        if (value.length > length) break;
+        if (value.length !== length) continue;
+        const isbn = validatedCatalogIsbn(value);
+        if (isbn) {
+          found.add(isbn);
+          for (let k = i; k <= j; k++) used.add(k);
+        }
+        break;
+      }
+    }
+  }
+  if (!used.size) return run;
+  // A five-digit price supplement after an ISBN is not a title.
+  return groups.map((group, i) => used.has(i) || (used.has(i - 1) && /^\d{5}$/.test(group))
+    ? '\n' : group).join(' ');
+}
 
-const splitSingleLine = (line: string): { title: string; author: string } | null => {
-  const words = line.split(/\s+/).filter(Boolean);
-  if (words.length < 3) return null;
+/** Keep printed evidence and text extraction in sync. An ISBN splits an
+ * OCR line into separate text fragments so a title and by-line can survive. */
+function readPrintedSpine(raw: string) {
+  const found = new Set<string>();
+  const lines: string[] = [];
+  for (const line of raw.slice(0, 8000).split(/[\r\n]/)) {
+    const chunks = line.split(/\bISBN(?:[- ]?1[03](?!\d))?[:=\s]*/i);
+    for (const [index, chunk] of chunks.entries()) {
+      const identifiers = new Set<string>();
+      const text = chunk.replace(/[0-9][0-9Xx]*(?:[ \u00a0-]+[0-9Xx]+)*/g, run => extractRun(run, identifiers));
+      for (const isbn of identifiers) found.add(isbn);
+      // An unreadable labelled identifier is not title or author evidence.
+      if (index === 0 || identifiers.size) lines.push(...text.split('\n'));
+    }
+  }
+  return { identifiers: [...found], lines };
+}
 
-  const titleThenAuthor = {
-    title: words[0],
-    author: words.slice(1).join(' '),
-  };
-  const authorThenTitle = {
-    title: words[words.length - 1],
-    author: words.slice(0, -1).join(' '),
-  };
+/** Only checksum-valid printed identifiers count as edition evidence.
+ * Equivalent ISBN-10/13 representations collapse to a single identity. */
+export function directShelfIsbns(raw: string): string[] {
+  return readPrintedSpine(raw).identifiers;
+}
 
-  const firstOk = titleThenAuthor.title.length >= 3
-    && !/^(the|a|an)$/i.test(titleThenAuthor.title)
-    && looksLikeAuthor(titleThenAuthor.author);
-  const lastOk = authorThenTitle.title.length >= 3
-    && looksLikeAuthor(authorThenTitle.author);
+/** A short or numeric book title is legitimate (e.g. 1984, 1Q84, a
+ * single ideograph); reject punctuation-only noise and long numeric junk. */
+export const isReadableSpineTitle = (line: string): boolean =>
+  /\p{L}/u.test(line) || /^\d{1,8}$/.test(line.trim());
 
-  // Split only when one reading is possible. If both look like names, keep the
-  // full line so a title such as "Brave New World" is not cut into a fake author.
-  if (firstOk && !lastOk) return titleThenAuthor;
-  if (lastOk && !firstOk) return authorThenTitle;
-  return null;
+const isNoiseLine = (line: string): boolean => {
+  if (!isReadableSpineTitle(line)) return true;
+  if (/^(?:by|a novel|a memoir|new york times bestseller|national bestseller|international bestseller|published by .+|copyright .+)$/i.test(line)) return true;
+  // OCR often confuses zero and O or one and I in a printed code. Reject
+  // the noisy token without repairing it into an edition or a short title.
+  const code = line.replace(/[\s-]/g, '');
+  if (/^[\dXxOoIlSB]{10,}$/.test(code) && (code.match(/\d/g)?.length ?? 0) >= 7) return true;
+  const price = line.replace(/\b(?:price|us|usd|can|cad|gbp|eur|rrp)\b/gi, '');
+  return price !== line && /\d/.test(price) && /^[\d\s$£€.,/:-]*$/.test(price);
 };
 
 /**
@@ -60,13 +88,11 @@ const splitSingleLine = (line: string): { title: string; author: string } | null
  * ISBN parsing reuses the single-spine extractor so checksum rules stay shared.
  */
 export function parseSpineText(raw: string): ParsedSpineText {
-  const text = (raw ?? '').replace(/\r/g, '\n');
-  const isbn = extractIsbnCandidates(text).find((candidate) => isValidIsbn(candidate)) ?? null;
-  const lines = text
-    .split('\n')
-    .map((line) => cleanLine(line.trim()))
-    .filter(Boolean)
-    .filter((line) => !isIsbnLine(line, isbn));
+  const { identifiers, lines: fragments } = readPrintedSpine(raw ?? '');
+  const isbn = identifiers.length === 1 ? identifiers[0] : null;
+  const lines = fragments
+    .map((line) => line.replace(/^[\s|:–—-]+|[\s|:–—-]+$/g, ''))
+    .filter((line) => !isNoiseLine(line));
 
   let author = '';
   const byLine = lines.find((line) => /^by\s+/i.test(line));
@@ -77,26 +103,16 @@ export function parseSpineText(raw: string): ParsedSpineText {
     if (nameLines.length === 1 && lines.length > 1) {
       author = nameLines[0];
     } else if (nameLines.length > 1) {
-      author = nameLines.slice().sort((a, b) => a.length - b.length)[0];
+      const sorted = nameLines.slice().sort((a, b) => a.length - b.length);
+      if (sorted[1].length - sorted[0].length >= 3) author = sorted[0];
     }
   }
 
-  let title = '';
-  if (!author && lines.length === 1) {
-    const split = splitSingleLine(lines[0]);
-    if (split) {
-      title = split.title;
-      author = split.author;
-    }
-  }
-
-  if (!title) {
-    const titlePool = lines
-      .filter((line) => line !== byLine && line !== author)
-      .map((line) => line.replace(/^by\s+/i, '').trim())
-      .filter(Boolean);
-    title = titlePool.slice().sort((a, b) => b.length - a.length)[0] ?? '';
-  }
+  const titlePool = lines
+    .filter((line) => line !== byLine && line !== author)
+    .map((line) => line.replace(/^by\s+/i, '').trim())
+    .filter(Boolean);
+  const title = titlePool.slice().sort((a, b) => b.length - a.length)[0] ?? '';
 
   let confidence = 0.3;
   if (title) confidence += 0.3;
@@ -107,6 +123,7 @@ export function parseSpineText(raw: string): ParsedSpineText {
     title: title || 'Unknown Title',
     author: author || 'Unknown Author',
     isbn,
-    confidence: Math.min(0.95, confidence),
+    confidence: Math.min(identifiers.length > 1 ? 0.55 : 0.95, confidence),
+    ...(identifiers.length > 1 ? { conflictingIsbns: true } : {}),
   };
 }
