@@ -32,6 +32,7 @@ const LiveSpineFixSheet: React.FC<LiveSpineFixSheetProps> = ({
   const [searching, setSearching] = useState(false);
   const [note, setNote] = useState('');
   const [saving, setSaving] = useState(false);
+  const searchSeq = useRef(0);
   const ocrLine = [track.title, track.author].filter((part) => part.trim()).join(' · ');
   const selected = matches.find((hit) => candidateKey(hit) === selectedKey) ?? null;
 
@@ -43,19 +44,22 @@ const LiveSpineFixSheet: React.FC<LiveSpineFixSheetProps> = ({
       setNote('Type a title or author to search.');
       return;
     }
+    const seq = ++searchSeq.current;
     setSearching(true);
     setNote('');
     try {
       const found = await searchMatches(clean);
+      if (seq !== searchSeq.current) return;
       setMatches(found.slice(0, 5));
       setSelectedKey(found[0] ? candidateKey(found[0]) : '');
       setNote(found.length === 0 ? 'No matches. Try a different title or author.' : '');
     } catch {
+      if (seq !== searchSeq.current) return;
       setMatches([]);
       setSelectedKey('');
       setNote('Could not search right now. Try again in a moment.');
     } finally {
-      setSearching(false);
+      if (seq === searchSeq.current) setSearching(false);
     }
   };
 

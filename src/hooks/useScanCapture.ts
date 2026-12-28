@@ -117,6 +117,12 @@ export function useScanCapture(online: boolean) {
       toast('Already in your library. Keep scanning.', 'info');
       return { status: 'duplicate' };
     }
+    const replacing = request.replaceBookId
+      ? useBookStore.getState().books.find((book) => book.id === request.replaceBookId)
+      : undefined;
+    if (replacing && validatedCatalogIsbn(replacing.isbn) === validIsbn) {
+      return { status: 'added', book: replacing };
+    }
     const createId = () => (
       typeof crypto.randomUUID === 'function' ? crypto.randomUUID() : Math.random().toString(36).substring(2)
     );
@@ -155,6 +161,10 @@ export function useScanCapture(online: boolean) {
     };
 
     if (validIsbn && (!online || !isOnline())) {
+      if (request.replaceBookId) {
+        toast('Connect to replace this book. The current copy is still in your library.', 'info');
+        return { status: 'skipped' };
+      }
       return queueLiveIsbn(false);
     }
 
@@ -184,10 +194,18 @@ export function useScanCapture(online: boolean) {
           });
         }
         if (takeLookupMiss() === 'network' || !isOnline()) {
+          if (request.replaceBookId) {
+            toast('Connect to replace this book. The current copy is still in your library.', 'info');
+            return { status: 'skipped' };
+          }
           return queueLiveIsbn(true);
         }
       } catch (err) {
         if (isConnectivityError(err) || !isOnline()) {
+          if (request.replaceBookId) {
+            toast('Connect to replace this book. The current copy is still in your library.', 'info');
+            return { status: 'skipped' };
+          }
           return queueLiveIsbn(true);
         }
       }

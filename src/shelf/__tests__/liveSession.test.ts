@@ -48,6 +48,7 @@ describe('live session helpers', () => {
     expect(needsLiveReview(track())).toBe(true);
     expect(needsLiveReview(track({ added: true }))).toBe(false);
     expect(needsLiveReview(track({ skippedSession: true }))).toBe(false);
+    expect(needsLiveReview(track({ skippedDuplicate: true }))).toBe(false);
     expect(sessionTraySummary(3, 2)).toBe('3 added · 2 to review');
   });
 

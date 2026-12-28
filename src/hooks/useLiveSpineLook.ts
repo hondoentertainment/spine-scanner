@@ -63,6 +63,8 @@ interface UseLiveSpineLookOptions {
   cameraError: string | null;
   videoRef: RefObject<HTMLVideoElement | null>;
   paused?: boolean;
+  /** Keep current tracks when pausing only to edit a match. */
+  preserveTracksOnPause?: boolean;
   /** View-relative row focus, null reads all visible rows. */
   focusedRow?: number | null;
   focusedTrackIds?: readonly string[];
@@ -83,6 +85,7 @@ export function useLiveSpineLook({
   cameraError,
   videoRef,
   paused = false,
+  preserveTracksOnPause = false,
   focusedRow = null,
   focusedTrackIds,
   runOcr,
@@ -109,6 +112,9 @@ export function useLiveSpineLook({
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const guardRef = useRef(new LiveAddGuard());
   const skipRef = useRef(new LiveSessionSkip());
+  const heldAddsRef = useRef(new Map<string, string>());
+  const preserveTracksRef = useRef(preserveTracksOnPause);
+  const preservedPauseRef = useRef(false);
   const onAutoAddRef = useRef(onAutoAdd);
   const onReviewRef = useRef(onReviewCandidate);
   const runOcrRef = useRef(runOcr);
@@ -120,7 +126,10 @@ export function useLiveSpineLook({
   const captureEpochRef = useRef(0);
   const reportedUnreadableRef = useRef(new Set<string>());
   const publishTracks = useCallback((next: LiveSpineTrack[]) => {
-    const flagged = skipRef.current.apply(next);
+    const flagged = skipRef.current.apply(next).map((track) => {
+      const held = track.recognitionKey ? heldAddsRef.current.get(track.recognitionKey) : undefined;
+      return held ? { ...track, added: true, addedBookId: held, skippedSession: false } : track;
+    });
     tracksRef.current = flagged;
     // Retain the OCR key and retry budget for corroboration, but never show
     // disputed text in a pinned inspection, the overlay, or coverage counts.
@@ -155,6 +164,8 @@ export function useLiveSpineLook({
   ) => {
     const current = tracksRef.current.find((entry) => entry.trackId === track.trackId);
     skipRef.current.skip(current ?? track);
+    const key = (current ?? track).recognitionKey;
+    if (key) heldAddsRef.current.delete(key);
     publishTracks(tracksRef.current.map((entry) => (
       entry.trackId === track.trackId || skipRef.current.has(entry)
         ? { ...entry, added: false, skippedSession: true, addedBookId: '' }
@@ -164,9 +175,12 @@ export function useLiveSpineLook({
 
   const markLiveTrackAdded = useCallback((trackId: string, bookId: string) => {
     const track = tracksRef.current.find((entry) => entry.trackId === trackId);
-    if (track) skipRef.current.release(track);
+    if (track) {
+      skipRef.current.release(track);
+      if (track.recognitionKey) heldAddsRef.current.set(track.recognitionKey, bookId);
+    }
     publishTracks(tracksRef.current.map((entry) => (
-      entry.trackId === trackId
+      entry.trackId === trackId || (track?.recognitionKey && entry.recognitionKey === track.recognitionKey)
         ? { ...entry, added: true, skippedSession: false, skippedDuplicate: false, addedBookId: bookId }
         : entry
     )));
@@ -182,12 +196,15 @@ export function useLiveSpineLook({
   useEffect(() => { onAutoAddRef.current = onAutoAdd; }, [onAutoAdd]);
   useEffect(() => { onReviewRef.current = onReviewCandidate; }, [onReviewCandidate]);
   useEffect(() => { runOcrRef.current = runOcr; }, [runOcr]);
+  useEffect(() => { preserveTracksRef.current = preserveTracksOnPause; }, [preserveTracksOnPause]);
   useEffect(() => {
     if (pausedRef.current !== paused) {
       invalidateCapture();
+      if (paused && preserveTracksRef.current) preservedPauseRef.current = true;
       // A pause allows physical movement. Do not transfer corroboration
       // to an unverified frame when the camera resumes.
-      if (!paused) suspendTracks();
+      if (!paused && !preservedPauseRef.current) suspendTracks();
+      if (!paused) preservedPauseRef.current = false;
     }
     pausedRef.current = paused;
   }, [paused, suspendTracks, invalidateCapture]);
@@ -206,6 +223,7 @@ export function useLiveSpineLook({
       suspendTracks();
       guardRef.current.clear();
       skipRef.current.clear();
+      heldAddsRef.current.clear();
       reportedUnreadableRef.current.clear();
       invalidateCapture();
     };

@@ -12,6 +12,7 @@ import LiveSpineOverlay from './LiveSpineOverlay.tsx';
 import LiveSpineFixSheet from './LiveSpineFixSheet.tsx';
 import LiveSessionReviewTray from './LiveSessionReviewTray.tsx';
 import { useToast } from './Toast.tsx';
+import { useBookStore } from '../store/useBookStore.ts';
 import { useOcrEngine } from '../hooks/useOcrEngine.ts';
 import { useBarcodeScanner } from '../hooks/useBarcodeScanner.ts';
 import { useCameraStream } from '../hooks/useCameraStream.ts';
@@ -388,6 +389,8 @@ const Scanner: React.FC<ScannerProps> = ({
         onOcrReady: useCallback(() => setOcrReady(true), []),
     });
 
+    const markLiveTrackAddedRef = useRef<(trackId: string, bookId: string) => void>(() => {});
+
     const handleLiveCandidate = useCallback(async (candidate: LiveAutoAddCandidate): Promise<'added' | 'duplicate' | 'skipped'> => {
         if (!onLiveAutoAdd || liveRejections.current.has(candidate)
             || hasUserReviewedLiveCandidate(liveReviewRows, candidate)) return 'skipped';
@@ -407,6 +410,7 @@ const Scanner: React.FC<ScannerProps> = ({
                 trackId: candidate.trackId,
                 recognitionKey: recognitionKey(candidate),
             }, ...prev.filter((entry) => entry.id !== result.book.id)]);
+            markLiveTrackAddedRef.current(candidate.trackId, result.book.id);
             setStatus(`Added ${result.book.title}. Undo if that was a mistake.`);
             return 'added';
         }
@@ -432,12 +436,14 @@ const Scanner: React.FC<ScannerProps> = ({
         cameraError,
         videoRef,
         paused: processing || isScanning || liveScanPaused || liveHeld || submitting || batchFull || liveFix !== null,
+        preserveTracksOnPause: liveFix !== null,
         focusedRow: shelfMode ? focusedRow : null,
         focusedTrackIds: shelfMode ? focusedTrackIds : undefined,
         runOcr,
         onReviewCandidate: handleLiveReviewCandidate,
         onAutoAdd: shelfMode ? undefined : handleLiveCandidate,
     });
+    markLiveTrackAddedRef.current = markLiveTrackAdded;
 
     const visibleRows = summarizeVisibleRows(liveTracks);
     const activeRowFocus = resolveLiveRowFocus(liveTracks, focusedRow, focusedTrackIds);
@@ -482,8 +488,14 @@ const Scanner: React.FC<ScannerProps> = ({
     const unreadableReviewCount = liveReviewRows.filter((item) => item.title === 'Unknown Title' && !item.isbn).length;
 
     const undoLiveAdd = useCallback((entry: LiveSessionAdd) => {
-        onUndoLiveAdd?.(entry.id);
-        const track = liveTracks.find((item) => item.trackId === entry.trackId);
+        if (!liveAdds.some((item) => item.id === entry.id)) return;
+        if (entry.replacedBook) {
+            useBookStore.getState().removeBook(entry.id);
+            useBookStore.getState().addBook(entry.replacedBook);
+        } else {
+            onUndoLiveAdd?.(entry.id);
+        }
+        const track = liveTracks.find((item) => item.trackId === entry.trackId || (entry.recognitionKey && item.recognitionKey === entry.recognitionKey));
         skipLiveTrack(track ?? {
             trackId: entry.trackId,
             recognitionKey: entry.recognitionKey,
@@ -493,7 +505,7 @@ const Scanner: React.FC<ScannerProps> = ({
         });
         setLiveAdds((prev) => prev.filter((item) => item.id !== entry.id));
         setStatus(`Removed ${entry.title}. That spine will stay skipped for this session.`);
-    }, [liveTracks, onUndoLiveAdd, skipLiveTrack]);
+    }, [liveAdds, liveTracks, onUndoLiveAdd, skipLiveTrack]);
 
     const toastedLiveAddIds = useRef(new Set<string>());
     useEffect(() => {
@@ -521,8 +533,9 @@ const Scanner: React.FC<ScannerProps> = ({
             return;
         }
         const { track, previewUrl } = liveFix;
-        const existing = liveAdds.find((entry) => entry.trackId === track.trackId);
+        const existing = liveAdds.find((entry) => entry.trackId === track.trackId || (track.recognitionKey && entry.recognitionKey === track.recognitionKey));
         const previousId = track.addedBookId || existing?.id;
+        const replacedBook = previousId ? useBookStore.getState().books.find((book) => book.id === previousId) : undefined;
         const result = await onLiveAutoAdd({
             title: hit.title,
             author: hit.author,
@@ -539,7 +552,8 @@ const Scanner: React.FC<ScannerProps> = ({
                 title: result.book.title,
                 isbn: result.book.isbn,
                 trackId: track.trackId,
-                recognitionKey: track.recognitionKey,
+                recognitionKey: track.recognitionKey || recognitionKey({ isbn: result.book.isbn, title: result.book.title, author: result.book.author }),
+                replacedBook: replacedBook && replacedBook.id !== result.book.id ? replacedBook : undefined,
             }, ...prev.filter((entry) => entry.id !== result.book.id && entry.id !== previousId)]);
             setStatus(`Added ${result.book.title}. Undo if that was a mistake.`);
             setLiveFix(null);
@@ -1616,7 +1630,6 @@ const Scanner: React.FC<ScannerProps> = ({
                     />
                 )}
             </div>
-        </div>
 
             {!shelfMode && liveLookEnabled && cameraReady && !cameraError && (
                 <LiveSessionReviewTray
@@ -1628,11 +1641,13 @@ const Scanner: React.FC<ScannerProps> = ({
                 />
             )}
 
+        </div>
+
             {liveFix && (
                 <LiveSpineFixSheet
                     track={liveFix.track}
                     previewUrl={liveFix.previewUrl}
-                    alreadyAdded={Boolean(liveFix.track.added || liveAdds.some((entry) => entry.trackId === liveFix.track.trackId))}
+                    alreadyAdded={Boolean(liveFix.track.added || liveAdds.some((entry) => entry.trackId === liveFix.track.trackId || (entry.recognitionKey && entry.recognitionKey === liveFix.track.recognitionKey)))}
                     onClose={() => setLiveFix(null)}
                     onConfirm={confirmLiveFix}
                 />

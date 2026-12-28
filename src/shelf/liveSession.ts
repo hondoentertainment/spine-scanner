@@ -13,6 +13,7 @@ export interface LiveSessionAdd {
   isbn: string;
   trackId: string;
   recognitionKey: string;
+  replacedBook?: import('../types.ts').BookEntry;
 }
 
 export interface LiveFixTarget {
@@ -54,7 +55,7 @@ export function liveSpineTapLabel(track: LiveSpineTrack, index: number): string 
 /** Outlined spines that Live Look did not convert with a confident auto-add. */
 export function needsLiveReview(track: LiveSpineTrack): boolean {
   if (track.misses > 0) return false;
-  if (track.added || track.skippedSession) return false;
+  if (track.added || track.skippedSession || track.skippedDuplicate) return false;
   if (track.hits < 2) return false;
   return !isReadyToAutoAdd(track);
 }
