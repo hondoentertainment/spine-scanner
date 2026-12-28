@@ -12,7 +12,7 @@ interface LiveSpineFixSheetProps {
   alreadyAdded: boolean;
   onClose: () => void;
   onConfirm: (hit: ShelfMetadataHit) => void | Promise<void>;
-  searchMatches?: (query: string) => Promise<ShelfMetadataHit[]>;
+  searchMatches?: (query: string, evidence?: { title: string; author: string }) => Promise<ShelfMetadataHit[]>;
 }
 
 const LiveSpineFixSheet: React.FC<LiveSpineFixSheetProps> = ({
@@ -21,7 +21,7 @@ const LiveSpineFixSheet: React.FC<LiveSpineFixSheetProps> = ({
   alreadyAdded,
   onClose,
   onConfirm,
-  searchMatches = searchShelfMatches,
+  searchMatches = (query, evidence) => searchShelfMatches(query, fetch, evidence),
 }) => {
   const titleId = useId();
   const searchId = useId();
@@ -48,7 +48,8 @@ const LiveSpineFixSheet: React.FC<LiveSpineFixSheetProps> = ({
     setSearching(true);
     setNote('');
     try {
-      const found = await searchMatches(clean);
+      const initial = liveMatchQuery(track);
+      const found = await searchMatches(clean, clean === initial ? { title: track.title, author: track.author } : undefined);
       if (seq !== searchSeq.current) return;
       setMatches(found.slice(0, 5));
       setSelectedKey(found[0] ? candidateKey(found[0]) : '');

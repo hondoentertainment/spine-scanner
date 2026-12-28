@@ -231,17 +231,18 @@ export function useScanCapture(online: boolean) {
     });
   }, [addBook, batchMode, lookupByIsbn, online, removeBook, takeLookupMiss, toast, track, user]);
 
-  const handleUndoLiveAdd = useCallback((bookId: string) => {
+  const handleUndoLiveAdd = useCallback((bookId: string, restore?: BookEntry) => {
     const book = useBookStore.getState().books.find((entry) => entry.id === bookId);
-    if (!book) return;
-    removeBook(bookId);
-    setRecentAdd((current) => (current?.isbn === book.isbn ? null : current));
-    toast(`Removed ${book.title}`, 'info');
+    if (book) removeBook(bookId);
+    if (restore) addBook(restore);
+    if (!book && !restore) return;
+    setRecentAdd((current) => (book && current?.isbn === book.isbn ? null : current));
+    toast(`Removed ${book?.title ?? restore?.title ?? 'book'}`, 'info');
     if (user && online) {
       const next = useBookStore.getState().books;
       void pushBooks(user.id, next).catch(() => toast('Cloud sync failed. Changes saved locally.', 'warning'));
     }
-  }, [online, removeBook, toast, user]);
+  }, [addBook, online, removeBook, toast, user]);
 
   useEffect(() => {
     if (!batchMode) batchBooksAddedRef.current = 0;

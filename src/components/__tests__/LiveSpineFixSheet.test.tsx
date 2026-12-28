@@ -57,7 +57,7 @@ describe('LiveSpineFixSheet', () => {
     fireEvent.click(screen.getByTestId('live-spine-fix-confirm'));
     await waitFor(() => expect(onConfirm).toHaveBeenCalledOnce());
     expect(onConfirm.mock.calls[0][0].title).toBe('Parable of the Sower');
-    expect(searchMatches).toHaveBeenCalledWith('Kindred Octavia Butler');
+    expect(searchMatches).toHaveBeenCalledWith('Kindred Octavia Butler', { title: 'Kindred', author: 'Octavia Butler' });
   });
 
   it('searches again when none of the first matches fit, and labels Replace for an added spine', async () => {

@@ -113,6 +113,7 @@ export function useLiveSpineLook({
   const guardRef = useRef(new LiveAddGuard());
   const skipRef = useRef(new LiveSessionSkip());
   const heldAddsRef = useRef(new Map<string, string>());
+  const heldTrackAddsRef = useRef(new Map<string, string>());
   const preserveTracksRef = useRef(preserveTracksOnPause);
   const preservedPauseRef = useRef(false);
   const onAutoAddRef = useRef(onAutoAdd);
@@ -127,7 +128,11 @@ export function useLiveSpineLook({
   const reportedUnreadableRef = useRef(new Set<string>());
   const publishTracks = useCallback((next: LiveSpineTrack[]) => {
     const flagged = skipRef.current.apply(next).map((track) => {
-      const held = track.recognitionKey ? heldAddsRef.current.get(track.recognitionKey) : undefined;
+      const byTrack = heldTrackAddsRef.current.get(track.trackId);
+      const sameKey = track.recognitionKey
+        ? next.filter((entry) => entry.recognitionKey === track.recognitionKey).length === 1
+        : false;
+      const held = byTrack ?? (sameKey && track.recognitionKey ? heldAddsRef.current.get(track.recognitionKey) : undefined);
       return held ? { ...track, added: true, addedBookId: held, skippedSession: false } : track;
     });
     tracksRef.current = flagged;
@@ -166,6 +171,7 @@ export function useLiveSpineLook({
     skipRef.current.skip(current ?? track);
     const key = (current ?? track).recognitionKey;
     if (key) heldAddsRef.current.delete(key);
+    heldTrackAddsRef.current.delete(track.trackId);
     publishTracks(tracksRef.current.map((entry) => (
       entry.trackId === track.trackId || skipRef.current.has(entry)
         ? { ...entry, added: false, skippedSession: true, addedBookId: '' }
@@ -177,10 +183,11 @@ export function useLiveSpineLook({
     const track = tracksRef.current.find((entry) => entry.trackId === trackId);
     if (track) {
       skipRef.current.release(track);
+      heldTrackAddsRef.current.set(trackId, bookId);
       if (track.recognitionKey) heldAddsRef.current.set(track.recognitionKey, bookId);
     }
     publishTracks(tracksRef.current.map((entry) => (
-      entry.trackId === trackId || (track?.recognitionKey && entry.recognitionKey === track.recognitionKey)
+      entry.trackId === trackId
         ? { ...entry, added: true, skippedSession: false, skippedDuplicate: false, addedBookId: bookId }
         : entry
     )));
@@ -224,6 +231,7 @@ export function useLiveSpineLook({
       guardRef.current.clear();
       skipRef.current.clear();
       heldAddsRef.current.clear();
+      heldTrackAddsRef.current.clear();
       reportedUnreadableRef.current.clear();
       invalidateCapture();
     };
@@ -388,6 +396,7 @@ export function useLiveSpineLook({
           onReviewRef.current?.({ ...read, rawText: ocr.text ?? '' });
         } else reportExhausted(ready.trackId, crop, ocr.text ?? '');
         if (!isReadyToAutoAdd(ready) || !sameRead || addBusy || pausedRef.current) return;
+        if (preserveTracksRef.current) return;
         if (skipRef.current.has(ready)) return;
         const key = recognitionKey(ready);
         if (!key || guardRef.current.has(key)) {

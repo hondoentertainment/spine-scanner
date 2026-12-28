@@ -100,7 +100,7 @@ interface ScannerProps {
     /** Accepted shelf-photo rows. Return false to keep the review list open. */
     onShelfImport?: (items: ShelfReviewItem[]) => boolean | void;
     onLiveAutoAdd?: (request: LiveAutoAddRequest) => Promise<LiveAutoAddResult>;
-    onUndoLiveAdd?: (bookId: string) => void;
+    onUndoLiveAdd?: (bookId: string, restore?: import('../types.ts').BookEntry) => void;
     /** Pause live barcode detection while the reader is typing an ISBN. */
     liveScanPaused?: boolean;
     /** Focus the always-visible ISBN field after a miss. */
@@ -489,12 +489,7 @@ const Scanner: React.FC<ScannerProps> = ({
 
     const undoLiveAdd = useCallback((entry: LiveSessionAdd) => {
         if (!liveAdds.some((item) => item.id === entry.id)) return;
-        if (entry.replacedBook) {
-            useBookStore.getState().removeBook(entry.id);
-            useBookStore.getState().addBook(entry.replacedBook);
-        } else {
-            onUndoLiveAdd?.(entry.id);
-        }
+        onUndoLiveAdd?.(entry.id, entry.replacedBook);
         const track = liveTracks.find((item) => item.trackId === entry.trackId || (entry.recognitionKey && item.recognitionKey === entry.recognitionKey));
         skipLiveTrack(track ?? {
             trackId: entry.trackId,
@@ -507,6 +502,8 @@ const Scanner: React.FC<ScannerProps> = ({
         setStatus(`Removed ${entry.title}. That spine will stay skipped for this session.`);
     }, [liveAdds, liveTracks, onUndoLiveAdd, skipLiveTrack]);
 
+    const liveAddsRef = useRef(liveAdds);
+    liveAddsRef.current = liveAdds;
     const toastedLiveAddIds = useRef(new Set<string>());
     useEffect(() => {
         const latest = liveAdds[0];
@@ -514,7 +511,10 @@ const Scanner: React.FC<ScannerProps> = ({
         toastedLiveAddIds.current.add(latest.id);
         toast(`Added ${latest.title}`, 'success', 8000, undefined, {
             label: 'Undo',
-            onClick: () => undoLiveAdd(latest),
+            onClick: () => {
+                const current = liveAddsRef.current.find((entry) => entry.id === latest.id);
+                if (current) undoLiveAdd(current);
+            },
         });
     }, [liveAdds, toast, undoLiveAdd]);
 
@@ -553,10 +553,15 @@ const Scanner: React.FC<ScannerProps> = ({
                 isbn: result.book.isbn,
                 trackId: track.trackId,
                 recognitionKey: track.recognitionKey || recognitionKey({ isbn: result.book.isbn, title: result.book.title, author: result.book.author }),
-                replacedBook: replacedBook && replacedBook.id !== result.book.id ? replacedBook : undefined,
+                replacedBook: replacedBook && replacedBook.id !== result.book.id
+                    ? replacedBook
+                    : existing?.replacedBook,
             }, ...prev.filter((entry) => entry.id !== result.book.id && entry.id !== previousId)]);
             setStatus(`Added ${result.book.title}. Undo if that was a mistake.`);
-            setLiveFix(null);
+            setLiveFix((current) => (current?.track.trackId === track.trackId ? null : current));
+        } else if (result.status === 'queued') {
+            markLiveTrackAdded(track.trackId, previousId || track.trackId);
+            setLiveFix((current) => (current?.track.trackId === track.trackId ? null : current));
         }
     }, [liveAdds, liveFix, markLiveTrackAdded, onLiveAutoAdd, toast]);
 
