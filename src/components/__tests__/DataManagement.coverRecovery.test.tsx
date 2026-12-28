@@ -1,6 +1,7 @@
 import React from 'react';
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { render, screen, fireEvent, waitFor } from '@testing-library/react';
+import { MemoryRouter } from 'react-router-dom';
 import DataManagement from '../DataManagement';
 import { exportToSpineScannerCSV } from '../../utils/spineLibraryCsv';
 import { ToastProvider } from '../Toast';
@@ -31,9 +32,11 @@ const makeBook = (overrides: Partial<BookEntry> = {}): BookEntry => ({
 
 const renderPanel = (tab?: 'Import' | 'Maintain') => {
   const view = render(
-    <ToastProvider>
-      <DataManagement />
-    </ToastProvider>,
+    <MemoryRouter>
+      <ToastProvider>
+        <DataManagement />
+      </ToastProvider>
+    </MemoryRouter>,
   );
   if (tab) fireEvent.click(screen.getByRole('tab', { name: tab }));
   return view;
@@ -53,8 +56,8 @@ describe('DataManagement — missing-cover recovery', () => {
     fireEvent.click(screen.getByRole('button', { name: 'HTML (Print-friendly)' }));
     expect(screen.getByText(/printable catalog/)).toBeInTheDocument();
     fireEvent.keyDown(screen.getByRole('tab', { name: 'Export' }), { key: 'ArrowLeft' });
-    expect(screen.getByRole('tab', { name: 'Maintain' })).toHaveFocus();
-    fireEvent.keyDown(screen.getByRole('tab', { name: 'Maintain' }), { key: 'ArrowRight' });
+    expect(screen.getByRole('tab', { name: 'Intelligence' })).toHaveFocus();
+    fireEvent.keyDown(screen.getByRole('tab', { name: 'Intelligence' }), { key: 'ArrowRight' });
     expect(screen.getByRole('tab', { name: 'Export' })).toHaveFocus();
     expect(screen.getByText(/printable catalog/)).toBeInTheDocument();
   });
@@ -457,9 +460,11 @@ describe('DataManagement — import, export, merge, and danger zone', () => {
     const onClose = vi.fn();
     useBookStore.setState({ books: [makeBook(), makeBook({ id: 'b2', isbn: '9780544003415' })] });
     render(
-      <ToastProvider>
-        <DataManagement onClose={onClose} />
-      </ToastProvider>,
+      <MemoryRouter>
+        <ToastProvider>
+          <DataManagement onClose={onClose} />
+        </ToastProvider>
+      </MemoryRouter>,
     );
     fireEvent.click(screen.getByRole('tab', { name: 'Maintain' }));
     fireEvent.click(screen.getByRole('button', { name: /Remove all books from library/ }));
@@ -479,9 +484,11 @@ describe('DataManagement — import, export, merge, and danger zone', () => {
   it('closes via the header button when onClose is provided', () => {
     const onClose = vi.fn();
     render(
-      <ToastProvider>
-        <DataManagement onClose={onClose} />
-      </ToastProvider>,
+      <MemoryRouter>
+        <ToastProvider>
+          <DataManagement onClose={onClose} />
+        </ToastProvider>
+      </MemoryRouter>,
     );
     fireEvent.click(screen.getByRole('button', { name: 'Close import and export' }));
     expect(onClose).toHaveBeenCalled();

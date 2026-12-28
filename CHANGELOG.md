@@ -2,6 +2,16 @@
 
 ## Unreleased
 
+- Hardened cloud sync after interrupted writes: preserve cloud-only books and unresolved conflict copies, isolate signed-in libraries, and keep edits made during a refresh. Scanner writes now target newly added copies; shelf-location reapply and alternate series-copy selection preserve existing context.
+- Signed-in deletions stay deleted after the next cloud sync, without letting a partial device snapshot erase unseen cloud books. Unresolved conflict copies are parked with the account, and a library saved before account parking stays on this device while signed out and is not adopted by the next sign-in.
+
+### Library intelligence pilot
+
+- **Map a physical shelf while scanning.** Set a room, bookcase and shelf across importable photo-review rows. Matching title/author with a different valid ISBN is advisory; the reader decides whether to keep that edition.
+- **Read within your time window.** Recommendations use the existing reading-pace estimate and a 3, 7, 14 or 30-day window. Loaned copies are not recommended.
+- **Safer cloud reconciliation.** An unavailable shelf pull or failed shelf push cannot report a successful merge.
+- **Intelligence tab.** Review collection quality, group current loans by borrower, confirm a return, record manually verified shelf-scan trials, and export JSON audit and aggregate Hondo reading snapshots. These are private on-device pilot features; no billing or background transfer is configured.
+
 ### AI Vision Shelf Assist
 
 - **Opt-in Vision Assist.** Scan has a Vision Assist toggle that stays off by default, so on-device scanning remains fast, private, and free. Turning it on explains that a captured shelf frame is sent to the server for AI reading.

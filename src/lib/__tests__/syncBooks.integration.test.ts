@@ -10,6 +10,7 @@ import type { BookEntry, Shelf } from '../../types';
 const cloud = vi.hoisted(() => {
   type CloudRow = Record<string, unknown> & { id: string; user_id: string };
   const tables: Record<string, CloudRow[]> = { books: [], shelves: [], profiles: [] };
+  let failShelfUpsert = false;
 
   function table(name: string): CloudRow[] {
     if (!tables[name]) tables[name] = [];
@@ -35,6 +36,10 @@ const cloud = vi.hoisted(() => {
         };
       },
       upsert(payload: CloudRow | CloudRow[]) {
+        if (name === 'shelves' && failShelfUpsert) {
+          failShelfUpsert = false;
+          return Promise.resolve({ error: { message: 'shelf write interrupted' } });
+        }
         const incoming = Array.isArray(payload) ? payload : [payload];
         const rows = table(name);
         for (const row of incoming) {
@@ -52,8 +57,25 @@ const cloud = vi.hoisted(() => {
             return Promise.resolve({ error: null });
           },
           eq(column: string, value: unknown) {
-            tables[name] = table(name).filter((row) => row[column] !== value);
-            return Promise.resolve({ error: null });
+            let narrowed = false;
+            const chain = {
+              in(inColumn: string, ids: unknown[]) {
+                narrowed = true;
+                const drop = new Set(ids);
+                tables[name] = table(name).filter((row) => !(row[column] === value && drop.has(row[inColumn])));
+                return Promise.resolve({ error: null });
+              },
+              then(
+                onFulfilled: (value: { error: null }) => unknown,
+                onRejected?: (reason: unknown) => unknown,
+              ) {
+                if (!narrowed) {
+                  tables[name] = table(name).filter((row) => row[column] !== value);
+                }
+                return Promise.resolve({ error: null }).then(onFulfilled, onRejected);
+              },
+            };
+            return chain;
           },
         };
       },
@@ -62,7 +84,9 @@ const cloud = vi.hoisted(() => {
 
   return {
     tables,
+    failNextShelfUpsert() { failShelfUpsert = true; },
     reset() {
+      failShelfUpsert = false;
       tables.books = [];
       tables.shelves = [];
       tables.profiles = [];
@@ -74,8 +98,10 @@ const cloud = vi.hoisted(() => {
 vi.mock('../supabase', () => ({
   supabase: cloud.client,
 }));
+// Inject an exhausted write failure without real retry backoff in the test.
+vi.mock('../syncRetry', () => ({ withRetry: (fn: () => Promise<unknown>) => fn() }));
 
-import { mergeSync, pullBooks } from '../syncBooks';
+import { mergeSync, pullBooks, pushBooks } from '../syncBooks';
 import { useSyncQueue } from '../../store/useSyncQueue';
 
 const book = (id: string, title: string, dateAdded: string): BookEntry => ({
@@ -118,6 +144,24 @@ describe('syncBooks across devices and accounts', () => {
     cloud.reset();
     localStorage.clear();
     useSyncQueue.getState().reset();
+  });
+
+  it('preserves unseen cloud books and the first remote conflict through a failed shelf write, scan and retry', async () => {
+    const date = '2026-01-01T00:00:00.000Z';
+    await mergeSync('account-a', [book('shared', 'Other device title', date), book('remote-only', 'Cloud copy', date)]);
+    const local = [book('shared', 'This device title', date)];
+    cloud.failNextShelfUpsert();
+    const interrupted = await mergeSync('account-a', local, [shelf('shelf-a', 'Study')]);
+    expect(interrupted?.incomplete).toBe(true);
+    expect(ids(interrupted?.books)).toEqual(['remote-only', 'shared']);
+    expect(useSyncQueue.getState().bookConflicts[0]?.remote.title).toBe('Other device title');
+    // A new scanner upload has no authority to delete other devices' books.
+    await pushBooks('account-a', [book('new-scan', 'New scan', date)]);
+    expect(ids(await pullBooks('account-a'))).toEqual(['new-scan', 'remote-only', 'shared']);
+    const retried = await mergeSync('account-a', interrupted!.books, interrupted!.shelves);
+    expect(retried?.incomplete).toBeUndefined();
+    expect(ids(retried?.books)).toEqual(['new-scan', 'remote-only', 'shared']);
+    expect(useSyncQueue.getState().bookConflicts[0]?.remote.title).toBe('Other device title');
   });
 
   it('merges two devices, keeps device books on refresh, and leaves a parked account alone', async () => {
@@ -204,5 +248,34 @@ describe('syncBooks across devices and accounts', () => {
     const restored = await mergeSync('account-a', phone.getState().books, phone.getState().shelves);
     expect(ids(restored!.books)).toEqual(ids(refreshed!.books));
     expect(ids(await pullBooks('account-b'))).toEqual(['b-book', 'scratch']);
+  });
+
+  it('keeps an explicit deletion deleted without dropping unseen cloud books', async () => {
+    const date = '2026-01-01T00:00:00.000Z';
+    await mergeSync('account-a', [
+      book('keep', 'Keep me', date),
+      book('remove-me', 'Delete me', date),
+      book('cloud-only', 'Only in the cloud', date),
+    ]);
+    useSyncQueue.getState().noteBookDeletes(['remove-me'], 'account-a');
+    const afterDelete = await mergeSync('account-a', [book('keep', 'Keep me', date)]);
+    expect(ids(afterDelete?.books)).toEqual(['cloud-only', 'keep']);
+    expect(ids(await pullBooks('account-a'))).toEqual(['cloud-only', 'keep']);
+    expect(useSyncQueue.getState().pendingBookDeletes).toEqual([]);
+
+    const retry = await mergeSync('account-a', afterDelete!.books);
+    expect(ids(retry?.books)).toEqual(['cloud-only', 'keep']);
+    expect(ids(await pullBooks('account-a'))).toEqual(['cloud-only', 'keep']);
+  });
+
+  it('does not resurrect a deleted book when a later scan uploads only the new copy', async () => {
+    const date = '2026-01-01T00:00:00.000Z';
+    await mergeSync('account-a', [book('keep', 'Keep me', date), book('remove-me', 'Delete me', date)]);
+    useSyncQueue.getState().noteBookDeletes(['remove-me'], 'account-a');
+    await pushBooks('account-a', [book('new-scan', 'New scan', date)]);
+    expect(ids(await pullBooks('account-a'))).toEqual(['keep', 'new-scan', 'remove-me']);
+    const merged = await mergeSync('account-a', [book('keep', 'Keep me', date), book('new-scan', 'New scan', date)]);
+    expect(ids(merged?.books)).toEqual(['keep', 'new-scan']);
+    expect(ids(await pullBooks('account-a'))).toEqual(['keep', 'new-scan']);
   });
 });

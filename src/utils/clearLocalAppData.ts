@@ -25,7 +25,7 @@ export const SPINE_LOCAL_STORAGE_KEYS = [
 export function clearLocalAppData(): void {
   invalidateOfflineScanQueue();
   clearRecommendationCache();
-  useBookStore.setState({ books: [], shelves: [] });
+  useBookStore.setState({ books: [], shelves: [], ownerId: null, ownerUnassigned: false, librariesByAccount: {} });
   useProfileStore.setState({ preferences: { ...DEFAULT_PREFERENCES } });
   useSyncQueue.getState().reset();
   useAnalyticsStore.getState().clearAll();
