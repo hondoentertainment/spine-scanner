@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { useToast } from '../components/Toast.tsx';
 import { getCloudLinkDecision, setCloudLinkDecision, shouldOfferLocalMerge } from '../lib/cloudLink.ts';
 import { addBreadcrumb, captureException } from '../lib/errorMonitoring.ts';
+import { runLibraryCloudOperation } from '../lib/libraryCloudOperations.ts';
 import { mergeSync, type LibraryMergeResult } from '../lib/syncBooks.ts';
 import { reconcileInFlightLibrary, type LibrarySnapshot } from '../lib/reconcileInFlightLibrary.ts';
 import { bindRestoredLibrary, LEGACY_UNOWNED_LIBRARY_ID } from '../../packages/shared/src/libraryAccount.ts';
@@ -127,16 +128,20 @@ export function useLibrarySync() {
     const doInitialSync = async () => {
       setFlushing(true);
       try {
-        const merged = await mergeSync(userId, localBooks, localShelves, current);
-        if (!current()) return;
-        const applied = merged ? applyResult({ books: localBooks, shelves: localShelves }, merged) : null;
-        if (merged && applied?.cloudComplete) {
-          if (!applied.changedDuringSync) markSynced();
-          setCloudLinkDecision(userId, 'merged');
-          useAuthStore.setState({ pendingCloudLink: false });
-        } else {
-          markSyncFailed();
-        }
+        await runLibraryCloudOperation(userId, async () => {
+          if (!current()) return;
+          const before = useBookStore.getState();
+          const merged = await mergeSync(userId, before.books, before.shelves, current);
+          if (!current()) return;
+          const applied = merged ? applyResult(before, merged) : null;
+          if (merged && applied?.cloudComplete) {
+            if (!applied.changedDuringSync) markSynced();
+            setCloudLinkDecision(userId, 'merged');
+            useAuthStore.setState({ pendingCloudLink: false });
+          } else {
+            markSyncFailed();
+          }
+        });
       } catch (err) {
         if (current()) {
           captureException(err, { area: 'initialLibrarySync' });
@@ -177,35 +182,38 @@ export function useLibrarySync() {
     const requestEpoch = epoch.current;
     const current = () => isActive(user.id, requestEpoch);
     if (!current()) return { ok: false, reason: 'signed-out' };
-    const before = useBookStore.getState();
     const toastOnFailure = options?.toastOnFailure !== false;
     setFlushing(true);
     try {
-      addBreadcrumb('sync', 'Attempting queue flush', {
-        pendingChanges,
-        hasUser: Boolean(user),
-      });
-      const merged = await mergeSync(user.id, before.books, before.shelves, current);
-      if (!current()) return { ok: false, reason: 'signed-out' };
-      const applied = merged ? applyResult(before, merged) : null;
-      if (merged && applied?.cloudComplete) {
-        if (!applied.changedDuringSync) markSynced();
-        if (user?.id) {
-          setCloudLinkDecision(user.id, 'merged');
-          useAuthStore.setState({ pendingCloudLink: false });
-          setMergeOffer(null);
-        }
-        addBreadcrumb('sync', 'Queue flush succeeded', {
-          books: merged.books.length,
-          shelves: merged.shelves.length,
+      return await runLibraryCloudOperation<CloudFlushResult>(user.id, async () => {
+        if (!current()) return { ok: false, reason: 'signed-out' };
+        const before = useBookStore.getState();
+        addBreadcrumb('sync', 'Attempting queue flush', {
+          pendingChanges,
+          hasUser: Boolean(user),
         });
-        return { ok: true };
-      }
-      if (current()) {
-        markSyncFailed();
-        if (toastOnFailure) toast('Sync incomplete. Your local changes are still saved.', 'error');
-      }
-      return { ok: false, reason: 'unreachable' };
+        const merged = await mergeSync(user.id, before.books, before.shelves, current);
+        if (!current()) return { ok: false, reason: 'signed-out' };
+        const applied = merged ? applyResult(before, merged) : null;
+        if (merged && applied?.cloudComplete) {
+          if (!applied.changedDuringSync) markSynced();
+          if (user?.id) {
+            setCloudLinkDecision(user.id, 'merged');
+            useAuthStore.setState({ pendingCloudLink: false });
+            setMergeOffer(null);
+          }
+          addBreadcrumb('sync', applied.changedDuringSync ? 'Queue flush left changes pending' : 'Queue flush succeeded', {
+            books: merged.books.length,
+            shelves: merged.shelves.length,
+          });
+          return applied.changedDuringSync ? { ok: false, reason: 'pending' } : { ok: true };
+        }
+        if (current()) {
+          markSyncFailed();
+          if (toastOnFailure) toast('Sync incomplete. Your local changes are still saved.', 'error');
+        }
+        return { ok: false, reason: 'unreachable' };
+      });
     } catch (err) {
       console.error('[sync] Flush failed:', err);
       captureException(err, {
@@ -231,12 +239,13 @@ export function useLibrarySync() {
 
   useEffect(() => {
     if (!justReconnected || useSyncQueue.getState().flushing) return;
-    const wasReconnect = true;
     clearReconnected();
     const linkDecision = user?.id ? getCloudLinkDecision(user.id) : null;
     if (user && pendingChanges > 0 && !flushing && linkDecision !== 'later' && linkDecision !== 'offer') {
       void flushQueue().then((result) => {
-        if (result.ok && wasReconnect) toast('Back online – changes synced', 'success');
+        if (result.ok && useAuthStore.getState().user?.id === user.id && useSyncQueue.getState().pendingChanges === 0) {
+          toast('Back online – changes synced', 'success');
+        }
       });
     }
   }, [justReconnected, user, pendingChanges, flushing, clearReconnected, flushQueue, toast]);
@@ -248,31 +257,34 @@ export function useLibrarySync() {
     setMergeError(null);
     setFlushing(true);
     try {
-      const legacy = useBookStore.getState().librariesByAccount[LEGACY_UNOWNED_LIBRARY_ID];
-      if (legacy && (legacy.books.length > 0 || legacy.shelves.length > 0)) {
-        const currentLibrary = useBookStore.getState();
-        setBooks([...legacy.books, ...currentLibrary.books]);
-        setShelves([...legacy.shelves, ...currentLibrary.shelves]);
-        const librariesByAccount = { ...currentLibrary.librariesByAccount };
-        delete librariesByAccount[LEGACY_UNOWNED_LIBRARY_ID];
-        useBookStore.setState({ librariesByAccount, ownerId: user.id, ownerUnassigned: false });
-      }
-      const mergeBefore = useBookStore.getState();
-      const merged = await mergeSync(user.id, mergeBefore.books, mergeBefore.shelves, current);
-      if (!current()) return;
-      const applied = merged ? applyResult(mergeBefore, merged) : null;
-      if (!merged || !applied?.cloudComplete) {
-        markSyncFailed();
-        setMergeError(merged
-          ? 'Sync is incomplete. Your combined library is saved on this device; some account updates may have succeeded. Retry to finish.'
-          : 'Could not reach your account. Your local books are safe; account updates could not be confirmed.');
-        return;
-      }
-      if (!applied.changedDuringSync) markSynced();
-      setCloudLinkDecision(user.id, 'merged');
-      useAuthStore.setState({ pendingCloudLink: false });
-      setMergeOffer(null);
-      toast('Merged this device into your account. Nothing was deleted.', 'success');
+      await runLibraryCloudOperation(user.id, async () => {
+        if (!current()) return;
+        const legacy = useBookStore.getState().librariesByAccount[LEGACY_UNOWNED_LIBRARY_ID];
+        if (legacy && (legacy.books.length > 0 || legacy.shelves.length > 0)) {
+          const currentLibrary = useBookStore.getState();
+          setBooks([...legacy.books, ...currentLibrary.books]);
+          setShelves([...legacy.shelves, ...currentLibrary.shelves]);
+          const librariesByAccount = { ...currentLibrary.librariesByAccount };
+          delete librariesByAccount[LEGACY_UNOWNED_LIBRARY_ID];
+          useBookStore.setState({ librariesByAccount, ownerId: user.id, ownerUnassigned: false });
+        }
+        const mergeBefore = useBookStore.getState();
+        const merged = await mergeSync(user.id, mergeBefore.books, mergeBefore.shelves, current);
+        if (!current()) return;
+        const applied = merged ? applyResult(mergeBefore, merged) : null;
+        if (!merged || !applied?.cloudComplete) {
+          markSyncFailed();
+          setMergeError(merged
+            ? 'Sync is incomplete. Your combined library is saved on this device; some account updates may have succeeded. Retry to finish.'
+            : 'Could not reach your account. Your local books are safe; account updates could not be confirmed.');
+          return;
+        }
+        if (!applied.changedDuringSync) markSynced();
+        setCloudLinkDecision(user.id, 'merged');
+        useAuthStore.setState({ pendingCloudLink: false });
+        setMergeOffer(null);
+        toast('Merged this device into your account. Nothing was deleted.', 'success');
+      });
     } catch (err) {
       if (current()) {
         captureException(err, { area: 'acceptCloudMerge' });

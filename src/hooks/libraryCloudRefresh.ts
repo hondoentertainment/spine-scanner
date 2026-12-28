@@ -1,7 +1,7 @@
 /** Outcome of the existing library cloud flush (`mergeSync` via `useLibrarySync`). */
 export type CloudFlushResult =
   | { ok: true }
-  | { ok: false; reason: 'busy' | 'signed-out' | 'unreachable' | 'failed' };
+  | { ok: false; reason: 'busy' | 'signed-out' | 'unreachable' | 'failed' | 'pending' };
 
 type CloudRefresh = () => Promise<CloudFlushResult>;
 
