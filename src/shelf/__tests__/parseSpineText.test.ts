@@ -58,6 +58,21 @@ describe('parseSpineText', () => {
     });
   });
 
+  it('keeps an author whose OCR read replaced an interior letter with a digit', () => {
+    expect(parseSpineText('Ursula K. Le Gu1n\nThe Left Hand of Darkness')).toMatchObject({
+      title: 'The Left Hand of Darkness',
+      author: 'Ursula K. Le Gu1n',
+    });
+    expect(parseSpineText('John Sm1th\nMary Jane Watson')).toMatchObject({
+      title: 'Mary Jane Watson',
+      author: 'John Sm1th',
+    });
+    expect(parseSpineText('Mary Jane Watson\nSimone de Beauvoir 1')).toMatchObject({
+      title: 'Mary Jane Watson',
+      author: 'Simone de Beauvoir',
+    });
+  });
+
   it('keeps a longer author beside a numeric or digit-suffixed title', () => {
     expect(parseSpineText('Gabriel Garcia Marquez\nLove in the Time 1')).toMatchObject({
       title: 'Love in the Time 1',

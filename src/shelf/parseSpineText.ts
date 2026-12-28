@@ -19,7 +19,7 @@ const looksLikeAuthor = (line: string): boolean => {
   const digitWords = words.filter((word) => /\d/.test(word));
   // A single interior OCR digit can stand in for a letter. A trailing digit is title noise.
   if (digitWords.length > 1 || digitWords.some((word) => (
-    (word.match(/\d/g) ?? []).length > 1 || /\d$/.test(word) || (word.match(/\p{L}/gu) ?? []).length < 4
+    (word.match(/\d/g) ?? []).length > 1 || /\d$/.test(word) || (word.match(/\p{L}/gu) ?? []).length < 2
   ))) return false;
   return words.every((word) => /^[A-Z][a-zA-Z0-9.'’-]*$/.test(word) || /^[A-Z]\.$/.test(word) || /^[A-Z]\.[A-Z]\.?$/.test(word));
 };
@@ -124,17 +124,19 @@ export function parseSpineText(raw: string): ParsedSpineText {
       ));
       const numericTitle = /^\d{1,8}$/.test(titleWords) || alphanumericTitle;
       const strayDigitOnly = /\d/.test(other) && !/\d/.test(titleWords);
-      if ((numericTitle || strayDigitOnly || !/\d/.test(other))
+      const strippedOther = other.replace(/\s+\d$/, '').trim();
+      const otherLooksLikeName = looksLikeAuthor(strippedOther)
+        || /(?:^|\s)(?:de|da|van|von|del)\s+\p{Lu}/u.test(strippedOther);
+      if (otherLooksLikeName && strippedOther.split(/\s+/).length >= nameWords.length) {
+        author = strippedOther;
+      } else if ((numericTitle || strayDigitOnly || !/\d/.test(other))
         && (shortTitle || otherLooksLikeTitle || nameLines[0].length <= other.length)) {
         author = nameLines[0];
       }
     } else if (nameLines.length > 1) {
       const possessive = nameLines.filter((line) => /['’]s\b/i.test(line));
       const initialed = nameLines.filter((line) => line.split(/\s+/).some((word) => /^[A-Z]\.$/.test(word) || /^[A-Z]\.[A-Z]\.?$/.test(word)));
-      const digitLine = nameLines.filter((line) => /\d/.test(line));
-      if (digitLine.length === 1 && nameLines.length === 2) {
-        author = nameLines.find((line) => line !== digitLine[0]) ?? '';
-      } else if (possessive.length === 1 && nameLines.length === 2) {
+      if (possessive.length === 1 && nameLines.length === 2) {
         author = nameLines.find((line) => line !== possessive[0]) ?? '';
       } else if (initialed.length === 1) {
         author = initialed[0];
@@ -146,7 +148,7 @@ export function parseSpineText(raw: string): ParsedSpineText {
   }
 
   const titlePool = lines
-    .filter((line) => line !== byLine && line !== author)
+    .filter((line) => line !== byLine && line !== author && line.replace(/\s+\d$/, '').trim() !== author)
     .map((line) => line.replace(/^by\s+/i, '').trim())
     .filter(Boolean);
   const title = titlePool.slice().sort((a, b) => b.length - a.length)[0] ?? '';
