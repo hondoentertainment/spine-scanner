@@ -5,10 +5,13 @@
   display: flex;
   flex-direction: column;
   gap: 0.45rem;
+  min-width: 0;
+  max-width: 100%;
   margin-bottom: 0.45rem;
   padding: 0.15rem 0;
   background: color-mix(in srgb, var(--surface-solid, #0f172a) 88%, transparent);
   backdrop-filter: blur(10px);
+  container-type: inline-size;
 }
 
 .row {
@@ -16,6 +19,8 @@
   flex-wrap: wrap;
   align-items: center;
   gap: 0.45rem;
+  min-width: 0;
+  max-width: 100%;
 }
 
 .pill,
@@ -35,11 +40,16 @@
   display: inline-flex;
   align-items: center;
   gap: 0.4rem;
+  max-width: 100%;
+  min-width: 0;
   padding: 0.55rem 0.9rem;
   border-radius: 9999px;
   font-size: 0.88rem;
   font-weight: 700;
   color: var(--text-main);
+  text-align: left;
+  white-space: normal;
+  overflow-wrap: anywhere;
 }
 
 .pillActive {
@@ -62,6 +72,8 @@
   display: flex;
   flex-direction: column;
   gap: 0.75rem;
+  min-width: 0;
+  max-width: 100%;
   padding: 0.85rem;
   border-radius: 1rem;
 }
@@ -73,6 +85,7 @@
 }
 
 .quickPick {
+  max-width: 100%;
   padding: 0.4rem 0.7rem;
   border-radius: 9999px;
   border: 1px solid var(--glass-border);
@@ -80,6 +93,9 @@
   color: var(--text-main);
   font-size: 0.8rem;
   font-weight: 700;
+  text-align: left;
+  white-space: normal;
+  overflow-wrap: anywhere;
 }
 
 .fields {
@@ -92,12 +108,15 @@
   display: flex;
   flex-direction: column;
   gap: 0.25rem;
+  min-width: 0;
   font-size: 0.75rem;
   font-weight: 700;
   color: var(--text-muted);
 }
 
 .fields input {
+  width: 100%;
+  min-width: 0;
   min-height: 44px;
   padding: 0.45rem 0.6rem;
   border-radius: 0.65rem;
@@ -136,6 +155,13 @@
   margin: 0;
   font-size: 0.8rem;
   color: var(--text-muted);
+  overflow-wrap: anywhere;
+}
+
+@container (max-width: 26rem) {
+  .fields {
+    grid-template-columns: 1fr;
+  }
 }
 
 @media (max-width: 640px) {
