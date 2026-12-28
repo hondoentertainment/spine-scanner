@@ -163,6 +163,19 @@ describe('pullShelves', () => {
 });
 
 describe('pushBooks', () => {
+  it('preserves unseen remote books when a scan is added or a cloud merge runs', async () => {
+    tables.books.select.mockResolvedValue({data:[{id:'chatgpt-import'}],error:null});
+    expect(await pushBooks('user-1',[makeBook()],{preserveRemote:true})).toBe(true);
+    expect(tables.books.select).not.toHaveBeenCalled();
+    expect(tables.books.deleteIn).not.toHaveBeenCalled();
+  });
+
+  it('deletes only explicitly removed rows during an additive scan update', async () => {
+    expect(await pushBooks('user-1',[makeBook()],{preserveRemote:true,deleteIds:['removed','b1','removed']})).toBe(true);
+    expect(tables.books.deleteIn).toHaveBeenCalledWith('id',['removed']);
+    expect(tables.books.select).not.toHaveBeenCalled();
+  });
+
   it('upserts local books and deletes stale remote rows', async () => {
     tables.books.select.mockResolvedValueOnce({
       data: [{ id: 'b1' }, { id: 'stale' }],

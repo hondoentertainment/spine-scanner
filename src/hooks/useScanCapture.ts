@@ -82,7 +82,7 @@ export function useScanCapture(online: boolean) {
       onClick: () => navigate(`/library?isbn=${encodeURIComponent(newBook.isbn)}`),
     });
     if (user && online) {
-      void pushBooks(user.id, [...books, newBook]).catch(() => toast('Cloud sync failed. Changes saved locally.', 'warning'));
+      void pushBooks(user.id, [...books, newBook], { preserveRemote: true }).catch(() => toast('Cloud sync failed. Changes saved locally.', 'warning'));
     }
   }, [addBook, books, user, online, toast, track, navigate]);
 
@@ -113,7 +113,7 @@ export function useScanCapture(online: boolean) {
     });
     if (user && online) {
       const next = useBookStore.getState().books;
-      void pushBooks(user.id, next).catch(() => toast('Cloud sync failed. Changes saved locally.', 'warning'));
+      void pushBooks(user.id, next, { preserveRemote: true }).catch(() => toast('Cloud sync failed. Changes saved locally.', 'warning'));
     }
     return true;
   }, [addBook, navigate, online, toast, track, user]);
@@ -154,7 +154,7 @@ export function useScanCapture(online: boolean) {
       setRecentAdd({ title: placed.title, isbn: placed.isbn });
       if (user && online) {
         const next = useBookStore.getState().books;
-        void pushBooks(user.id, next).catch(() => toast('Cloud sync failed. Changes saved locally.', 'warning'));
+        void pushBooks(user.id, next, { preserveRemote: true, deleteIds: request.replaceBookId ? [request.replaceBookId] : [] }).catch(() => toast('Cloud sync failed. Changes saved locally.', 'warning'));
       }
       return { status: 'added', book: placed };
     };
@@ -261,7 +261,7 @@ export function useScanCapture(online: boolean) {
     toast(`Removed ${book.title}`, 'info');
     if (user && online) {
       const next = useBookStore.getState().books;
-      void pushBooks(user.id, next).catch(() => toast('Cloud sync failed. Changes saved locally.', 'warning'));
+      void pushBooks(user.id, next, { preserveRemote: true, deleteIds: [bookId] }).catch(() => toast('Cloud sync failed. Changes saved locally.', 'warning'));
     }
   }, [online, removeBook, toast, user]);
 
@@ -298,7 +298,7 @@ export function useScanCapture(online: boolean) {
     });
 
     if (user && online) {
-      void pushBooks(user.id, [...books, placed]).catch(() => toast('Cloud sync failed. Changes saved locally.', 'warning'));
+      void pushBooks(user.id, [...books, placed], { preserveRemote: true }).catch(() => toast('Cloud sync failed. Changes saved locally.', 'warning'));
     }
   }, [addBook, batchMode, books, navigate, online, toast, track, user]);
 

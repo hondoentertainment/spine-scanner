@@ -1,4 +1,4 @@
-import { Suspense } from 'react';
+import { Suspense, lazy } from 'react';
 import type { RefObject } from 'react';
 import { Navigate, Route, Routes } from 'react-router-dom';
 import { ErrorBoundary } from '../components/ErrorBoundary.tsx';
@@ -13,6 +13,8 @@ import RouteFallback from './RouteFallback.tsx';
 import { DataManagement, FriendsShelvesPage, HomeFeed, ProfileSettings, PublicSharePage, ReadingStatsPage, RecommendationsView, ScanView, SeriesShelfPage, WantToReadPage } from './lazyViews.ts';
 import { SUPPORT_EMAIL, type MainPath } from './publicPages.ts';
 import { ReadingCalendarPage } from './lazyViews.ts';
+
+const ChatGptConsent = lazy(() => import('../views/ChatGptConsent.tsx'));
 
 type AppRoutesProps = {
   diagnostics: SupportDiagnosticsSnapshot;
@@ -81,6 +83,7 @@ export default function AppRoutes({
     <Routes>
       <Route path="/" element={capture} />
       <Route path="/scan" element={capture} />
+      <Route path="/oauth/spine-chatgpt" element={<Suspense fallback={<RouteFallback />}><ChatGptConsent /></Suspense>} />
       <Route
         path="/about"
         element={(

@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { useToast } from '../components/Toast.tsx';
 import { getCloudLinkDecision, setCloudLinkDecision, shouldOfferLocalMerge } from '../lib/cloudLink.ts';
 import { addBreadcrumb, captureException } from '../lib/errorMonitoring.ts';
-import { mergeSync } from '../lib/syncBooks.ts';
+import { mergeSync, pullBooks } from '../lib/syncBooks.ts';
 import { useAuthStore } from '../store/useAuthStore.ts';
 import { useBookStore } from '../store/useBookStore.ts';
 import { useSyncQueue } from '../store/useSyncQueue.ts';
@@ -189,6 +189,41 @@ export function useLibrarySync() {
     setMergeError(null);
     toast('Your books stay on this device. Use Sync when you want them in your account.', 'info');
   }, [user, toast]);
+
+  // Pull new connector imports on foreground/periodic refresh without overwriting
+  // local edits or pushing a stale snapshot. Only previously cloud-linked users.
+  useEffect(() => {
+    const userId = user?.id;
+    if (!userId || !online) return;
+    let cancelled = false;
+    let running = false;
+    const refreshImports = async () => {
+      if (cancelled || running || document.visibilityState === 'hidden'
+        || !initialSyncDone.current || getCloudLinkDecision(userId) !== 'merged'
+        || useSyncQueue.getState().flushing || useAuthStore.getState().user?.id !== userId) return;
+      running = true;
+      try {
+        const remote = await pullBooks(userId);
+        if (cancelled || !remote || useAuthStore.getState().user?.id !== userId
+          || useSyncQueue.getState().flushing) return;
+        const local = useBookStore.getState().books;
+        const ids = new Set(local.map(book => book.id));
+        const added = remote.filter(book => book.id.startsWith('chatgpt-') && !ids.has(book.id));
+        if (!added.length) return;
+        const next = [...added, ...local];
+        prevBooksRef.current = next;
+        setBooks(next);
+        // The store can normalize the array; track its actual reference.
+        prevBooksRef.current = useBookStore.getState().books;
+      } catch { /* Keep local library usable while offline. */ }
+      finally { running = false; }
+    };
+    const onVisible = () => { void refreshImports(); };
+    window.addEventListener('focus', onVisible);
+    document.addEventListener('visibilitychange', onVisible);
+    const timer = window.setInterval(onVisible, 60_000);
+    return () => { cancelled = true;window.removeEventListener('focus',onVisible);document.removeEventListener('visibilitychange',onVisible);window.clearInterval(timer); };
+  }, [user?.id,online,setBooks]);
 
   const handleSyncNow = useCallback(async () => {
     if (!user) return;

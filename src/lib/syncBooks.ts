@@ -57,7 +57,7 @@ export async function pullShelves(userId: string): Promise<Shelf[] | null> {
  * Push the full local library to Supabase (upsert strategy).
  * This overwrites the remote library with whatever is local — simple & conflict-free.
  */
-export async function pushBooks(userId: string, books: BookEntry[]): Promise<boolean> {
+export async function pushBooks(userId: string, books: BookEntry[], options: { preserveRemote?: boolean; deleteIds?: string[] } = {}): Promise<boolean> {
   if (!supabase) return false;
   addBreadcrumb('sync', 'Pushing books', { books: books.length });
 
@@ -84,7 +84,25 @@ export async function pushBooks(userId: string, books: BookEntry[]): Promise<boo
     }
   }
 
-  // Delete remote books that are no longer in local library
+  // A scan/merge is additive. A remote client may have inserted a book between
+  // the pull and this push, so only explicitly removed IDs can be deleted.
+  if (options.preserveRemote) {
+    const localIds = new Set(books.map(book => book.id));
+    const deleted = [...new Set(options.deleteIds ?? [])].filter(id => !localIds.has(id));
+    if (!deleted.length) return true;
+    try {
+      await withRetry(async () => {
+        const { error } = await supabase!.from('books').delete().in('id', deleted);
+        if (error) throw error;
+      });
+      return true;
+    } catch (err) {
+      captureException(err, { area: 'pushBooks.deleteExplicit', userId, staleCount: deleted.length });
+      return false;
+    }
+  }
+
+  // Legacy full-replacement callers only: delete remote books absent from local library.
   const localIds = books.map((b) => b.id);
 
   const { data: remoteBooks, error: fetchError } = await supabase
@@ -298,7 +316,7 @@ export async function mergeSync(
   // Save snapshot of local books before pushing
   useSyncQueue.getState().saveSnapshot(localBooks);
 
-  const pushOk = await pushBooks(userId, mergedBooks);
+  const pushOk = await pushBooks(userId, mergedBooks, { preserveRemote: true });
   if (!pushOk) return null;
 
   await pushShelves(userId, mergedShelves);
