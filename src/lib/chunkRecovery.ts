@@ -4,7 +4,7 @@ const RELOAD_KEY = 'spine-scanner-chunk-reload-v2';
 
 /** Browser-specific wording for failed lazy JS/CSS imports after a deployment. */
 export function isChunkLoadError(error: Error): boolean {
-  return /Failed to fetch dynamically imported module|Loading (?:CSS )?chunk|Importing a module script failed|error loading dynamically imported module|not a valid JavaScript MIME type for module script|expected a JavaScript(?:-or-Wasm)? module script.*MIME type/i.test(error.message);
+  return /Failed to fetch dynamically imported module|Loading (?:CSS )?chunk|Unable to preload CSS for|Importing a module script failed|error loading dynamically imported module|not a valid JavaScript MIME type for module script|expected a JavaScript(?:-or-Wasm)? module script.*MIME type/i.test(error.message);
 }
 
 type ReloadContext = {

@@ -9,6 +9,7 @@ describe('failed lazy asset recovery', () => {
     'Failed to fetch dynamically imported module: /assets/WantToReadPage-old.js',
     'Loading chunk 42 failed',
     'Loading CSS chunk 42 failed',
+    'Unable to preload CSS for /assets/WantToReadPage-old.css',
     'Expected a JavaScript-or-Wasm module script but the server responded with a MIME type of "text/html".',
   ])('recognizes %s', (message) => {
     expect(isChunkLoadError(new Error(message))).toBe(true);
