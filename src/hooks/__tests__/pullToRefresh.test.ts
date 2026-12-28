@@ -46,6 +46,16 @@ describe('library pull refresh trigger', () => {
     expect(syncCloud).not.toHaveBeenCalled();
   });
 
+  it('reports pending changes as information rather than success or failure', async () => {
+    const syncCloud = vi.fn(async () => ({ ok: false as const, reason: 'pending' as const }));
+    const reloadLocal = vi.fn(async () => undefined);
+    await expect(runLibraryPullRefresh({ signedIn: true, syncCloud, reloadLocal })).resolves.toEqual({
+      tone: 'info',
+      message: 'Library refreshed. New changes are still pending.',
+    });
+    expect(reloadLocal).not.toHaveBeenCalled();
+  });
+
   it('reports an error when the cloud cannot be reached', async () => {
     const syncCloud = vi.fn(async () => ({ ok: false as const, reason: 'unreachable' as const }));
     const reloadLocal = vi.fn(async () => undefined);
