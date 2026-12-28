@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+### Batch shelf tagging and shelf locator
+
+- **Tag a shelf while scanning.** Scan has a sticky Tag shelf control for room, bookcase, and shelf. Existing locations from the library appear as quick-picks, and a new place can be typed in. Live look adds and a shelf-photo review batch pick up that tag automatically. After a batch lands, one tap applies or changes the tag on every just-scanned book.
+- **Locate on shelf.** Library search results and book details show Locate on shelf for a placed copy. It opens the visual bookshelf and physical shelf map, filters to that room, bookcase, and shelf, and briefly highlights the book's spine.
+
 ### Friends' shared shelves
 
 - **Follow a public share link.** On `/s/:slug`, Follow shelf saves a friend's public list on this device, with a name you choose. Friends, also reached from Reading, Library, and Profile, lists those shelves. Refresh pulls the latest public share payload, so books hidden from sharing stay off the cached list.

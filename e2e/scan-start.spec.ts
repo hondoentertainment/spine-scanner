@@ -43,6 +43,70 @@ test('first visit offers every method without opening a camera or forcing a tour
   expect(await page.evaluate(() => document.documentElement.dataset.cameraRequested)).toBeUndefined();
 });
 
+test('a long shelf tag stays inside the scan column', async ({ page }) => {
+  const longRoom = 'UpstairsGuestBedroomAnnexWithoutSpacesXXXXXXXX';
+  await page.addInitScript((room) => {
+    localStorage.setItem(
+      'spine-scanner-preferences',
+      JSON.stringify({ state: { preferences: { onboardingCompleted: true } }, version: 0 }),
+    );
+    localStorage.setItem(
+      'spine-scanner-storage',
+      JSON.stringify({
+        state: {
+          books: [{
+            id: 'long-loc',
+            isbn: '9780141036144',
+            title: 'Dune',
+            author: 'Herbert',
+            pageCount: 400,
+            amazonLink: '',
+            coverImg: '',
+            status: 'to-read',
+            notes: '',
+            dateAdded: '2026-01-01T00:00:00.000Z',
+            shelfIds: [],
+            locationRoom: room,
+            locationCase: 'WalnutFloorToCeilingBookcaseWithoutSpacesYYYY',
+            locationShelf: 'ThirdFromTheTopWithoutSpacesZZZZ',
+          }],
+          shelves: [],
+        },
+        version: 0,
+      }),
+    );
+  }, longRoom);
+  await page.goto('./');
+  const main = page.getByRole('main');
+  await expect(main.getByRole('heading', { name: 'Scan books' })).toBeVisible();
+
+  const column = main.getByRole('region', { name: 'More ways to add books' });
+  const openTag = async () => {
+    const tagged = main.getByRole('button', { name: new RegExp(longRoom) });
+    if (await tagged.count()) await tagged.click();
+    else await main.getByRole('button', { name: 'Tag shelf' }).click();
+  };
+
+  for (const [width, height] of [[800, 900], [1280, 800], [375, 667]]) {
+    await page.setViewportSize({ width, height });
+    await openTag();
+    const panel = page.getByRole('group', { name: 'Shelf tag' });
+    await expect(panel).toBeVisible();
+    const overflow = await page.evaluate(() => document.documentElement.scrollWidth - innerWidth);
+    expect(overflow).toBeLessThanOrEqual(1);
+    const columnBox = await column.boundingBox();
+    const panelBox = await panel.boundingBox();
+    expect(panelBox!.x + panelBox!.width).toBeLessThanOrEqual(columnBox!.x + columnBox!.width + 1);
+    const room = panel.getByRole('combobox', { name: 'Room' });
+    const roomBox = await room.boundingBox();
+    expect(roomBox!.width).toBeGreaterThan(140);
+    await panel.getByRole('button', { name: new RegExp(longRoom) }).click();
+    const pill = main.getByRole('button', { name: new RegExp(longRoom) });
+    const pillBox = await pill.boundingBox();
+    expect(pillBox!.x + pillBox!.width).toBeLessThanOrEqual(columnBox!.x + columnBox!.width + 1);
+  }
+});
+
 async function installCamera(page: Page) {
   await page.setViewportSize({ width: 375, height: 667 });
   await page.addInitScript(() => {

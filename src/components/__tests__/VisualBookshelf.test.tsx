@@ -129,6 +129,21 @@ describe('VisualBookshelf', () => {
     expect(screen.getByText('Row 2 of 2')).toBeInTheDocument();
   });
 
+  it('highlights and marks the located spine', () => {
+    render(
+      <VisualBookshelf
+        books={[makeBook({ id: 'study', title: 'Dune', author: 'Frank Herbert', locationRoom: 'Study', locationShelf: '2' })]}
+        shelves={shelves}
+        highlightBookId="study"
+        forceGroupBy="location"
+        onActivateBookId={() => undefined}
+      />,
+    );
+    const spine = document.querySelector('[data-book-id="study"]');
+    expect(spine).toHaveAttribute('data-highlighted', 'true');
+    expect(spine).toHaveAttribute('aria-current', 'true');
+  });
+
   it('lets a keyboard user focus a spine', () => {
     render(
       <VisualBookshelf

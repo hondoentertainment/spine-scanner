@@ -37,11 +37,61 @@ function incoming(id: string, isbn = '9780141036144', photo?: Blob) {
 }
 
 describe('scan queue logic', () => {
+  it('keeps a shelf tag on a queued scan and stamps it onto the added book', () => {
+    const planned = planEnqueue([], {
+      id: 'scan-loc',
+      isbn: '9780141036144',
+      source: 'scan',
+      locationRoom: 'Study',
+      locationCase: 'Oak',
+      locationShelf: '2',
+    }, 10);
+    expect(planned.result.status).toBe('queued');
+    const item = planned.items[0];
+    expect(item).toMatchObject({
+      locationRoom: 'Study',
+      locationCase: 'Oak',
+      locationShelf: '2',
+    });
+    expect(bookFromQueuedLookup(item, {
+      title: '1984',
+      authors: ['George Orwell'],
+      pageCount: 328,
+      thumbnail: '',
+      isbn: '9780141036144',
+      source: 'google_books',
+    }, 'book-1', 20)).toMatchObject({
+      locationRoom: 'Study',
+      locationCase: 'Oak',
+      locationShelf: '2',
+    });
+  });
+
   it('backs off and then stops lengthening the wait', () => {
     expect(retryDelayMs(1)).toBe(2_000);
     expect(retryDelayMs(2)).toBe(4_000);
     expect(retryDelayMs(3)).toBe(8_000);
     expect(retryDelayMs(20)).toBe(SCAN_QUEUE_LIMITS.maxDelayMs);
+  });
+
+  it('updates a duplicate queued scan with the later shelf tag', () => {
+    const first = planEnqueue([], incoming('a'), 10);
+    const second = planEnqueue(first.items, {
+      id: 'b',
+      isbn: '9780141036144',
+      source: 'scan',
+      locationRoom: 'Hall',
+      locationCase: 'Pine',
+      locationShelf: '1',
+    }, 20);
+    expect(second.result.status).toBe('duplicate');
+    expect(second.items).toHaveLength(1);
+    expect(second.items[0]).toMatchObject({
+      id: 'a',
+      locationRoom: 'Hall',
+      locationCase: 'Pine',
+      locationShelf: '1',
+    });
   });
 
   it('stores one row per ISBN and keeps a later photo', () => {
