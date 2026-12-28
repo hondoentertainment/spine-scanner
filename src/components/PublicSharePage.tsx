@@ -18,6 +18,7 @@ import {
   FollowShareError,
   followShareLink,
   isBookInCommon,
+  findFollowedShelf,
   isFollowingShare,
   unfollowShareLink,
 } from '../sharing/followedShelves.ts';
@@ -30,6 +31,14 @@ type SaveState = 'idle' | 'saved' | 'owned';
 
 function bookKey(book: { title: string; author: string }): string {
   return `${book.title.trim().toLowerCase()}|${book.author.trim().toLowerCase()}`;
+}
+
+function readFollowedLabel(slug: string): string {
+  return findFollowedShelf(slug)?.label ?? '';
+}
+
+function shareBookKey(book: { title: string; author: string; isbn?: string; coverImg?: string }, index: number): string {
+  return `${index}|${book.isbn ?? ''}|${book.title}|${book.author}|${book.coverImg ?? ''}`;
 }
 
 function previewImageFor(slug: string, found: boolean): string | undefined {
@@ -71,7 +80,8 @@ export default function PublicSharePage() {
     [books],
   );
 
-  const following = isFollowingShare(slug) || followed.shelves.some((shelf) => shelf.slug === slug);
+  const followedShelf = followed.shelves.find((shelf) => shelf.slug === slug) ?? null;
+  const following = Boolean(followedShelf) || isFollowingShare(slug);
 
   useEffect(() => {
     let cancelled = false;
@@ -83,7 +93,10 @@ export default function PublicSharePage() {
     void fetchPublicShare(slug).then((next) => {
       if (!cancelled) {
         setResult(next);
-        if (next.found) setFollowLabel((current) => current || next.title);
+        if (next.found) {
+          const saved = readFollowedLabel(slug);
+          setFollowLabel(saved || next.title);
+        }
       }
     }).catch(() => {
       if (!cancelled) setFailed(true);
@@ -92,6 +105,10 @@ export default function PublicSharePage() {
       cancelled = true;
     };
   }, [slug]);
+
+  useEffect(() => {
+    if (followedShelf?.label) setFollowLabel(followedShelf.label);
+  }, [followedShelf?.label]);
 
   useEffect(() => {
     const pageUrl = sharePageUrl(slug);
@@ -166,7 +183,7 @@ export default function PublicSharePage() {
   };
 
   const showLibraryLink = result?.found && result.books.some((book) => saveStateFor(book) !== 'idle');
-  const friendName = followLabel.trim() || (result?.found ? result.title : 'Friend');
+  const friendName = followedShelf?.label || followLabel.trim() || (result?.found ? result.title : 'Friend');
 
   return (
     <article className={s.publicPage} data-testid="public-share">
@@ -233,9 +250,9 @@ export default function PublicSharePage() {
             aria-label="Shared books"
             data-view={view}
           >
-            {result.books.map((book) => {
+            {result.books.map((book, index) => {
               const state = saveStateFor(book);
-              const key = `${book.title}-${book.author}`;
+              const key = shareBookKey(book, index);
               const label = state === 'saved' ? 'Saved ✓' : state === 'owned' ? 'In library' : 'Save to Want to Read';
               const common = isBookInCommon(book, library);
               return (

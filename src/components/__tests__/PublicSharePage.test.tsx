@@ -153,4 +153,20 @@ describe('PublicSharePage', () => {
     expect(screen.getByRole('status')).toHaveTextContent('Unfollowed this shelf.');
     expect(screen.getByRole('button', { name: 'Follow shelf' })).toBeInTheDocument();
   });
+
+  it('reuses the saved friend name when the share link is opened again', async () => {
+    fetchShare.mockResolvedValue({
+      found: true,
+      kind: 'shelf',
+      title: 'Sci-Fi',
+      books: [{ title: 'Dune', author: 'Frank Herbert', coverImg: '' }],
+    });
+    const first = renderShare();
+    fireEvent.change(await screen.findByLabelText('Friend name'), { target: { value: 'Ada' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Follow shelf' }));
+    expect(await screen.findByRole('status')).toHaveTextContent('Following Ada.');
+    first.unmount();
+    renderShare();
+    expect(await screen.findByLabelText('Friend name')).toHaveValue('Ada');
+  });
 });

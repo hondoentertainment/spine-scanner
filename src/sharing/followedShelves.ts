@@ -149,9 +149,26 @@ function parseBorrowRequest(value: unknown): BorrowRequest | null {
   return { id, slug, friendLabel, title, author: author || 'Unknown author', askedAt, status };
 }
 
+let memoryFallback: FollowedShelvesState | null = null;
+
+function cloneState(state: FollowedShelvesState): FollowedShelvesState {
+  return {
+    shelves: state.shelves.map((shelf) => ({
+      ...shelf,
+      books: shelf.books.map((book) => ({ ...book })),
+    })),
+    borrowRequests: state.borrowRequests.map((request) => ({ ...request })),
+  };
+}
+
+function usesDefaultStorage(storage: Pick<Storage, 'getItem'>): boolean {
+  return typeof localStorage !== 'undefined' && storage === localStorage;
+}
+
 export function readFollowedShelves(
   storage: Pick<Storage, 'getItem'> = localStorage,
 ): FollowedShelvesState {
+  if (usesDefaultStorage(storage) && memoryFallback) return cloneState(memoryFallback);
   try {
     const raw = storage.getItem(FOLLOWED_SHELVES_KEY);
     if (!raw) return { shelves: [], borrowRequests: [] };
@@ -193,11 +210,28 @@ export function writeFollowedShelves(
   };
   try {
     storage.setItem(FOLLOWED_SHELVES_KEY, JSON.stringify(next));
+    if (typeof localStorage !== 'undefined' && storage === localStorage) memoryFallback = null;
   } catch {
-    // Private mode can block storage. The in-memory follow still applies until reload.
+    // Private mode can block storage. Keep the follow in memory until reload.
+    if (typeof localStorage !== 'undefined' && storage === localStorage) memoryFallback = cloneState(next);
   }
   notifyFollowedShelves();
   return next;
+}
+
+export function clearFollowedShelves(
+  storage: Pick<Storage, 'removeItem'> = localStorage,
+): void {
+  if (typeof localStorage !== 'undefined' && storage === localStorage) {
+    memoryFallback = { shelves: [], borrowRequests: [] };
+  }
+  try {
+    storage.removeItem(FOLLOWED_SHELVES_KEY);
+    if (typeof localStorage !== 'undefined' && storage === localStorage) memoryFallback = null;
+  } catch {
+    // Private mode can block storage. The in-memory list is already empty.
+  }
+  notifyFollowedShelves();
 }
 
 export function subscribeFollowedShelves(onChange: () => void): () => void {
@@ -357,10 +391,24 @@ const EDITION_SUFFIX_TOKENS = [
   'edition',
 ];
 
+/** Fold Latin accents only, so Japanese dakuten and other script marks stay distinct. */
+function foldLatinMarks(value: string): string {
+  return value.normalize('NFD').replace(/(\p{Script=Latin})(\p{M}+)/gu, '$1').normalize('NFC');
+}
+
+function authorMatchText(author: string): string {
+  const trimmed = author.trim();
+  const comma = trimmed.indexOf(',');
+  const ordered = comma > 0
+    ? `${trimmed.slice(comma + 1).trim()} ${trimmed.slice(0, comma).trim()}`
+    : trimmed;
+  return normalizeShareMatchText(ordered);
+}
+
 /** Lowercase and keep letters from every script so non-Latin titles stay distinct. */
 export function normalizeShareMatchText(value: string): string {
   if (!value) return '';
-  let out = value.normalize('NFD').replace(/\p{M}/gu, '');
+  let out = foldLatinMarks(value);
   out = out.toLowerCase();
   out = out.replace(/\([^)]*\)/g, ' ');
   out = out.replace(/\[[^\]]*\]/g, ' ');
@@ -389,11 +437,11 @@ export function normalizeShareMatchText(value: string): string {
 }
 
 export function bookMatchKey(title: string, author: string): string {
-  return `${normalizeShareMatchText(title)}|${normalizeShareMatchText(author)}`;
+  return `${normalizeShareMatchText(title)}|${authorMatchText(author)}`;
 }
 
 function hasMeaningfulMatchKey(title: string, author: string): boolean {
-  return Boolean(normalizeShareMatchText(title) && normalizeShareMatchText(author));
+  return Boolean(normalizeShareMatchText(title) && authorMatchText(author));
 }
 
 /** True when two books share a canonical ISBN, or the same normalized title and author. */

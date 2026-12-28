@@ -3,6 +3,7 @@ import {
   FOLLOWED_SHELVES_KEY,
   booksInCommon,
   booksMatch,
+  clearFollowedShelves,
   filterFollowedBooks,
   followShareLink,
   isBookInCommon,
@@ -11,7 +12,9 @@ import {
   refreshFollowedShelf,
   trackBorrowRequest,
   unfollowShareLink,
+  writeFollowedShelves,
 } from '../followedShelves';
+import { clearLocalAppData } from '../../utils/clearLocalAppData';
 
 const SLUG = 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa';
 const OTHER = 'bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb';
@@ -131,6 +134,17 @@ describe('books in common', () => {
     )).toBe(false);
   });
 
+  it('matches inverted author order and keeps voiced kana distinct', () => {
+    expect(booksMatch(
+      { title: 'Dune', author: 'Frank Herbert' },
+      { title: 'Dune', author: 'Herbert, Frank' },
+    )).toBe(true);
+    expect(booksMatch(
+      { title: 'かき', author: 'Yasunari Kawabata' },
+      { title: 'がき', author: 'Yasunari Kawabata' },
+    )).toBe(false);
+  });
+
   it('filters a followed shelf to books in common', () => {
     const visible = filterFollowedBooks(
       [dune, hyperion],
@@ -233,5 +247,42 @@ describe('borrow request tracking', () => {
     }, { storage, now: new Date('2026-12-24T05:00:00.000Z') });
     expect(request.status).toBe('requested');
     expect(readFollowedShelves(storage).borrowRequests).toHaveLength(1);
+  });
+});
+
+describe('local data clearing and blocked storage', () => {
+  beforeEach(() => {
+    localStorage.clear();
+    clearFollowedShelves();
+  });
+
+  it('removes followed shelves when local app data is cleared', async () => {
+    await followShareLink(SLUG, 'Ada', {
+      cached: { found: true, kind: 'shelf', title: 'Sci-Fi', books: [dune] },
+    });
+    expect(readFollowedShelves().shelves).toHaveLength(1);
+    clearLocalAppData();
+    expect(readFollowedShelves().shelves).toEqual([]);
+    expect(localStorage.getItem(FOLLOWED_SHELVES_KEY)).toBeNull();
+  });
+
+  it('keeps a follow in memory when localStorage refuses the write', () => {
+    const setItem = vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
+      throw new Error('blocked');
+    });
+    writeFollowedShelves({
+      shelves: [{
+        slug: SLUG,
+        label: 'Ada',
+        shareTitle: 'Sci-Fi',
+        kind: 'shelf',
+        lastSyncedAt: '2026-12-24T01:00:00.000Z',
+        books: [dune],
+      }],
+      borrowRequests: [],
+    });
+    expect(readFollowedShelves().shelves[0]?.label).toBe('Ada');
+    setItem.mockRestore();
+    clearFollowedShelves();
   });
 });

@@ -355,8 +355,8 @@ function FriendShelfDetail({ slug }: { slug: string }) {
         </p>
       ) : (
         <ul className={s.list} aria-label={`${shelf.label}'s books`}>
-          {visible.map((book) => {
-            const key = `${book.title}-${book.author}`;
+          {visible.map((book, index) => {
+            const key = `${index}|${book.isbn ?? ''}|${book.title}|${book.author}|${book.coverImg}`;
             const state = saveStateFor(book);
             const common = isBookInCommon(book, library);
             const saveLabel = state === 'saved' ? 'Saved ✓' : state === 'owned' ? 'In library' : 'Want to Read';
