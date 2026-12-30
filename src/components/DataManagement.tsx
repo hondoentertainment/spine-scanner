@@ -5,6 +5,7 @@ import { useToast } from './Toast.tsx';
 import { parseCSV, extractISBNs } from '../utils/importLogic.ts';
 import type { ImportResult } from '../utils/importLogic.ts';
 import BackupReminder from './BackupReminder.tsx';
+import { parseCollectionRecipient, collectionRows } from '../utils/collectionHandoff.ts';
 import CatalogImport from './CatalogImport.tsx';
 import LibraryIntelligencePanel from './LibraryIntelligencePanel.tsx';
 import { normalizeToIsbn13 } from '../utils/isbnValidation.ts';
@@ -73,6 +74,30 @@ const DataManagement: React.FC<DataManagementProps> = ({ onClose }) => {
     const [result, setResult] = useState<ImportResult | null>(null);
 
     const [tab, setTab] = useState<DataTab>(() => tabForHash(window.location.hash));
+    const [handoff] = useState(() => parseCollectionRecipient(window.location.hash));
+    const [handoffState, setHandoffState] = useState<'idle' | 'sending' | 'done' | 'failed'>('idle');
+    useEffect(() => {
+        if (!handoff) return;
+        const receive = (event: MessageEvent) => {
+            if (event.origin !== handoff.recipient || event.source !== window.opener ||
+                event.data?.type !== 'spine-collection-ack.v1' || event.data?.nonce !== handoff.nonce) return;
+            setHandoffState(event.data.ok === true ? 'done' : 'failed');
+        };
+        window.addEventListener('message', receive);
+        return () => window.removeEventListener('message', receive);
+    }, [handoff]);
+    useEffect(() => {
+        if (handoffState !== 'sending') return;
+        const timeout = window.setTimeout(() => setHandoffState('failed'), 60000);
+        return () => window.clearTimeout(timeout);
+    }, [handoffState]);
+    const sendCollection = () => {
+        if (!handoff || !window.opener || handoffState !== 'idle') return;
+        setHandoffState('sending');
+        try {
+            window.opener.postMessage({ type: 'spine-collection-handoff.v1', nonce: handoff.nonce, books: collectionRows(books) }, handoff.recipient);
+        } catch { setHandoffState('failed'); }
+    };
 
     useEffect(() => {
         const sync = () => setTab(tabForHash(window.location.hash));
@@ -419,6 +444,17 @@ const DataManagement: React.FC<DataManagementProps> = ({ onClose }) => {
             {tab === 'export' && (
             <div role="tabpanel" id="data-panel-export" aria-labelledby="data-tab-export">
             <BackupReminder />
+            {handoff && (
+                <section className={s.section} aria-label="Private collection connection">
+                    <h3 className={s.sectionTitle}>Send catalog to your private inventory</h3>
+                    <p className={s.sectionDesc}>Destination: {handoff.recipient}. Only book IDs, titles, authors, ISBNs and review status for the visible library are transferred. No notes, loans, locations, account IDs or sign-in tokens. The recipient must confirm ownership before pricing.</p>
+                    {books.length > 500 && <p className={s.sectionDesc}>Only the first 500 books can be sent per handoff. Export CSV for the full catalog.</p>}
+                    <button type="button" className={s.exportBtn} disabled={!window.opener || handoffState !== 'idle'} onClick={sendCollection}>
+                        {handoffState === 'idle' ? 'Send ' + Math.min(books.length, 500) + ' book records' : handoffState === 'sending' ? 'Waiting for private inventory' : handoffState === 'done' ? 'Catalog delivered' : 'Transfer not confirmed'}
+                    </button>
+                    <p className={s.sectionDesc} aria-live="polite">{!window.opener ? 'Open this connection from your private inventory, or export CSV below.' : handoffState === 'failed' ? 'Return to the inventory and reopen the connection, or export CSV.' : handoffState === 'done' ? 'Return to your private inventory to review candidates.' : ''}</p>
+                </section>
+            )}
             {/* Export */}
             <section className={s.section}>
                 <h3 className={s.sectionTitle}>
