@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { lookupShelfByTitleAuthor, searchShelfMatches } from '../shelfLookup.ts';
+import { lookupShelfByTitleAuthor, lookupShelfFromSpineText, searchShelfMatches } from '../shelfLookup.ts';
 
 const jsonResponse = (body: unknown, ok = true) => ({
   ok,
@@ -114,6 +114,29 @@ describe('lookupShelfByTitleAuthor', () => {
     await expect(lookupShelfByTitleAuthor('Dune', 'Frank Herbert', fetchImpl as unknown as typeof fetch)).resolves.toBeNull();
     await expect(lookupShelfByTitleAuthor('Unknown Title', '', fetchImpl as unknown as typeof fetch)).resolves.toBeNull();
     expect(fetchImpl).toHaveBeenCalledTimes(2);
+  });
+
+  it('confirms a one-line author and title only when the catalog agrees', async () => {
+    const fetchImpl = vi.fn(async (url: string) => {
+      if (String(url).includes('Pride')) {
+        return jsonResponse({
+          items: [{ volumeInfo: { title: 'Pride and Prejudice', authors: ['Jane Austen'] } }],
+        });
+      }
+      return jsonResponse({ items: [], docs: [] });
+    });
+    await expect(lookupShelfFromSpineText(
+      'Jane Austen Pride and Prejudice',
+      'Jane Austen Pride and Prejudice',
+      'Unknown Author',
+      fetchImpl as unknown as typeof fetch,
+    )).resolves.toMatchObject({ title: 'Pride and Prejudice', author: 'Jane Austen' });
+    await expect(lookupShelfFromSpineText(
+      'One Hundred Years of Solitude',
+      'One Hundred Years of Solitude',
+      'Unknown Author',
+      fetchImpl as unknown as typeof fetch,
+    )).resolves.toBeNull();
   });
 });
 

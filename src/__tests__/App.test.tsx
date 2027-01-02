@@ -13,6 +13,7 @@ import { useAnalyticsStore } from '../store/useAnalyticsStore';
 import { DEFAULT_PREFERENCES } from '../types';
 import type { BookEntry } from '../types';
 import { uiContracts } from '../testing/uiContracts';
+import { requestLibraryCloudRefresh } from '../hooks/libraryCloudRefresh';
 import { clearOfflineScanQueue } from '../offline/scanQueueService';
 import { resetScanShelfTagStore, useScanShelfTagStore } from '../store/useScanShelfTagStore';
 
@@ -908,6 +909,82 @@ describe('App', () => {
     });
   });
 
+  it('drops deleted IDs and uploads current rows from a delayed scan batch', async () => {
+    useAuthStore.setState({ user: fakeUser as never });
+    mergeSync.mockResolvedValue({ books: [], shelves: [] });
+    let finishUpload!: (value: boolean) => void;
+    pushBooks.mockReturnValueOnce(new Promise<boolean>((resolve) => { finishUpload = resolve; }));
+    renderApp('/scan');
+    await screen.findByTestId('mock-scanner');
+    await waitFor(() => expect(useSyncQueue.getState().flushing).toBe(false));
+
+    fireEvent.click(screen.getByRole('button', { name: 'capture-photo' }));
+    await waitFor(() => expect(pushBooks).toHaveBeenCalledTimes(1));
+    fireEvent.click(screen.getByRole('button', { name: 'import-shelf' }));
+    const deleted = useBookStore.getState().books.find((book) => book.title === 'Shelf Title')!;
+    const edited = useBookStore.getState().books.find((book) => book.title === 'Second Shelf')!;
+    act(() => {
+      useBookStore.getState().removeBook(deleted.id);
+      useBookStore.getState().updateBookNotes(edited.id, 'Latest scan notes');
+    });
+
+    // A full merge must wait for earlier targeted writes to finish; its
+    // snapshot must exclude the removed copy and include the latest edit.
+    mergeSync.mockImplementation(async (_userId, books, shelves) => ({ books, shelves }));
+    let refresh!: ReturnType<typeof requestLibraryCloudRefresh>;
+    act(() => { refresh = requestLibraryCloudRefresh(); });
+    const mergesBeforeUploadFinished = mergeSync.mock.calls.length;
+    await act(async () => {
+      finishUpload(true);
+      expect(await refresh).toEqual({ ok: true });
+    });
+    await waitFor(() => expect(pushBooks).toHaveBeenCalledTimes(2));
+    expect(pushBooks.mock.calls[1]).toEqual(['user-1', [
+      expect.objectContaining({ id: edited.id, notes: 'Latest scan notes' }),
+    ]]);
+    expect(mergesBeforeUploadFinished).toBe(1);
+    expect(mergeSync.mock.calls[1][1]).toEqual(expect.arrayContaining([
+      expect.objectContaining({ id: edited.id, notes: 'Latest scan notes' }),
+    ]));
+    expect(mergeSync.mock.calls[1][1]).not.toEqual(expect.arrayContaining([
+      expect.objectContaining({ id: deleted.id }),
+    ]));
+    expect(useBookStore.getState().books.some((book) => book.id === deleted.id)).toBe(false);
+  });
+
+  it('waits for a merge to apply before uploading a scan added during it', async () => {
+    useAuthStore.setState({ user: fakeUser as never });
+    mergeSync.mockResolvedValueOnce({ books: [], shelves: [] });
+    renderApp('/scan');
+    await screen.findByTestId('mock-scanner');
+    await waitFor(() => expect(useSyncQueue.getState().flushing).toBe(false));
+
+    let finishMerge!: (value: unknown) => void;
+    mergeSync.mockReturnValueOnce(new Promise((resolve) => { finishMerge = resolve; }));
+    let refresh!: ReturnType<typeof requestLibraryCloudRefresh>;
+    act(() => { refresh = requestLibraryCloudRefresh(); });
+    fireEvent.click(screen.getByRole('button', { name: 'import-shelf' }));
+    const deleted = useBookStore.getState().books.find((book) => book.title === 'Shelf Title')!;
+    const edited = useBookStore.getState().books.find((book) => book.title === 'Second Shelf')!;
+    act(() => {
+      useBookStore.getState().removeBook(deleted.id);
+      useBookStore.getState().updateBookNotes(edited.id, 'Edited during merge');
+      // A successful merge can already have acknowledged the deletion.
+      useSyncQueue.getState().clearConfirmedDeletes('user-1', [deleted.id], []);
+    });
+    expect(pushBooks).not.toHaveBeenCalled();
+    await act(async () => {
+      finishMerge({ books: [], shelves: [] });
+      expect(await refresh).toEqual({ ok: false, reason: 'pending' });
+    });
+    await waitFor(() => expect(pushBooks).toHaveBeenCalledTimes(1));
+    expect(pushBooks).toHaveBeenCalledWith('user-1', [
+      expect.objectContaining({ id: edited.id, notes: 'Edited during merge' }),
+    ]);
+    expect(useBookStore.getState().books.some((book) => book.id === deleted.id)).toBe(false);
+    expect(useSyncQueue.getState().pendingChanges).toBeGreaterThan(0);
+  });
+
   it('warns when pushBooks fails after a normal add', async () => {
     useProfileStore.setState({
       preferences: { ...DEFAULT_PREFERENCES, onboardingCompleted: true, batchModeDefault: true },
@@ -1082,6 +1159,39 @@ describe('App', () => {
     renderApp('/home');
     expect(await screen.findByText('Back online – changes synced')).toBeInTheDocument();
     expect(onlineState.clearReconnected).toHaveBeenCalled();
+  });
+
+  it('does not report reconnect success while a concurrent edit remains pending', async () => {
+    onlineState.justReconnected = true;
+    onlineState.clearReconnected.mockImplementation(() => {
+      onlineState.justReconnected = false;
+    });
+    const original = makeBook({ id: 'reconnect-book', notes: '' });
+    useBookStore.setState({ books: [original], ownerId: 'user-1' });
+    useAuthStore.setState({ user: fakeUser as never });
+    useSyncQueue.setState({ pendingChanges: 1 });
+    let finish!: (value: unknown) => void;
+    mergeSync.mockResolvedValueOnce(null).mockReturnValueOnce(new Promise((resolve) => { finish = resolve; }));
+    renderApp('/home');
+    await waitFor(() => expect(mergeSync).toHaveBeenCalledTimes(2));
+    const failureBefore = useSyncQueue.getState().lastSyncFailedAt;
+    act(() => useBookStore.getState().updateBookNotes(original.id, 'Edited on reconnect'));
+    await act(async () => { finish({ books: [original], shelves: [] }); });
+    await waitFor(() => expect(useSyncQueue.getState().flushing).toBe(false));
+
+    expect(screen.queryByText('Back online – changes synced')).not.toBeInTheDocument();
+    expect(screen.queryByText(/Sync incomplete/)).not.toBeInTheDocument();
+    expect(useBookStore.getState().books[0].notes).toBe('Edited on reconnect');
+    expect(useSyncQueue.getState().pendingChanges).toBeGreaterThan(0);
+    expect(useSyncQueue.getState().lastSyncFailedAt).toBe(failureBefore);
+    expect(useSyncQueue.getState().lastSyncedAt).toBeNull();
+
+    mergeSync.mockImplementation(async (_userId, books, shelves) => ({ books, shelves }));
+    await act(async () => {
+      expect(await requestLibraryCloudRefresh()).toEqual({ ok: true });
+    });
+    expect(useSyncQueue.getState().pendingChanges).toBe(0);
+    expect(useSyncQueue.getState().lastSyncedAt).not.toBeNull();
   });
 
   it('does not flush a reconnect while the reader chose to link later', async () => {

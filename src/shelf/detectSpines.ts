@@ -157,7 +157,12 @@ const bandsFromEdges = (image: RgbaImage, ignored: ReadonlySet<number>): Band[] 
 };
 
 const findShelfBands = (image: RgbaImage, ignored: ReadonlySet<number>): Band[] => {
-  const bands = bandsFromEdges(image, ignored);
+  const leftRail = [...ignored].some((x) => x < image.width * 0.12);
+  const rightRail = [...ignored].some((x) => x >= image.width * 0.88);
+  // A book inset from one border is not a shelf upright. Ignore rails only
+  // when both sides of the frame have a persistent outer edge.
+  const rails = leftRail && rightRail ? ignored : new Set<number>();
+  const bands = bandsFromEdges(image, rails);
   // Do not discard a valid tight crop just because its edge books occupy most of the height.
   return bands.length ? bands : bandsFromEdges(image, new Set());
 };
@@ -340,7 +345,73 @@ function splitAtVerticalSeams(image: RgbaImage, band: Band, runs: ColorRun[], mi
   return result;
 }
 
-const findSpinesInBand = (image: RgbaImage, band: Band, rails: ReadonlySet<number>): UnscaledSpine[] => {
+const columnAlignment = (image: RgbaImage, band: Band): number => {
+  let score = 0;
+  const step = Math.max(1, Math.floor(band.height / 24));
+  for (let x = 1; x < image.width - 1; x++) {
+    let same = 0;
+    let samples = 0;
+    const top = pixelColor(image, x, band.y + Math.floor(band.height * 0.2));
+    for (let y = band.y; y < band.y + band.height; y += step) {
+      samples++;
+      if (colorDistance(pixelColor(image, x, y), top) < SAME_COLOR_DISTANCE) same++;
+    }
+    score += samples ? same / samples : 0;
+  }
+  return score;
+};
+
+const estimateBandSlope = (image: RgbaImage, band: Band): number => {
+  if (band.height < 24) return 0;
+  const upright = columnAlignment(image, band);
+  let bestSlope = 0;
+  let bestScore = upright;
+  for (let slope = -0.36; slope <= 0.36; slope += 0.03) {
+    if (Math.abs(slope) < 0.05) continue;
+    const score = columnAlignment(deskewBand(image, band, slope), band);
+    if (score > bestScore + image.width * 0.01) {
+      bestScore = score;
+      bestSlope = slope;
+    }
+  }
+  return bestSlope;
+};
+
+const deskewBand = (image: RgbaImage, band: Band, slope: number): RgbaImage => {
+  const data = new Uint8ClampedArray(image.data);
+  const mid = band.y + band.height / 2;
+  for (let y = band.y; y < band.y + band.height; y++) {
+    const shift = Math.round(slope * (y - mid));
+    for (let x = 0; x < image.width; x++) {
+      const srcX = Math.max(0, Math.min(image.width - 1, x + shift));
+      const di = (y * image.width + x) * 4;
+      const si = (y * image.width + srcX) * 4;
+      data[di] = image.data[si] ?? 0;
+      data[di + 1] = image.data[si + 1] ?? 0;
+      data[di + 2] = image.data[si + 2] ?? 0;
+      data[di + 3] = image.data[si + 3] ?? 255;
+    }
+  }
+  return { width: image.width, height: image.height, data };
+};
+
+const findSpinesInBand = (image: RgbaImage, band: Band, rails: ReadonlySet<number>, allowDeskew = true): UnscaledSpine[] => {
+  const slope = allowDeskew ? estimateBandSlope(image, band) : 0;
+  if (slope !== 0) {
+    const deskewed = deskewBand(image, band, slope);
+    const mid = band.y + band.height / 2;
+    // A single-row caller leaves rails empty so a clipped edge book stays a book.
+    const nextRails = rails.size === 0 ? rails : persistentOuterEdges(deskewed);
+    return findSpinesInBand(deskewed, band, nextRails, false).map((spine) => {
+      const topShift = Math.round(slope * (spine.y - mid));
+      const bottomShift = Math.round(slope * (spine.y + spine.height - mid));
+      // Deskew reads original pixels at x + shift, so restore by adding that shift.
+      const left = spine.x + Math.min(topShift, bottomShift);
+      const right = spine.x + spine.width + Math.max(topShift, bottomShift);
+      const x = Math.max(0, left);
+      return { ...spine, x, width: Math.max(1, Math.min(image.width, right) - x) };
+    });
+  }
   const gap = gapBackground(image, band);
   const colors = columnColors(image, band, gap);
   // A fixed 2.8% image-width minimum discarded thin books in wide shelves.
@@ -361,7 +432,11 @@ const findSpinesInBand = (image: RgbaImage, band: Band, rails: ReadonlySet<numbe
     const contrast = background ? colorDistance(run.color, background) : 48;
     const tightBand = trimToBookHeight(image, band, run, background);
     const horizontal = horizontalSlices(image, tightBand, run);
-    if (width > maxSpine && !horizontal.length) continue;
+    const flatBook = width / Math.max(1, tightBand.height) >= 1.6
+      && run.start >= 2 && run.end <= image.width - 2;
+    // A single horizontal volume is wider than an upright spine. Keep it
+    // when the band itself is that book, not only when seams split a stack.
+    if (width > maxSpine && !horizontal.length && !flatBook) continue;
     for (const slice of horizontal.length ? horizontal : [tightBand]) {
       spines.push({
         x: run.start, y: slice.y, width, height: slice.height,

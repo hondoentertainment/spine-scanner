@@ -26,6 +26,8 @@ describe('intelligent catalog matching', () => {
     expect(shelfTitleSimilarity('Book of Magic Volume 1', 'Book of Magic Volume 2')).toBe(0);
     expect(shelfTitleSimilarity('Chronicles Part II', 'Chronicles Part III')).toBe(0);
     expect(shelfTitleSimilarity('1984', '1985')).toBe(0);
+    expect(shelfTitleSimilarity('Fride and Prejudice', 'Pride and Prejudice')).toBeGreaterThanOrEqual(0.88);
+    expect(shelfTitleSimilarity('Foundation', 'Foundation and Empire')).toBeLessThan(0.88);
   });
 
   it('verifies full names with optional middle initials; rejects conflicts and weak surname-only evidence', () => {
@@ -35,6 +37,7 @@ describe('intelligent catalog matching', () => {
     expect(shelfAuthorSimilarity('Octavia Butler', 'James Butler')).toBe(0);
     expect(shelfAuthorSimilarity('Butler', 'Butler')).toBeLessThan(0.92);
     expect(shelfAuthorSimilarity('O Butler', 'Octavia Butler')).toBeLessThan(0.92);
+    expect(shelfAuthorSimilarity('Frank Herbert', 'Frank Hervert')).toBe(0);
     expect(shelfAuthorSimilarity('Unknown Author', 'Octavia Butler')).toBeNull();
     expect(shelfAuthorSimilarity('Octavia Butler', 'Unknown Author')).toBe(0);
     expect(shelfAuthorSimilarity('Alice Kim, Bob Jones', 'Alice Kim')).toBe(0);
@@ -62,6 +65,7 @@ describe('intelligent catalog matching', () => {
       hit('Harbor Field Notes: Summer', 'Avery North', 'open_library'),
     ];
     expect(chooseShelfCatalogWork(rankShelfCatalogMatches({ title: 'Harbor Field Notes', author: 'Avery North' }, variants))).toBeNull();
+    expect(chooseShelfCatalogWork(rankShelfCatalogMatches({ title: 'Harbor Field Notes: Spring', author: 'Avery North' }, variants))).toBeNull();
     expect(chooseShelfCatalogWork(rankShelfCatalogMatches({ title: 'Harbor Field Notes: Winter', author: '' }, variants))).toBeNull();
     const conflicting = [
       hit('Harbor Field Notes', 'Avery North'),
@@ -88,6 +92,8 @@ describe('intelligent catalog matching', () => {
       hit('An Example Book', 'J R Smith', 'open_library', '0306406152'),
     ]);
     expect(distinctShelfCatalogMatches(initials)).toHaveLength(1);
-    expect(chooseShelfCatalogWork(initials)).toBeNull();
+    expect(chooseShelfCatalogWork(initials)).toMatchObject({ title: 'An Example Book', author: 'J. R. Smith' });
+    expect(shelfAuthorSimilarity('J. R. Smith', 'J. R. Smith')).toBe(1);
+    expect(shelfAuthorSimilarity('O Butler', 'Octavia Butler')).toBeLessThan(0.92);
   });
 });

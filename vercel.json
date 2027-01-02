@@ -16,6 +16,6 @@
   },
   "rewrites": [
     { "source": "/s/:slug", "destination": "/api/share?slug=:slug" },
-    { "source": "/(.*)", "destination": "/index.html" }
+    { "source": "/((?!assets/|api/|tesseract/|.*\\.(?:js|mjs|css|map|wasm)$).*)", "destination": "/index.html" }
   ]
 }

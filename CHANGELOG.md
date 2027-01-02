@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+### Live shelf recognition
+
+- **Rows, tilt, and stacked books.** Live Look keeps a single inset spine at full height, finds a horizontal stack, and deskews a leaning row before splitting spines.
+- **Spine text and catalog checks.** The parser keeps a longer title from being treated as the author, and catalog matching accepts an exact author that includes initials plus ordinary OCR typos when the author is verified.
+
 - Hardened cloud sync after interrupted writes: preserve cloud-only books and unresolved conflict copies, isolate signed-in libraries, and keep edits made during a refresh. Scanner writes now target newly added copies; shelf-location reapply and alternate series-copy selection preserve existing context.
 - Signed-in deletions stay deleted after the next cloud sync, without letting a partial device snapshot erase unseen cloud books. Unresolved conflict copies are parked with the account, and a library saved before account parking stays on this device while signed out and is not adopted by the next sign-in.
 

@@ -41,7 +41,7 @@ export interface ShelfScanDeps {
   recognizeText: (region: SpineRegion, index: number) => Promise<{ text: string; confidence?: number; conflictingIsbns?: boolean }>;
   decodeBarcode?: (region: SpineRegion, index: number) => Promise<string | null>;
   lookupByIsbn?: (isbn: string) => Promise<ShelfMetadataHit | null>;
-  lookupByQuery?: (title: string, author: string) => Promise<ShelfMetadataHit | null>;
+  lookupByQuery?: (title: string, author: string, raw?: string) => Promise<ShelfMetadataHit | null>;
   visionBooks?: VisionShelfBook[] | null;
   onProgress?: (message: string) => void;
   onCoverage?: (coverage: ShelfPhotoCoverage) => void;
@@ -216,6 +216,7 @@ export async function scanShelfPhoto(image: RgbaImage, deps: ShelfScanDeps): Pro
         const hit = await deps.lookupByQuery(
           fields.title,
           fields.author === 'Unknown Author' ? '' : fields.author,
+          ocrText,
         );
         if (hit) {
           // Title/author evidence identifies a work, not a particular physical
